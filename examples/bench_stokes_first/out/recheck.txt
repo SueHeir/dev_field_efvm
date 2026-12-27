@@ -2,8 +2,8 @@
 ==============================================================================
 bench_stokes_first — independent re-check of every gate
 ==============================================================================
-hosts: Elizabeths-Mac-Mini   arch: aarch64
-         provenance: records produced at 824bd57; this tree is at 824bd57 — result-bearing source UNCHANGED since compared on 5 path(s): Cargo.lock, Cargo.toml, crates, examples/bench_stokes_first/common.rs, examples/bench_stokes_first/main.rs
+hosts: x86_64-linux   arch: x86_64
+         provenance: records produced at 82005844; this tree is at fe09d495 — source that can change these digits has MOVED since: crates. Re-run with --run or --run-local before trusting them; compared on 5 path(s): Cargo.lock, Cargo.toml, crates, examples/bench_stokes_first/common.rs, examples/bench_stokes_first/main.rs
 Gate 1 — spatial order on a 4-level wall-normal ladder
   [PASS] ny=64 completed: stop_reason='complete'
   [PASS] ny=64 erfc reference: worst self-check residual 1.780e-10 < 1e-09
@@ -71,14 +71,14 @@ Gate 2 — temporal order on a time-step ladder at fixed grid (ny = 16)
   [PASS] fitted temporal order at t=5.0000e-03 s: 3.0176 in [2.7, 3.3]  over 5 of 5 rungs (||u_k - u_(k+1)||/U = 1.1678e-07, 1.4206e-08, 1.7517e-09, 2.1749e-10, 2.7096e-11)
          Richardson orders from consecutive retained triples: 3.039, 3.020, 3.010, 3.005
          t=1.0000e-02 s  L2 vs erfc down the ladder: 4.7539e-03, 4.7539e-03, 4.7539e-03, 4.7539e-03, 4.7539e-03, 4.7539e-03  (flat by construction — spatial error dominates)
-         t=1.0000e-02 s  ||u_k - u_(k+1)||/U down the ladder: 1.4116e-08, 1.7397e-09, 2.1593e-10, 2.6894e-11, 3.3474e-12
-  [PASS] fitted temporal order at t=1.0000e-02 s: 3.0099 in [2.7, 3.3]  over 5 of 5 rungs (||u_k - u_(k+1)||/U = 1.4116e-08, 1.7397e-09, 2.1593e-10, 2.6894e-11, 3.3474e-12)
-         Richardson orders from consecutive retained triples: 3.020, 3.010, 3.005, 3.006
+         t=1.0000e-02 s  ||u_k - u_(k+1)||/U down the ladder: 1.4116e-08, 1.7397e-09, 2.1593e-10, 2.6895e-11, 3.3628e-12
+  [PASS] fitted temporal order at t=1.0000e-02 s: 3.0086 in [2.7, 3.3]  over 5 of 5 rungs (||u_k - u_(k+1)||/U = 1.4116e-08, 1.7397e-09, 2.1593e-10, 2.6895e-11, 3.3628e-12)
+         Richardson orders from consecutive retained triples: 3.020, 3.010, 3.005, 3.000
          t=2.0000e-02 s  L2 vs erfc down the ladder: 2.7548e-03, 2.7548e-03, 2.7548e-03, 2.7548e-03, 2.7548e-03, 2.7548e-03  (flat by construction — spatial error dominates)
-         t=2.0000e-02 s  ||u_k - u_(k+1)||/U down the ladder: 1.9209e-09, 2.3848e-10, 2.9706e-11, 3.6962e-12, 4.2088e-13
-         rung 5 discarded: ||u_k - u_(k+1)||/U = 4.2088e-13 is below the 1e-12 f64 round-off floor, so it and every finer rung measure arithmetic, not the integrator
-  [PASS] fitted temporal order at t=2.0000e-02 s: 3.0070 in [2.7, 3.3]  over 4 of 5 rungs (||u_k - u_(k+1)||/U = 1.9209e-09, 2.3848e-10, 2.9706e-11, 3.6962e-12)
-         Richardson orders from consecutive retained triples: 3.010, 3.005, 3.007
+         t=2.0000e-02 s  ||u_k - u_(k+1)||/U down the ladder: 1.9209e-09, 2.3848e-10, 2.9707e-11, 3.7154e-12, 4.7426e-13
+         rung 5 discarded: ||u_k - u_(k+1)||/U = 4.7426e-13 is below the 1e-12 f64 round-off floor, so it and every finer rung measure arithmetic, not the integrator
+  [PASS] fitted temporal order at t=2.0000e-02 s: 3.0047 in [2.7, 3.3]  over 4 of 5 rungs (||u_k - u_(k+1)||/U = 1.9209e-09, 2.3848e-10, 2.9707e-11, 3.7154e-12)
+         Richardson orders from consecutive retained triples: 3.010, 3.005, 2.999
 
 Gate 3 — momentum-thickness growth over a decade in t
   [PASS] thickness ny=512 completed: stop_reason='complete'
@@ -88,11 +88,8 @@ Gate 3 — momentum-thickness growth over a decade in t
   [PASS] thickness ny=512 incompressible limit held: max Mach 2.869e-06 < 1e-05
   [PASS] sampled span in t: 10.000x (>= 9.5x, i.e. a decade)
   [PASS] fitted exponent of theta(t): 0.49997 in [0.48, 0.52] (exact 1/2)
-  [PASS] python and rust agree on the exponent: |0.499968734201 - 0.499968734201| < 1e-12
+  [PASS] python and rust agree on the exponent: |0.499968734186 - 0.499968734186| < 1e-12
   [PASS] theta against the closed form: worst |theta/theta_exact - 1| = 8.4325e-05 <= 0.02
          delta_1 exponent 0.50004, worst |delta_1/delta_1_exact - 1| = 1.1923e-04 (reported, not gated — the goal gates momentum thickness)
 ------------------------------------------------------------------------------
 RESULT: PASS — every gated check passed
-[plots] wrote examples/bench_stokes_first/plots/spatial_ladder.png
-[plots] wrote examples/bench_stokes_first/plots/temporal_ladder.png
-[plots] wrote examples/bench_stokes_first/plots/thickness.png

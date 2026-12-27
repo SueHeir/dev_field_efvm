@@ -8,7 +8,7 @@ manifest_id = "radiative_eq_wall"
 table = "verifications"
 label = '''[bench_radiative_eq_wall](bench_radiative_eq_wall/README.md)'''
 col2 = '''exact radiative-equilibrium wall balance q_conv = eps * sigma * (T_w^4 - T_amb^4) across body-fitted BC and ghost-cell IBM'''
-col3 = '''full (standalone sweep)'''
+col3 = '''full (20 cases, x86_64-linux, 2026-12-27)'''
 evidence = "transcript"
 transcript_note = "Transcribed from examples/bench_radiative_eq_wall/README.md."
-result = '''**PASS (69/69 gates, 0 FAIL, 0 WITHHELD)** — body-fitted RadiativeEquilibriumWall, RadiativeEquilibriumGhostCellIbmPlugin, adiabatic eps=0 limit, and grid convergence.'''
+result = '''**PASS (69/69 gates, 0 FAIL, 0 WITHHELD)** — body-fitted RadiativeEquilibriumWall, RadiativeEquilibriumGhostCellIbmPlugin, adiabatic eps=0 limit, and grid convergence. Bit-identical to the record of 2026-12-07.'''

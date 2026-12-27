@@ -167,9 +167,39 @@ cargo run --release -p dev_field_efvm --bin bench_local_time_stepping -- \
 python3 examples/bench_local_time_stepping/sweep.py
 ```
 
+**Run again on 2026-12-27** on `x86_64-linux` with the solver of `82005844`; full output
+in [`data/gate.log`](data/gate.log). G1, G2, G4 and G5 pass with unchanged bands. **G3, the
+speedup, was not measured again:** it needs an idle machine. Its value stays ×1.73 from
+2026-12-05 (`4eafe63`, [`data/gate_2026-12-05.log`](data/gate_2026-12-05.log)).
+`plots/cost_to_steadiness.png` is from that day too.
+
+| Quantity | 2026-12-05 | 2026-12-27 | Band |
+|---|---|---|---|
+| `wedge` agreement (G1) | 4.243e-10 | 4.243e-10 | 1e-3 |
+| `billig` agreement (G1) | 9.693e-8 | 9.694e-8 | 1e-3 |
+| `stiff` agreement (G1) | 1.065e-8 | 1.069e-8 | 1e-3 |
+| `wedge` shock angle, difference (G2) | 2.6e-13 cells | 2.1e-13 cells | 0.25 cells |
+| `billig` standoff, difference (G2) | 5.893e-8 cells | 5.894e-8 cells | 0.25 cells |
+| `stiff` distance from the exact solution (G5) | 1.276e-9 / 1.193e-8 | 1.273e-9 / 1.196e-8 | 1e-6 |
+| `stiff` steps, global and local | 7,433 / 4,141 | 7,436 / 4,142 | — |
+| Sod digest, plugin absent and disabled (G4) | both `0xb876714e95558993` | both `0x24251888e2ab5874` | equal |
+| `stiff` wall-clock speedup (G3) | ×1.73 | not measured | ×1.2 |
+
+The converged shock angle and standoff are the same to every printed digit. Three commits
+moved the rest:
+
+- **`stiff`, three more steps:** `995ab9be` added heat conduction to the time-step limit.
+- **`billig`, up to 2e-4 in the residual history:** `adcf5760` changed which cells of an
+  immersed body get a mirrored state, and what a cell gets whose sample point has no gas.
+- **All cases, last digits:** since `a2d56e0a` a newer FIELD adds up the faces of a cell in
+  another order. The version before it still gives the old `wedge` and Sod histories byte
+  for byte.
+
+The rest of this section describes the record of 2026-12-05.
+
 Measured 2026-12-05 on **mini-1** (`Elizabeths-Mac-Mini.local`, Apple M6),
 release build, all four cases in one process, against `dev_field_efvm` **main @
-4eafe63**; full output in [`data/gate.log`](data/gate.log). The same gate has now
+4eafe63**; full output in [`data/gate_2026-12-05.log`](data/gate_2026-12-05.log). The same gate has now
 been run **nine** times the same day, across **both Macs and elizabeth-hpc** and
 against six successive mains; every deterministic quantity below (step counts,
 field agreement, observables, `dt_max/dt_min`, digests) came out *identical* on

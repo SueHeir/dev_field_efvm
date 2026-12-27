@@ -223,7 +223,8 @@ def write_summary_md(rows) -> None:
         if "global" in m and "local" in m:
             sg, sl = float(m["global"]["steps"]), float(m["local"]["steps"])
             tg, tl = float(m["global"]["secs"]), float(m["local"]["secs"])
-            out.append(f"* **{case}**: speedup x{tg/max(tl,1e-9):.2f} in wall clock, "
+            wall = f"x{tg/max(tl,1e-9):.2f}" if tg == tg else "not measured"
+            out.append(f"* **{case}**: speedup {wall} in wall clock, "
                        f"x{sg/max(sl,1.0):.2f} in steps to steadiness.")
     out.append("")
     (DATA / "summary.md").write_text("\n".join(out) + "\n")

@@ -2,9 +2,9 @@
   "n_pass": 16,
   "n_fail": 0,
   "n_total": 16,
-  "cond_order_t": 2.0057725588888804,
-  "couette_order_u": 2.0168126910461033,
-  "couette_order_t": 2.010321459188135,
+  "cond_order_t": 2.0057726050392213,
+  "couette_order_u": 2.0168135174890596,
+  "couette_order_t": 2.0103214975252053,
   "gates": [
     {
       "gate": "G1_cond_complete",
@@ -75,7 +75,7 @@
     {
       "gate": "G12_couette_energy_balance",
       "verdict": "PASS",
-      "measured": "3.692e-12",
+      "measured": "6.031e-12",
       "band": "<= 1.0e-06"
     },
     {
