@@ -587,13 +587,13 @@ recorded is a **FAIL for the primary scheme used here**:
 (from `examples/bench_carbuncle/out/json/cyl_*.json`; HLLC also fails the duct
 at `Dmax = 4.86e-1` against a `1e-2` band. This is the textbook behaviour —
 Quirk 1994; Pandolfi & D'Ambrosio 2001; Kitamura, Roe & Ismail 2009. HLLC fails on
-every grid tried from 32 to 44 cells/D. Below 32 it can go either way: it passes at 30.)
+every grid tried from 32 to 44 cells/D with a free-slip wall. Below 32 it can go either way: it passes at 30.)
 
 That has two consequences this benchmark must live with, and states rather than
 hides:
 
 1. **The scheme whose standoff is gated here is known to carbuncle**, at
-   `M ≥ 10` on every grid tried from 32 to 44 cells/D. This ladder's rungs are 20, 40, 80 and
+   `M ≥ 10` on every grid tried from 32 to 44 cells/D with a free-slip wall. This ladder's rungs are 20, 40, 80 and
    160 cells/D at each of `M = 4, 6, 8` — i.e. three of the four are at or above
    the resolution where the failure was measured, at Mach numbers below the ones
    where it was measured, so milder but not excluded. `M = 8` is the closest of
@@ -1366,7 +1366,7 @@ Stated plainly, worst first.
    discretisation-dominated.
 5. **The gate below this rung records a FAIL for the scheme used here.**
    `examples/bench_carbuncle` measures HLLC 1st-order carbuncling on a
-   hypersonic cylinder at `M ≥ 10` on every grid tried from 32 to 44 cells/D
+   hypersonic cylinder at `M ≥ 10` on every grid tried from 32 to 44 cells/D with a free-slip wall
    (`P` = 3.36 and 3.98 cells at 40, against a 1.0-cell band) — see
    [Carbuncle](#carbuncle--the-gate-below-this-one-and-what-it-measured). Three
    of this ladder's four rungs are at or above that resolution, at a lower Mach
