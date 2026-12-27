@@ -665,7 +665,7 @@ def cmd_plot() -> None:
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=7.5)
 
-    fig.suptitle("Multi-Resolution Grid Convergence: TP NASA-9 Air vs CP Air (Mac Minis, aarch64-macos)", fontsize=12)
+    fig.suptitle("Multi-Resolution Grid Convergence: TP NASA-9 Air vs CP Air (x86_64-linux)", fontsize=12)
     fig.tight_layout()
     fig.savefig(PLOTS_DIR / "grid_convergence_and_gates.png", dpi=160)
     plt.close(fig)

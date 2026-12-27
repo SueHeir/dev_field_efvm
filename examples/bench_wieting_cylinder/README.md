@@ -1,19 +1,23 @@
 # `bench_wieting_cylinder` — Wieting (1987, NASA TM-100484) Mach 6.47 Cylinder Hypersonic Pressure & Cold-Wall Heating Validation
 
-**Notice, 2026-12-26:** The two `ausm_muscl` cases, both recorded as `non_finite`, were made with gas crossing the cylinder faces, a fault of the second-order flux; the first-order cases are not affected by it.
+**Record of 2026-12-27:** Arms A and B were run again with solver `8dd4c860` on `x86_64-linux`, with the
+recorded set-ups and wall-clock limits. **One verdict changed: Arm B gate `G1`, PASS to FAIL.** The cause is
+the machine, which is slower and was shared with other jobs, not the solver: `adi_ausm_fo_r80` reached its 1500 s limit after 5,600 steps, where the earlier
+machine finished 15,800 in 1502 s. See [old and new](#old-and-new-results-of-arms-a-and-b). Arm C still
+holds its results of 2026-12-07.
 
 **Status:** VALIDATION — gated against primary experimental tables (NASA TM-100484) and analytical hypersonic limits
 **Evidence tier:** Experimental (NASA LaRC 8-ft HTT, Run 37 & Run 38 tables) + Analytical cross-checks (Rayleigh–Pitot, 2-D Fay–Riddell Eq. C1, Billig 1967)
-**Hosts:** Arm A, Arm B, and Arm C run on `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`), `aarch64-macos` (recorded per run below)
+**Platforms:** Arms A and B on `x86_64-linux`, Arm C on `aarch64-macos`
 
 ---
 
 ## Headline Verdict
 
 - **Arm A (Primary — Cold Isothermal Wall, fixed `cfd_ibm::IsothermalGhostCellIbmPlugin` at $T_w = 530^\circ\text{R} = 294.44\text{ K}$):** **3 PASS, 3 FAIL of 6 pre-declared gates** (improved from **0 PASS, 6 FAIL** before the cold-wall ghost-density fix; **no pass bands relaxed**).
-  Decoupling inviscid ghost reflection (`rho_g = rho_i, T_g = T_i`, zero inviscid wall mass flux) from viscous isothermal face conduction (`T_face = T_w`) in `cfd_ibm` + `cfd_solver` **completely eliminates Blocker 1**: clamped ghost count drops to **`0` across all 7 Arm A cases** (`0/218` to `0/13,836`). `AusmPlusUp` (`R/dx = 10, 20, 40`) and `Rusanov` (`R/dx = 40`) now converge cleanly to `stop=steady` with uncollapsed bow shocks ($\Delta/R = 0.5875$ at `R/dx = 40`, vs `0.0375` pre-fix) and carbuncle-free symmetry (`sym_p_max = 4.72e-3` for AUSM+-up, `1.21e-15` for Rusanov). `iso_ausm_fo_r80` runs 13,600 steps (`ft = 14.2`, `0/13,836` clamped ghosts, `sym_p_max = 3.98e-3`, $\Delta/R = 0.5312$ matching Arm B identically) on `Elizabeths-Mac-Mini` before hitting its 2,400 s wall cap (`ptp_p = 5.67e-3` vs `5.0e-3` steady threshold): it **passes `G2`** (clean pressure profile `RMS = 0.0589 <= 0.08`), **`G3`** (stagnation pressure `p0 = 34.21 kPa`, `-2.91%` vs RP and `-9.79%` vs TM), and **`G4`** (`|p80 - p40|/p80 = 1.97% <= 3%`), while `G1` fails only on `stop=wall_cap`. The heat-flux gates `G5` (`q/q0 RMS = 0.1717 > 0.12`, improving monotonically `0.2645 -> 0.2602 -> 0.2332 -> 0.1717` with grid refinement) and `G6` (`q0 = 157.32 kW/m²`, `-67.7%` vs 2-D Fay–Riddell, `-76.5%` vs TM-100484, `|q80 - q40|/q80 = 47.4% > 10%`) **fail honestly**, directly confirming **Blocker 2** (uniform-grid thermal boundary-layer under-resolution: $\Delta x / \delta_{\text{stag}} = 2.67$, $\text{Re}_{\text{cell}} = 487 \gg 3$ at `R/dx = 80`).
-- **Arm B (Diagnostic Control — Adiabatic Viscous Wall, stock `cfd_ibm::GhostCellIbmPlugin`, Sutherland $\mu(T)$, $\text{Pr} = 0.72$):** **4 PASS, 0 FAIL of 4 surface-pressure and numerical-hygiene gates.**
-  Unchanged baseline from `aarch64-macos` (`adi_ausm_fo_r80`: `sym_p_max = 4.11e-4`, `p0 = 34.48 kPa`, `-2.12%` vs Rayleigh–Pitot and `-9.06%` vs TM-100484 $P_0$; clean-tap pressure profile `RMS = 0.0559 <= 0.08`; fine-grid increment `|p80 - p40|/p80 = 2.55% <= 3%`; stagnation temperature `T_s0 = 2265.7 K` vs exact `2263.4 K`, `+0.10%`).
+  Decoupling inviscid ghost reflection (`rho_g = rho_i, T_g = T_i`, zero inviscid wall mass flux) from viscous isothermal face conduction (`T_face = T_w`) in `cfd_ibm` + `cfd_solver` **completely eliminates Blocker 1**: clamped ghost count drops to **`0` across all 7 Arm A cases** (`0/218` to `0/13,836`). `AusmPlusUp` (`R/dx = 10, 20, 40`) and `Rusanov` (`R/dx = 40`) now converge cleanly to `stop=steady` with uncollapsed bow shocks ($\Delta/R = 0.5875$ at `R/dx = 40`, vs `0.0375` pre-fix) and carbuncle-free symmetry (`sym_p_max = 4.73e-3` for AUSM+-up, `1.16e-15` for Rusanov). `iso_ausm_fo_r80` runs 9,000 steps (`ft = 9.30`, `0/13,836` clamped ghosts, `sym_p_max = 6.10e-3`, $\Delta/R = 0.5312$) before its 2,400 s wall cap: `ptp_p = 4.15e-3` is inside the `5.0e-3` steady threshold, `ptp_q = 2.39e-2` is not. It **passes `G2`** (clean pressure profile `RMS = 0.0643 <= 0.08`), **`G3`** (stagnation pressure `p0 = 33.82 kPa`, `-4.00%` vs RP and `-10.81%` vs TM), and **`G4`** (`|p80 - p40|/p80 = 0.85% <= 3%`), while `G1` fails only on `stop=wall_cap`. The heat-flux gates `G5` (`q/q0 RMS = 0.1798 > 0.12`, improving monotonically `0.2645 -> 0.2602 -> 0.2332 -> 0.1798` with grid refinement) and `G6` (`q0 = 154.22 kW/m²`, `-68.3%` vs 2-D Fay–Riddell, `-77.0%` vs TM-100484, `|q80 - q40|/q80 = 46.3% > 10%`) **fail honestly**, directly confirming **Blocker 2** (uniform-grid thermal boundary-layer under-resolution: $\Delta x / \delta_{\text{stag}} = 2.67$, $\text{Re}_{\text{cell}} = 487 \gg 3$ at `R/dx = 80`).
+- **Arm B (Diagnostic Control — Adiabatic Viscous Wall, stock `cfd_ibm::GhostCellIbmPlugin`, Sutherland $\mu(T)$, $\text{Pr} = 0.72$):** **3 PASS, 1 FAIL of 4 surface-pressure and numerical-hygiene gates** (4 PASS before; the change is the wall-clock limit on a slower machine).
+  `adi_ausm_fo_r80` stops at its 1500 s limit after 5,600 steps (`ft = 5.39`, below the 8 the steadiness test asks for): `G1` FAIL. There `sym_p_max = 9.19e-5`, `p0 = 34.07 kPa` (`-3.30%` vs Rayleigh–Pitot, `-10.16%` vs TM-100484 $P_0$), clean-tap pressure profile `RMS = 0.0630 <= 0.08` and `|p80 - p40|/p80 = 1.36% <= 3%`. With a longer limit it is steady at 15,800 steps, as before, and passes all four (`p0 = 34.49 kPa`, `T_s0 = 2265.7 K` vs exact `2263.4 K`).
 - **Arm C (Stretched-Grid Follow-Up — Wall-Clustered `UniformMesh` `x_edges`/`y_edges` around $x = -R$, Cold Isothermal Wall, `Re_cell = 100 -> 30 -> 10 -> 3`):** **1 PASS, 5 FAIL of 6 pre-declared gates** at finest `str_ausm_fo_re3` (`Re_cell = 3.00`, **no pass bands relaxed**).
   All 4 stretched cases run stably down to the Klopfer & Yee criterion ($\text{Re}_{\text{cell}} = 3.00$, $194 \times 126$, $R/\Delta x_{\text{stag}} = 12{,}983$, $\Delta x_{\text{stag}}/\delta_{\text{stag}} = 0.016$, $\text{AR}_{\text{stag}} = 162.3$) with **`0` clamped ghosts** (`0/144` to `0/206`), carbuncle-free symmetry (`sym_p_max = 7.59e-4` to `1.04e-3 <= 0.02`), and **`G2` PASS** (`p/p0` clean-tap RMS `0.0625–0.0769 <= 0.08`). At `str_ausm_fo_re100` (`122 × 126`, `ft = 12.97`, `601.4 s`), stagnation heating breaks completely out of uniform `r80`'s `-67.7%` under-prediction (`157.3 kW/m²`) to **`q0 = 512.01 kW/m²`** (`+5.2%` vs 2-D Fay–Riddell, `-23.6%` vs TM-100484) with `p0 = 35.95 kPa` (`+2.03%` vs RP). Pushing further to `Re_cell = 30 -> 10 -> 3` exposes two concrete remaining bottlenecks: (i) explicit diffusive-CFL stiffness ($\Delta t \propto \Delta x_{\text{stag}}^2$ drops to `2.00e-10 s` at `Re_cell = 3.0`, capping `str_ausm_fo_re3` at `ft = 0.44` / 100,000 steps in `2441.5 s`, failing `G1/G3/G4/G6`), and (ii) rectilinear $x$-clustering anisotropy around a curved shoulder (`G5: q/q0 RMS = 0.5148 > 0.12`, because the cylinder surface exits the $x = -R$ fine band for $|\theta| \gtrsim 20^\circ$) plus first-order `ausm_fo` stagnation-heating overshoot (`947–979 kW/m²` at `Re_cell = 30, 10`).
 
@@ -33,8 +37,8 @@
 ```bash
 python3 examples/bench_wieting_cylinder/reference_table.py          # regenerate TM-100484 reference JSON/CSV
 python3 examples/bench_wieting_cylinder/sweep.py --plan             # print 18-case matrix & pre-declared pass bands
-python3 examples/bench_wieting_cylinder/sweep.py --build            # release build on mini-1 and mini-2
-python3 examples/bench_wieting_cylinder/sweep.py --run              # run all 18 cases across the Mac minis
+python3 examples/bench_wieting_cylinder/sweep.py --build            # release build
+python3 examples/bench_wieting_cylinder/sweep.py --run              # run all 18 cases
 uv run --with matplotlib --with numpy python3 examples/bench_wieting_cylinder/sweep.py --plot
 ```
 
@@ -46,27 +50,27 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 
 ### Arm A — Primary: Cold Isothermal Wall (`IsothermalGhostCellIbmPlugin`, $T_w = 294.44\text{ K}$)
 
-| Gate | Verdict | Measured (`iso_ausm_fo_r80`, `Elizabeths-Mac-Mini`) | Pre-declared Pass Band |
+| Gate | Verdict | Measured (`iso_ausm_fo_r80`) | Pre-declared Pass Band |
 |---|---|---|---|
-| `G1_steadiness_and_symmetry` | **FAIL** | `stop=wall_cap` (`ft=14.2`, 13,600 steps on 2400 s cap; `ptp_p=5.67e-3`), `sym_p_max=3.983e-03` | `stop=steady` and `sym_p_max <= 0.02` |
-| `G2_pressure_profile_norm` | **PASS** | `RMS(clean)=0.0589` ($n=39$), `RMS(all)=0.1212` | `RMS(clean) <= 0.08` |
-| `G3_stagnation_pressure_abs` | **PASS** | `p0=34207.8 Pa` (vs RP `-2.91%`, vs TM `-9.79%`) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
-| `G4_pressure_grid_convergence` | **PASS** | `|p80-p40|/p80=1.97%`, `p_obs=0.26`, `GCI=12.50%` | `|p80-p40|/p80 <= 3%` |
-| `G5_heatflux_profile_norm` | **FAIL** | `RMS=0.1717` ($n=31$; monotone `0.2645 -> 0.2602 -> 0.2332 -> 0.1717`) | `RMS <= 0.12` |
-| `G6_stagnation_heatflux_abs_and_gci` | **FAIL** | `q0=157.32 kW/m2` (vs FR `-67.7%`, vs TM `-76.5%`, `|q80-q40|/q80=47.4%`) | `|q80-q40|/q80 <= 10%`, `|vs FR| <= 15%`, `|vs TM| <= 30%` |
+| `G1_steadiness_and_symmetry` | **FAIL** | `stop=wall_cap` (`ft=9.30`, 9,000 steps on 2400 s cap; `ptp_q=2.39e-2`), `sym_p_max=6.099e-03` | `stop=steady` and `sym_p_max <= 0.02` |
+| `G2_pressure_profile_norm` | **PASS** | `RMS(clean)=0.0643` ($n=39$), `RMS(all)=0.1280` | `RMS(clean) <= 0.08` |
+| `G3_stagnation_pressure_abs` | **PASS** | `p0=33821.4 Pa` (vs RP `-4.00%`, vs TM `-10.81%`) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
+| `G4_pressure_grid_convergence` | **PASS** | `|p80-p40|/p80=0.85%`, `p_obs=1.49`, `GCI=0.59%` | `|p80-p40|/p80 <= 3%` |
+| `G5_heatflux_profile_norm` | **FAIL** | `RMS=0.1798` ($n=31$; monotone `0.2645 -> 0.2602 -> 0.2332 -> 0.1798`) | `RMS <= 0.12` |
+| `G6_stagnation_heatflux_abs_and_gci` | **FAIL** | `q0=154.22 kW/m2` (vs FR `-68.3%`, vs TM `-77.0%`, `|q80-q40|/q80=46.3%`) | `|q80-q40|/q80 <= 10%`, `|vs FR| <= 15%`, `|vs TM| <= 30%` |
 
 ### Arm B — Diagnostic Control: Adiabatic Viscous Wall (`GhostCellIbmPlugin`, Sutherland + $\text{Pr}=0.72$)
 
 | Gate | Verdict | Measured (`adi_ausm_fo_r80`) | Pre-declared Pass Band |
 |---|---|---|---|
-| `G1_steadiness_and_symmetry` | **PASS** | `stop=steady`, `sym_p_max=4.105e-04` | `stop=steady` and `sym_p_max <= 0.02` |
-| `G2_pressure_profile_norm` | **PASS** | `RMS(clean)=0.0559` ($n=39$), `RMS(all)=0.1180` | `RMS(clean) <= 0.08` |
-| `G3_stagnation_pressure_abs` | **PASS** | `p0=34484.8 Pa` (vs RP `-2.12%`, vs TM `-9.06%`) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
-| `G4_pressure_grid_convergence` | **PASS** | `|p80-p40|/p80=2.55%` | `|p80-p40|/p80 <= 3%` |
+| `G1_steadiness_and_symmetry` | **FAIL** | `stop=wall_cap` (`ft=5.39`, 5,600 steps on 1500 s cap), `sym_p_max=9.190e-05` | `stop=steady` and `sym_p_max <= 0.02` |
+| `G2_pressure_profile_norm` | **PASS** | `RMS(clean)=0.0630` ($n=39$), `RMS(all)=0.1265` | `RMS(clean) <= 0.08` |
+| `G3_stagnation_pressure_abs` | **PASS** | `p0=34069.3 Pa` (vs RP `-3.30%`, vs TM `-10.16%`) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
+| `G4_pressure_grid_convergence` | **PASS** | `|p80-p40|/p80=1.36%` | `|p80-p40|/p80 <= 3%` |
 
 ### Arm C — Wall-Clustered Stretched `UniformMesh` (`x_edges`/`y_edges` around $x = -R$, Cold Isothermal Wall)
 
-| Gate | Verdict | Measured (`str_ausm_fo_re3`, `Elizabeths-Mac-Mini-2`) | Pre-declared Pass Band |
+| Gate | Verdict | Measured (`str_ausm_fo_re3`) | Pre-declared Pass Band |
 |---|---|---|---|
 | `G1_steadiness_and_symmetry` | **FAIL** | `stop=wall_cap` (`ft=0.44`, 100,000 steps on 2400 s cap), `sym_p_max=1.042e-03` | `stop=steady` and `sym_p_max <= 0.02` |
 | `G2_pressure_profile_norm` | **PASS** | `RMS(clean)=0.0769` ($n=39$), `RMS(all)=0.1405` | `RMS(clean) <= 0.08` |
@@ -77,30 +81,56 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 
 ---
 
-## 2. Full 18-Case Run Table (`aarch64-macos` / Mac minis)
+## 2. Full 18-Case Run Table
 
-| Tag | Wall | Scheme | $R/\Delta x$ | Mesh | Host | Stop | Steps | FT | Wall [s] | $p_0$ [kPa] | $q_0$ [kW/m²] | $p/p_0$ RMS (clean) | `sym_p` | $\Delta/R$ | Clamped Ghosts |
+| Tag | Wall | Scheme | $R/\Delta x$ | Mesh | Platform | Stop | Steps | FT | Wall [s] | $p_0$ [kPa] | $q_0$ [kW/m²] | $p/p_0$ RMS (clean) | `sym_p` | $\Delta/R$ | Clamped Ghosts |
 |---|---|---|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `iso_ausm_fo_r10` | iso | `ausm_fo` | 10 | 23×50 | `Elizabeths-Mac-Mini` | `steady` | 3200 | 27.2 | 5.7 | 32.84 | 20.74 | 0.0783 | 1.91e-08 | 0.7500 | 0/218 |
-| `iso_ausm_fo_r20` | iso | `ausm_fo` | 20 | 46×100 | `Elizabeths-Mac-Mini` | `steady` | 4650 | 19.6 | 34.5 | 32.73 | 41.63 | 0.0802 | 8.92e-04 | 0.6750 | 0/868 |
-| `iso_ausm_fo_r40` | iso | `ausm_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini` | `steady` | 8600 | 18.1 | 219.7 | 33.53 | 82.78 | 0.0709 | 4.72e-03 | 0.5875 | 0/3458 |
-| `iso_ausm_fo_r80` | iso | `ausm_fo` | 80 | 184×400 | `Elizabeths-Mac-Mini` | `wall_cap` | 13600 | 14.2 | 2432.4 | 34.21 | 157.32 | 0.0589 | 3.98e-03 | 0.5312 | 0/13836 |
-| `iso_ausm_muscl_r40` | iso | `ausm_muscl` | 40 | 92×200 | `Elizabeths-Mac-Mini` | `non_finite` | 200 | 0.3 | 5.0 | NaN | NaN | NaN | — | — | 0/3458 |
-| `iso_rusanov_fo_r40` | iso | `rusanov_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini` | `steady` | 7200 | 15.1 | 135.0 | 34.63 | 84.09 | 0.0708 | 1.21e-15 | 0.5875 | 0/3458 |
-| `iso_hllc_fo_r40` | iso | `hllc_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini-2` | `wall_cap` | 18600 | 39.5 | 602.2 | 25.61 | 72.46 | 0.2229 | 3.03e-01 | 0.5875 | 0/3458 |
-| `adi_ausm_fo_r10` | adi | `ausm_fo` | 10 | 23×50 | `Elizabeths-Mac-Mini-2` | `steady` | 3200 | 27.2 | 3.1 | 32.85 | *(20.74)* | 0.0785 | 1.40e-08 | 0.7500 | 0/218 |
-| `adi_ausm_fo_r20` | adi | `ausm_fo` | 20 | 46×100 | `Elizabeths-Mac-Mini-2` | `steady` | 4650 | 19.6 | 19.4 | 32.79 | *(41.69)* | 0.0797 | 2.90e-04 | 0.6750 | 0/868 |
-| `adi_ausm_fo_r40` | adi | `ausm_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini` | `steady` | 9200 | 19.3 | 302.2 | 33.61 | *(83.41)* | 0.0702 | 4.18e-03 | 0.5875 | 0/3458 |
-| `adi_ausm_fo_r80` | adi | `ausm_fo` | 80 | 184×400 | `Elizabeths-Mac-Mini-2` | `steady` | 15800 | 16.2 | 1502.0 | 34.48 | *(167.08)* | 0.0559 | 4.11e-04 | 0.5312 | 0/13836 |
-| `adi_ausm_muscl_r40` | adi | `ausm_muscl` | 40 | 92×200 | `Elizabeths-Mac-Mini-2` | `non_finite` | 200 | 0.3 | 3.4 | NaN | NaN | NaN | — | — | 0/3458 |
-| `adi_rusanov_fo_r40` | adi | `rusanov_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini-2` | `steady` | 7200 | 15.1 | 114.8 | 34.64 | *(87.34)* | 0.0718 | 1.16e-15 | 0.6125 | 0/3458 |
-| `adi_hllc_fo_r40` | adi | `hllc_fo` | 40 | 92×200 | `Elizabeths-Mac-Mini-2` | `steady` | 21600 | 45.8 | 408.7 | 25.63 | *(82.36)* | 0.2611 | 2.99e-01 | 0.5875 | 0/3458 |
-| `str_ausm_fo_re100` | iso (str) | `ausm_fo` | 389 ($\text{Re}_{\text{cell}}=100$) | 122×126 | `Elizabeths-Mac-Mini-2` | `wall_cap` | 35750 | 13.0 | 601.4 | 35.95 | 512.01 | 0.0672 | 7.59e-04 | *(BL)* | 0/144 |
-| `str_ausm_fo_re30` | iso (str) | `ausm_fo` | 1298 ($\text{Re}_{\text{cell}}=30$) | 146×126 | `Elizabeths-Mac-Mini-2` | `wall_cap` | 69000 | 7.1 | 1201.2 | 37.20 | 947.14 | 0.0674 | 7.63e-04 | *(BL)* | 0/162 |
-| `str_ausm_fo_re10` | iso (str) | `ausm_fo` | 3895 ($\text{Re}_{\text{cell}}=10$) | 168×126 | `Elizabeths-Mac-Mini` | `wall_cap` | 79000 | 2.2 | 1801.0 | 37.30 | 979.18 | 0.0625 | 7.79e-04 | *(BL)* | 0/180 |
-| `str_ausm_fo_re3` | iso (str) | `ausm_fo` | 12983 ($\text{Re}_{\text{cell}}=3$) | 194×126 | `Elizabeths-Mac-Mini-2` | `wall_cap` | 100000 | 0.4 | 2441.5 | 40.23 | 1133.99 | 0.0769 | 1.04e-03 | *(BL)* | 0/206 |
+| `iso_ausm_fo_r10` | iso | `ausm_fo` | 10 | 23×50 | `x86_64-linux` | `steady` | 3200 | 27.2 | 5.7 | 32.84 | 20.74 | 0.0783 | 1.41e-08 | 0.7500 | 0/218 |
+| `iso_ausm_fo_r20` | iso | `ausm_fo` | 20 | 46×100 | `x86_64-linux` | `steady` | 4650 | 19.6 | 33.7 | 32.73 | 41.63 | 0.0802 | 8.89e-04 | 0.6750 | 0/868 |
+| `iso_ausm_fo_r40` | iso | `ausm_fo` | 40 | 92×200 | `x86_64-linux` | `steady` | 8600 | 18.1 | 542.0 | 33.53 | 82.78 | 0.0709 | 4.73e-03 | 0.5875 | 0/3458 |
+| `iso_ausm_fo_r80` | iso | `ausm_fo` | 80 | 184×400 | `x86_64-linux` | `wall_cap` | 9000 | 9.3 | 2409.0 | 33.82 | 154.22 | 0.0643 | 6.10e-03 | 0.5312 | 0/13836 |
+| `iso_ausm_muscl_r40` | iso | `ausm_muscl` | 40 | 92×200 | `x86_64-linux` | `non_finite` | 200 | 0.3 | 10.4 | NaN | NaN | NaN | — | — | 0/3458 |
+| `iso_rusanov_fo_r40` | iso | `rusanov_fo` | 40 | 92×200 | `x86_64-linux` | `steady` | 7200 | 15.1 | 454.9 | 34.63 | 84.09 | 0.0708 | 1.16e-15 | 0.5875 | 0/3458 |
+| `iso_hllc_fo_r40` | iso | `hllc_fo` | 40 | 92×200 | `x86_64-linux` | `wall_cap` | 9400 | 19.8 | 605.6 | 32.08 | 80.82 | 0.1232 | 5.20e-05 | 0.5375 | 0/3458 |
+| `adi_ausm_fo_r10` | adi | `ausm_fo` | 10 | 23×50 | `x86_64-linux` | `steady` | 3200 | 27.2 | 5.7 | 32.85 | *(20.74)* | 0.0785 | 6.20e-09 | 0.7500 | 0/218 |
+| `adi_ausm_fo_r20` | adi | `ausm_fo` | 20 | 46×100 | `x86_64-linux` | `steady` | 4650 | 19.6 | 33.5 | 32.79 | *(41.69)* | 0.0797 | 3.86e-05 | 0.6750 | 0/868 |
+| `adi_ausm_fo_r40` | adi | `ausm_fo` | 40 | 92×200 | `x86_64-linux` | `steady` | 9200 | 19.3 | 376.6 | 33.61 | *(83.41)* | 0.0702 | 4.18e-03 | 0.5875 | 0/3458 |
+| `adi_ausm_fo_r80` | adi | `ausm_fo` | 80 | 184×400 | `x86_64-linux` | `wall_cap` | 5600 | 5.4 | 1515.5 | 34.07 | *(194.76)* | 0.0630 | 9.19e-05 | 0.5062 | 0/13836 |
+| `adi_ausm_muscl_r40` | adi | `ausm_muscl` | 40 | 92×200 | `x86_64-linux` | `non_finite` | 200 | 0.3 | 8.5 | NaN | NaN | NaN | — | — | 0/3458 |
+| `adi_rusanov_fo_r40` | adi | `rusanov_fo` | 40 | 92×200 | `x86_64-linux` | `steady` | 7200 | 15.1 | 232.4 | 34.64 | *(87.34)* | 0.0718 | 1.10e-15 | 0.6125 | 0/3458 |
+| `adi_hllc_fo_r40` | adi | `hllc_fo` | 40 | 92×200 | `x86_64-linux` | `wall_cap` | 18200 | 38.5 | 602.5 | 25.59 | *(82.13)* | 0.2239 | 2.98e-01 | 0.5875 | 0/3458 |
+| `str_ausm_fo_re100` | iso (str) | `ausm_fo` | 389 ($\text{Re}_{\text{cell}}=100$) | 122×126 | `aarch64-macos` | `wall_cap` | 35750 | 13.0 | 601.4 | 35.95 | 512.01 | 0.0672 | 7.59e-04 | *(BL)* | 0/144 |
+| `str_ausm_fo_re30` | iso (str) | `ausm_fo` | 1298 ($\text{Re}_{\text{cell}}=30$) | 146×126 | `aarch64-macos` | `wall_cap` | 69000 | 7.1 | 1201.2 | 37.20 | 947.14 | 0.0674 | 7.63e-04 | *(BL)* | 0/162 |
+| `str_ausm_fo_re10` | iso (str) | `ausm_fo` | 3895 ($\text{Re}_{\text{cell}}=10$) | 168×126 | `aarch64-macos` | `wall_cap` | 79000 | 2.2 | 1801.0 | 37.30 | 979.18 | 0.0625 | 7.79e-04 | *(BL)* | 0/180 |
+| `str_ausm_fo_re3` | iso (str) | `ausm_fo` | 12983 ($\text{Re}_{\text{cell}}=3$) | 194×126 | `aarch64-macos` | `wall_cap` | 100000 | 0.4 | 2441.5 | 40.23 | 1133.99 | 0.0769 | 1.04e-03 | *(BL)* | 0/206 |
 
-*Note: Parenthesized $q_0$ values on Arm B are diagnostic post-hoc marker evaluations $k_{\text{eff}}(T_{\text{stag}} - T_w)/(1.5\Delta x)$ on the adiabatic shock layer; they double identically ($2.00\times$) at each grid doubling, directly illustrating the $1/\Delta x$ scaling of an unresolved uniform-grid boundary layer ($\Delta x / \delta_{\text{stag}} = 2.67$ at $R/\Delta x = 80$). On Arm C, `*(BL)*` notes that the peak stagnation-line $|\partial\rho/\partial x|$ detector picks up the resolved cold-wall thermal boundary layer ($\Delta/R = 0.0040 \to 0.0001$, where $\rho$ jumps $\sim 7\times$ across $\delta_{\text{stag}}$) rather than the outer bow shock.*
+*Note: Parenthesized $q_0$ values on Arm B are diagnostic post-hoc marker evaluations $k_{\text{eff}}(T_{\text{stag}} - T_w)/(1.5\Delta x)$ on the adiabatic shock layer; they double at each grid doubling up to $R/\Delta x = 40$, and by $2.00\times$ again at 80 once that case is steady (at the limit it is still in its transient), directly illustrating the $1/\Delta x$ scaling of an unresolved uniform-grid boundary layer ($\Delta x / \delta_{\text{stag}} = 2.67$ at $R/\Delta x = 80$). On Arm C, `*(BL)*` notes that the peak stagnation-line $|\partial\rho/\partial x|$ detector picks up the resolved cold-wall thermal boundary layer ($\Delta/R = 0.0040 \to 0.0001$, where $\rho$ jumps $\sim 7\times$ across $\delta_{\text{stag}}$) rather than the outer bow shock.*
+
+### Old and new results of Arms A and B
+
+| | 2026-12-07, `aarch64-macos` | 2026-12-27, `x86_64-linux`, same limits (recorded) | 2026-12-27, limit 14400 s (not gated) |
+|---|---|---|---|
+| Arm A | 3 PASS, 3 FAIL | 3 PASS, 3 FAIL | 4 PASS, 2 FAIL (`G1` passes) |
+| Arm B | 4 PASS | 3 PASS, 1 FAIL (`G1`) | 4 PASS |
+
+The four cases that reached a limit; each cell gives the stop reason and steps, $p_0$ [kPa] and $q_0$ [kW/m²]:
+
+| case | 2026-12-07 | same limits | long limit |
+|---|---|---|---|
+| `iso_ausm_fo_r80` | `wall_cap` 13,600, 34.21, 157.32 | `wall_cap` 9,000, 33.82, 154.22 | `steady` 14,600, 34.19, 156.80 |
+| `iso_hllc_fo_r40` | `wall_cap` 18,600, 25.61, 72.46 | `wall_cap` 9,400, 32.08, 80.82 | `steady` 22,200, 25.67, 72.32 |
+| `adi_ausm_fo_r80` | `steady` 15,800, 34.48, 167.08 | `wall_cap` 5,600, 34.07, 194.76 | `steady` 15,800, 34.49, 167.07 |
+| `adi_hllc_fo_r40` | `steady` 21,600, 25.63, 82.36 | `wall_cap` 18,200, 25.59, 82.13 | `steady` 19,800, 25.63, 82.36 |
+
+- **The solver changes hardly move these flows.** The eight other cases that finish do so at the same step as
+  before, with $p_0$ and $q_0$ within `1.1e-5`. At equal steps the present code and that of 2026-12-07 differ
+  by at most `6e-7` in both for AUSM⁺-up and Rusanov, and `7e-5` for HLLC.
+- **Both `ausm_muscl` cases still blow up by step 200**, now with cell-centre states at the cylinder
+  faces (the fault noted on 2026-12-26 is fixed). So that fault was not the only cause.
+- **HLLC loses its symmetry late.** `iso_hllc_fo_r40` is still symmetric at its limit (`sym_p_max = 5.2e-5`,
+  `ft = 19.8`), and $p_0$ then falls from 32.1 to 25.7 kPa. Do not compare its two short records.
+- The limit of `iso_ausm_fo_r80` is the 2400 s of the earlier record. [`sweep.py`](sweep.py) says 1500 s.
+- The long runs are in `out/long_limit/`. No gate reads them.
 
 ---
 
@@ -138,8 +168,7 @@ All constants and tabulated reference points in [`reference_table.json`](referen
 1. **Calorically perfect air vs. 8-ft HTT methane–air combustion products:** The LaRC 8-ft HTT burns methane and air ($R \approx 296\text{ J/(kg}\cdot\text{K)}$, $\gamma_\infty \approx 1.383$, thermally perfect $c_p(T)$ with $T_T = 1856\text{ K}$ vs. calorically perfect $T_{t2} = 2263\text{ K}$). `dev_field_efvm` currently ships only calorically perfect `IdealGas::air()`, which introduces an irreducible $\sim 7\%$ stagnation-pressure offset and $\sim 10\text{–}27\%$ stagnation-heating offset against the 8-ft HTT tables.
 2. **Staircase IBM on a uniform Cartesian grid:** Even after Blocker 1 is fixed, `UniformMesh` + `cfd_ibm` cannot resolve $\delta_{\text{stag}} = 0.178\text{ mm}$ at $\text{Re}_D = 10^5$ without stretched or body-fitted/anisotropic-AMR grids, and first-order Godunov still leaves a $+23\%$ bow-shock standoff offset at `R/dx = 80` (`0.5312` vs Billig's `0.4316`).
 3. **MUSCL instability on staircased hypersonic IBM:** `ausm_muscl` (MUSCL-minmod) went `non_finite` at step 200 even on Arm B (adiabatic), confirming the same MUSCL-on-IBM instability previously seen in `bench_billig_standoff`.
-4. **`iso_ausm_fo_r80` wall-cap at 13,600 steps:** On `Elizabeths-Mac-Mini` (`aarch64-macos`), `iso_ausm_fo_r80` reached 13,600 steps (`ft = 14.2`, finite, `0/13,836` clamped ghosts, `ptp_p = 5.67e-3` just above the `5.0e-3` steady threshold) at its 2,400 s wall cap (`stop=wall_cap`), leaving `G1` as an honest FAIL while `G2`, `G3`, and `G4` all pass. Every run's exact host and architecture are recorded in its JSON and the table above.
-5. **Total wall heat and area corrected on 2026-12-25:** `q_total_wall_w` and `area_wall_m2` of the uniform-grid cases also counted faces on the domain boundary, which made the areas 11 to 75 times too large. The stretched cases counted a few outflow faces, 2.2% of the area. The areas now follow from the mesh, and the totals from repeat runs. The repeats give the recorded `p0` and `q0` to `6e-5`; the isothermal HLLC flow is unsteady, and its total is good to about 1%. `iso_ausm_fo_r80` and the stretched cases at `Re_cell` 10 and 3 were not repeated, so their totals are `null` with the reason beside them. An adiabatic wall takes up no heat. No gate, figure or conclusion uses these fields. On the uniform grids up to `R/dx = 40` the staircase total is 3.5 to 4 times the marker total; in the stretched cases at `Re_cell` 100 and 30 it is 0.45 and 0.15 of it.
-6. **Marker totals are slightly off in some cases:** `q_total_marker_w` and `area_marker_m2` count 40 of the 64 marker angles, two of them past the outflow boundary, in the `R/dx` 10 and 20 cases and the stretched cases at `Re_cell` 30, 10 and 3. The area is 5.3% too large there. The heat is 1.8% too high in `iso_ausm_fo_r10`, 0.5% too high in `iso_ausm_fo_r20` and 0.1% too low in `str_ausm_fo_re30`; it was not measured in the other two. The recorded values are unchanged, and no gate or figure uses them. The benchmark now counts only markers inside the domain.
-7. **Adiabatic marker heat is not a wall heat:** `q_total_marker_w` of the `adi_*` cases (9.6 to 11.0 W) was computed for a wall at 294.44 K, which these cases do not have. It should be zero, as the benchmark now reports.
-8. **Surface profiles of the stretched cases used the wrong cell width at some angles:** the probe distance was taken from the cell below the surface point, not the one that holds it. This affects `p`, `q`, `p_norm_rms_*`, `q_norm_rms`, `sym_p_max` and `sym_q_max` (and so gates `G2` and `G5`) of all four `str_*` cases, at about 70 of 201 angles each. `p0`, `q0`, the wall totals and the uniform grids are not affected. The benchmark now takes the right cell; the recorded values are unchanged. A repeat of `str_ausm_fo_re100` gives the same flow, `q` different by up to 5.7% and `p` by up to 0.2%, and nearly the same profile errors (`p` 0.0673 against 0.0672, `q` 0.5080 against 0.5074). Its `sym_p_max` falls from `7.6e-4` to `1.3e-7`: the asymmetry was not in the flow. The other three cases were not repeated. One of them, `str_ausm_fo_re3`, passes `G2` narrowly (0.0769, band 0.08).
+4. **The verdicts of `G1` depend on the machine:** the limits are wall-clock times. On `x86_64-linux` `iso_ausm_fo_r80` and `adi_ausm_fo_r80` stop at 9,000 and 5,600 steps; with a longer limit they are steady at 14,600 and 15,800. The numbers at the limit are those of an unfinished flow: `p0` is 1.1% and 1.2% lower than in the steady flow.
+5. **Total wall heat of Arm C corrected on 2026-12-25:** `q_total_wall_w` and `area_wall_m2` of the stretched cases also counted a few outflow faces, 2.2% of the area. The areas now follow from the mesh, and the totals at `Re_cell` 100 and 30 from repeat runs. Those at 10 and 3 were not repeated, so their totals are `null` with the reason beside them. No gate, figure or conclusion uses these fields. On the uniform grids up to `R/dx = 40` the staircase total is 3.5 to 4 times the marker total; in the stretched cases at `Re_cell` 100 and 30 it is 0.45 and 0.15 of it.
+6. **Marker totals are slightly off in three stretched cases:** `q_total_marker_w` and `area_marker_m2` at `Re_cell` 30, 10 and 3 count 40 of the 64 marker angles, two of them past the outflow boundary. The area is 5.3% too large there. The heat is 0.1% too low in `str_ausm_fo_re30`; it was not measured in the other two. No gate or figure uses these values. The benchmark now counts only markers inside the domain.
+7. **Surface profiles of the stretched cases used the wrong cell width at some angles:** the probe distance was taken from the cell below the surface point, not the one that holds it. This affects `p`, `q`, `p_norm_rms_*`, `q_norm_rms`, `sym_p_max` and `sym_q_max` (and so gates `G2` and `G5`) of all four `str_*` cases, at about 70 of 201 angles each. `p0`, `q0`, the wall totals and the uniform grids are not affected. The benchmark now takes the right cell; the recorded values are unchanged. A repeat of `str_ausm_fo_re100` gives the same flow, `q` different by up to 5.7% and `p` by up to 0.2%, and nearly the same profile errors (`p` 0.0673 against 0.0672, `q` 0.5080 against 0.5074). Its `sym_p_max` falls from `7.6e-4` to `1.3e-7`: the asymmetry was not in the flow. The other three cases were not repeated. One of them, `str_ausm_fo_re3`, passes `G2` narrowly (0.0769, band 0.08).
