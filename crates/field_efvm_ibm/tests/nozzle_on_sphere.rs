@@ -1,4 +1,5 @@
-//! A nozzle on a sphere blows its specified flow and thrust at any grid and position.
+//! A nozzle on a sphere blows its specified flow and thrust at any grid and position, and a
+//! tilted one, on a sphere or a flat wall, blows them to 2 %.
 //! Run with `mpirun -np 1`, `2` and `4` as well: a rank seam then cuts the nozzle rim.
 
 use field_core::{
@@ -112,8 +113,17 @@ impl Plugin for ThisRankAlone {
     }
 }
 
-/// The sphere in a box of `n * n * n` cells, with the nozzle along z.
-fn three_dimensional(n: usize, offset: f64, speed: f64, alone: bool) -> App {
+/// Unit vector `tilt` degrees from `-axis`, towards the axis before it.
+fn tilted(axis: usize, tilt: f64) -> [f64; 3] {
+    let (sin, cos) = tilt.to_radians().sin_cos();
+    let mut jet = [0.0; 3];
+    jet[axis] = -cos;
+    jet[axis - 1] = sin;
+    jet
+}
+
+/// The sphere in a box of `n * n * n` cells, with a nozzle that blows along `jet`.
+fn sphere_3d(n: usize, offset: f64, jet: [f64; 3], speed: f64, alone: bool) -> App {
     let cfg = UniformMeshConfig {
         nx: n,
         ny: n,
@@ -129,7 +139,56 @@ fn three_dimensional(n: usize, offset: f64, speed: f64, alone: bool) -> App {
         .with_axis(1, SupersonicOutflow)
         .with_axis(2, SupersonicOutflow);
     let shape = RigidBodyShape::Sphere { radius: R_BODY };
-    let body = MovingRigidBody::new(0, shape, descent(2, [0.1, 0.0, 0.62 + offset * h], speed));
+    let motion = PrescribedMotion::ConstantVelocity {
+        x0: [0.1, 0.0, 0.62 + offset * h],
+        velocity: jet.map(|c| c * speed),
+        angle_z: 0.0,
+        omega_z: 0.0,
+    };
+    let body = MovingRigidBody::new(0, shape, motion);
+    let nozzle = MovingNozzle::new(0, jet.map(|c| c * R_BODY), jet, R_NOZZLE, SPEC).into_3d();
+    cartesian(cfg, bcs, body, nozzle, alone)
+}
+
+/// Depth of the slit cases [m].
+const DEPTH: f64 = 0.05;
+
+/// A slit nozzle in the flat side of a box that is turned by `tilt` degrees, on `n * n` cells.
+fn slit(n: usize, tilt: f64, alone: bool) -> App {
+    let cfg = UniformMeshConfig {
+        nx: n,
+        ny: n,
+        nz: 1,
+        ng: 2,
+        bounds_lo: [0.0; 3],
+        bounds_hi: [2.0, 2.0, DEPTH],
+        ..Default::default()
+    };
+    let bcs = BoundaryRegistry::default()
+        .with_axis(0, SupersonicOutflow)
+        .with_axis(1, SupersonicOutflow)
+        .with_axis(2, SlipWall);
+    let shape = RigidBodyShape::RoundedBox2D {
+        half_extents: [0.4, 0.3],
+        corner_radius: 0.05,
+    };
+    let motion = PrescribedMotion::Stationary {
+        position: [1.03, 1.2, 0.5 * DEPTH],
+        angle_z: tilt.to_radians(),
+    };
+    let body = MovingRigidBody::new(0, shape, motion);
+    let nozzle = MovingNozzle::new(0, [0.0, -0.3, 0.0], [0.0, -1.0, 0.0], R_NOZZLE, SPEC);
+    cartesian(cfg, bcs, body, nozzle, alone)
+}
+
+/// A body with a nozzle on a Cartesian mesh, on all ranks or on this rank `alone`.
+fn cartesian(
+    cfg: UniformMeshConfig,
+    bcs: BoundaryRegistry,
+    body: MovingRigidBody,
+    nozzle: MovingNozzle,
+    alone: bool,
+) -> App {
     let mut app = App::new();
     if alone {
         app.add_plugins(ThisRankAlone);
@@ -150,19 +209,19 @@ fn three_dimensional(n: usize, offset: f64, speed: f64, alone: bool) -> App {
         }))
         .add_plugins(
             MovingBodyIbmPlugin::new(vec![body], ambient())
-                .with_nozzles(vec![nozzle(2).into_3d()]),
+                .with_nozzles(vec![nozzle]),
         );
     app
 }
 
 /// Exit area, flow and thrust relative to the specified nozzle, budget error, and the
-/// momentum of all gas along `axis` [kg m/s].
-fn measure(mut app: App, axis: usize, speed: f64) -> [f64; 5] {
+/// momentum of all gas along `jet` [kg m/s]. The body moves at `speed` along `jet`.
+fn measure(mut app: App, area: f64, jet: [f64; 3], speed: f64) -> [f64; 5] {
     app.prepare();
     let gas = IdealGas::air();
     let (rho, p, _, v_rel) = SPEC.evaluate(&gas);
     let v = v_rel + speed;
-    let area = std::f64::consts::PI * R_NOZZLE * R_NOZZLE;
+    let along = |c: ConsVar| jet[0] * c.rho_u + jet[1] * c.rho_v + jet[2] * c.rho_w;
     let global = |app: &App| {
         let comm = app.get_resource_ref::<CommResource>().unwrap();
         let budget = app.get_resource_ref::<IbmBudget>().unwrap().all_reduce(&*comm.0);
@@ -183,7 +242,7 @@ fn measure(mut app: App, axis: usize, speed: f64) -> [f64; 5] {
     run_to(&mut app, 9.0e-4);
     let (t1, b1) = global(&app);
     let gained = b1.nozzle_flux * (1.0 / t1);
-    let thrust = -[gained.rho_u, gained.rho_v, gained.rho_w][axis];
+    let thrust = along(gained);
     let err = b1.closure_error();
     let scale = b1.initial_fluid.rho;
     let momentum = err.rho_u.abs().max(err.rho_v.abs()).max(err.rho_w.abs());
@@ -195,7 +254,7 @@ fn measure(mut app: App, axis: usize, speed: f64) -> [f64; 5] {
         gained.rho / (rho * v * area),
         thrust / ((rho * v * v + p) * area),
         closure,
-        [b1.current_fluid.rho_u, b1.current_fluid.rho_v, b1.current_fluid.rho_w][axis],
+        along(b1.current_fluid),
     ]
 }
 
@@ -208,34 +267,57 @@ fn nozzle_on_a_sphere_blows_the_specified_flow_and_thrust() {
     // The fine grids take minutes without optimisation.
     let debug = cfg!(debug_assertions);
     let mut wrong = Vec::new();
-    let mut check = |name: String, [area, flow, thrust, closure, _]: [f64; 5]| {
+    let mut check = |name: String, tol: f64, [area, flow, thrust, closure, _]: [f64; 5]| {
         println!("{name}: area {area:.4} flow {flow:.9} thrust {thrust:.9} budget {closure:.1e}");
-        let near = |x: f64, tol: f64| (x - 1.0).abs() <= tol;
-        if !(near(area, 1e-9) && near(flow, 1e-9) && near(thrust, 1e-9) && closure < 1e-11) {
+        let near = |x: f64| (x - 1.0).abs() <= tol;
+        // The area is that of the first position, not a mean.
+        if !((area - 1.0).abs() <= 1.5 * tol && near(flow) && near(thrust) && closure < 1e-11) {
             wrong.push(name);
         }
     };
+    let circle = std::f64::consts::PI * R_NOZZLE * R_NOZZLE;
+    let down = tilted(2, 0.0);
     for speed in [0.0, 60.0] {
         for offset in [0.0, 0.3] {
             // The axisymmetric mesh runs on one rank only.
             for k in (1..=if debug { 2 } else { 3 }).filter(|_| serial) {
                 let app = axisymmetric(k, offset, speed);
-                let result = measure(app, 0, speed);
-                check(format!("axisymmetric {k}x, offset {offset}, {speed} m/s"), result);
+                let result = measure(app, circle, [-1.0, 0.0, 0.0], speed);
+                check(format!("axisymmetric {k}x, offset {offset}, {speed} m/s"), 1e-9, result);
             }
             for &n in if debug { &[16][..] } else { &[16, 22, 28] } {
-                let app = three_dimensional(n, offset, speed, false);
-                let result = measure(app, 2, speed);
-                check(format!("3-D {n} cells, offset {offset}, {speed} m/s"), result);
+                let app = sphere_3d(n, offset, down, speed, false);
+                let result = measure(app, circle, down, speed);
+                check(format!("3-D {n} cells, offset {offset}, {speed} m/s"), 1e-9, result);
             }
+        }
+    }
+    let slit_area = 2.0 * R_NOZZLE * DEPTH;
+    for tilt in [5.0, 15.0, 29.0] {
+        for &n in if debug { &[48][..] } else { &[48, 96] } {
+            let result = measure(slit(n, tilt, false), slit_area, tilted(1, tilt), 0.0);
+            check(format!("slit {n} cells, tilted {tilt} degrees"), 0.02, result);
+        }
+        for &(n, speed) in if debug { &[(16, 0.0)][..] } else { &[(16, 0.0), (28, 0.0), (22, 60.0)] } {
+            let jet = tilted(2, tilt);
+            let result = measure(sphere_3d(n, 0.3, jet, speed, false), circle, jet, speed);
+            check(format!("3-D {n} cells, tilted {tilt} degrees, {speed} m/s"), 0.02, result);
         }
     }
     assert!(wrong.is_empty(), "wrong nozzles: {wrong:#?}");
     if !serial {
-        let together = measure(three_dimensional(16, 0.0, 60.0, false), 2, 60.0);
-        let alone = measure(three_dimensional(16, 0.0, 60.0, true), 2, 60.0);
-        let gas = together[4] / alone[4] - 1.0;
-        assert!(gas.abs() < 1e-11, "{together:?} on all ranks, {alone:?} on one");
+        let straight = |alone| measure(sphere_3d(16, 0.0, down, 60.0, alone), circle, down, 60.0);
+        let jet = tilted(2, 29.0);
+        let sideways = |alone| measure(sphere_3d(16, 0.3, jet, 60.0, alone), circle, jet, 60.0);
+        let turned = |alone| measure(slit(48, 29.0, alone), slit_area, tilted(1, 29.0), 0.0);
+        for [together, alone] in [
+            [straight(false), straight(true)],
+            [sideways(false), sideways(true)],
+            [turned(false), turned(true)],
+        ] {
+            let gas = together[4] / alone[4] - 1.0;
+            assert!(gas.abs() < 1e-11, "{together:?} on all ranks, {alone:?} on one");
+        }
     }
     #[cfg(feature = "mpi_backend")]
     grass_mpi::finalize_mpi();

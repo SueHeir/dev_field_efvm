@@ -819,7 +819,7 @@ fn exit_fraction(
     }
 }
 
-/// Largest covered part of a fluid face of solid cell `ijk`, and the exit area of the cell.
+/// Largest covered part of a fluid face of solid cell `ijk`, and its exit area along the jet.
 ///
 /// Reads only the mask and the geometry, so a halo cell gives the same on every rank.
 fn cell_exit<M: StructuredMesh>(
@@ -833,6 +833,7 @@ fn cell_exit<M: StructuredMesh>(
     let c = mesh.idx_raw(ijk[0], ijk[1], ijk[2]);
     let cc = mesh.cell_centroid(c);
     let extents = cell_extents(mesh, c);
+    let jet = noz.world_normal(pose);
     let (mut largest, mut area) = (0.0_f64, 0.0);
     for axis in 0..if mesh.dims()[2] > 1 { 3 } else { 2 } {
         for side in [1.0, -1.0] {
@@ -857,7 +858,7 @@ fn cell_exit<M: StructuredMesh>(
                 extents[(axis + 1) % 3] * extents[(axis + 2) % 3]
             };
             largest = largest.max(alpha);
-            area += alpha * face_area;
+            area += alpha * face_area * (side * jet[axis]);
         }
     }
     (largest, area)
@@ -1731,6 +1732,10 @@ fn apply_moving_nozzles_and_halo_system<M: StructuredMesh>(
     halo_exchange_forward_all(mesh.halo_plan(), &reg, &*comm.0);
 }
 
+/// How long the outside pressure may exceed the limit of a supersonic exit, in units of the
+/// time in which the exhaust crosses the exit. The peak when a jet starts lasts up to 7.
+const SHOCK_ENTRY_CROSSINGS: f64 = 10.0;
+
 /// `PostFlux`: give each face next to a nozzle its area-weighted nozzle and wall flux.
 ///
 /// A face of which the nozzle covers `alpha` gets `alpha * F_nozzle + (1 - alpha) * F_wall`.
@@ -1771,6 +1776,8 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
 
     let mut noz_rate = ConsVar::ZERO;
     let mut wall_rate = ConsVar::ZERO;
+    // The highest outside pressure over its limit, and the time the exhaust takes to cross.
+    let mut above = (0.0_f64, 0.0);
 
     mesh.for_each_face(&mut |f| {
         let owner_solid = mask.solid[f.owner];
@@ -1834,6 +1841,11 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
         let fn_noz = noz.map_or(ConsVar::ZERO, |noz| {
             let v_noz = noz.world_velocity(&body.pose);
             let n_noz = noz.world_normal(&body.pose);
+            let limit = noz.spec.highest_outside_pressure(&mstate.gas);
+            if near.p / limit > above.0 {
+                let speed = noz.spec.evaluate(&mstate.gas).3;
+                above = (near.p / limit, 2.0 * noz.exit_radius / speed);
+            }
             let exit = noz.spec.world_cons_against(&mstate.gas, eos_ref, v_noz, n_noz, near.p);
             let (axis, sign) = axis_and_sign(&nhat);
             physical_flux(&exit, eos_ref, axis) * sign
@@ -1844,6 +1856,23 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
         wall_rate += (change - fn_noz * alpha) * (out * area);
     });
 
+    if sstate.rk_stage == RkStage::First {
+        let (ratio, crossing_time) = above;
+        noz_cells.time_above_limit += sstate.dt;
+        if ratio <= 1.0 {
+            noz_cells.time_above_limit = 0.0;
+        } else if noz_cells.time_above_limit > SHOCK_ENTRY_CROSSINGS * crossing_time
+            && !noz_cells.outside_pressure_too_high
+        {
+            noz_cells.outside_pressure_too_high = true;
+            eprintln!(
+                "MovingNozzle: at t = {:.4e} s the gas outside a supersonic exit has {ratio:.2} times \
+                 the pressure at which a shock enters the nozzle. The nozzle keeps blowing at full \
+                 strength, so results from here on are not valid.",
+                sstate.time
+            );
+        }
+    }
     noz_cells.substep_nozzle_rate = noz_rate;
     noz_cells.substep_wall_rate = wall_rate;
 }

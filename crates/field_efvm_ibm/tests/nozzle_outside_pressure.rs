@@ -7,8 +7,8 @@ use field_core::{
 use field_efvm_boundary::{BoundaryRegistry, PressureOutlet, SlipWall, StructuredBoundaryPlugin};
 use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_ibm::{
-    IbmBudget, MovingBodyIbmPlugin, MovingNozzle, MovingRigidBody, NozzleStateSpec,
-    PrescribedMotion, RigidBodyShape,
+    IbmBudget, MovingBodyIbmPlugin, MovingNozzle, MovingNozzleCells, MovingRigidBody,
+    NozzleStateSpec, PrescribedMotion, RigidBodyShape,
 };
 use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
@@ -21,14 +21,14 @@ const HALF_WIDTH: f64 = 0.08;
 const DEPTH: f64 = 0.05;
 
 /// Nozzle flux and gas gain [kg/s, N, W] of a slit nozzle in the ceiling of a channel, over the
-/// second half of `steps` steps, and the mean pressure in the cells below the exit. The gas
-/// starts at `p_out`; `sealed` closes the domain.
+/// second half of `steps` steps, the mean pressure in the cells below the exit, and whether
+/// the outside pressure got too high. The gas starts at `p_out`; `sealed` closes the domain.
 fn blow(
     spec: NozzleStateSpec,
     p_out: f64,
     sealed: bool,
     steps: usize,
-) -> ([f64; 3], [f64; 2], f64) {
+) -> ([f64; 3], [f64; 2], f64, bool) {
     let gas = IdealGas::air();
     let rho = p_out / (gas.r_gas * 300.0);
     let outside = gas.prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, p_out, 300.0));
@@ -96,10 +96,11 @@ fn blow(
         let time = app.get_resource_ref::<SolverState>().unwrap().time;
         *now = (time, *app.get_resource_ref::<IbmBudget>().unwrap());
     }
+    let too_high = app.get_resource_ref::<MovingNozzleCells>().unwrap().outside_pressure_too_high;
     let [(t0, b0), (t1, b1)] = at;
     let flux = (b1.nozzle_flux - b0.nozzle_flux) * (1.0 / (t1 - t0));
     let gain = (b1.current_fluid - b0.current_fluid) * (1.0 / (t1 - t0));
-    ([flux.rho, -flux.rho_v, flux.rho_e], [gain.rho, gain.rho_e], below)
+    ([flux.rho, -flux.rho_v, flux.rho_e], [gain.rho, gain.rho_e], below, too_high)
 }
 
 #[test]
@@ -108,7 +109,7 @@ fn outside_pressure_sets_a_subsonic_nozzle_only() {
     let area = 2.0 * HALF_WIDTH * DEPTH;
     let mut wrong = Vec::new();
 
-    // Exit pressure 1214 Pa.
+    // Exit pressure 1214 Pa. A shock enters the nozzle at 5464 Pa outside.
     let supersonic = NozzleStateSpec::TotalConditions {
         p0: 9_500.0,
         t0: 1_800.0,
@@ -119,11 +120,14 @@ fn outside_pressure_sets_a_subsonic_nozzle_only() {
         supersonic.analytic_gross_thrust(&gas, area),
         supersonic.analytic_energy_flux_rel(&gas, area),
     ];
-    for p_out in [500.0, 1_000.0, 2_000.0, 4_000.0] {
-        let (flux, gain, _) = blow(supersonic, p_out, true, 200);
+    for p_out in [500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0] {
+        let (flux, gain, _, too_high) = blow(supersonic, p_out, true, 400);
         let flux = [0, 1, 2].map(|i| flux[i] / want[i]);
         let gain = [gain[0] / want[0], gain[1] / want[2]];
-        println!("supersonic, outside {p_out} Pa: flux {flux:.6?} gas gain {gain:.6?}");
+        println!("supersonic, outside {p_out} Pa: flux {flux:.6?} gas gain {gain:.6?} too high {too_high}");
+        if too_high != (p_out > 5464.0) {
+            wrong.push(format!("warning at {p_out} Pa"));
+        }
         if flux.iter().any(|x| (x - 1.0).abs() > 1e-9) || gain.iter().any(|x| (x - 1.0).abs() > 1e-9)
         {
             wrong.push(format!("supersonic at {p_out} Pa"));
@@ -138,7 +142,7 @@ fn outside_pressure_sets_a_subsonic_nozzle_only() {
         mach_exit: 0.5,
     };
     for p_out in [90_000.0, 105_000.0, 120_000.0] {
-        let (flux, _, p) = blow(subsonic, p_out, false, 1500);
+        let (flux, _, p, _) = blow(subsonic, p_out, false, 1500);
         let t = t0 * (p / p0).powf(0.4 / 1.4);
         let speed = (2.0 * gas.cp(t) * (t0 - t)).sqrt();
         let flow = flux[0] / (p / (gas.r_gas * t) * speed * area);
@@ -148,9 +152,9 @@ fn outside_pressure_sets_a_subsonic_nozzle_only() {
         }
     }
     // No flow, forward or back, against more than the total pressure.
-    let (flux, gain, _) = blow(subsonic, 1.1 * p0, true, 200);
+    let (flux, gain, _, too_high) = blow(subsonic, 1.1 * p0, true, 200);
     println!("subsonic, outside {} Pa: flux {flux:?} gas gain {gain:?}", 1.1 * p0);
-    if flux[0].abs().max(gain[0].abs()) > 1e-9 {
+    if flux[0].abs().max(gain[0].abs()) > 1e-9 || too_high {
         wrong.push("subsonic above the total pressure".into());
     }
     assert!(wrong.is_empty(), "wrong nozzles: {wrong:#?}");

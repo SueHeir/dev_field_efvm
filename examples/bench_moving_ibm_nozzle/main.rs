@@ -145,6 +145,9 @@ fn host_arch() -> String {
     format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS)
 }
 
+/// Limit on the flow and thrust error of gates 3 and 6: the solver imposes both.
+const IMPOSED_FLUX_TOLERANCE: f64 = 1e-6;
+
 /// Relative error of the exit area that the solver gives the nozzle now.
 fn exit_area_error(app: &App, exit_area: f64) -> f64 {
     let cells = app.get_resource_ref::<MovingNozzleCells>().unwrap();
@@ -689,6 +692,8 @@ fn run_budget(args: &Args, noz: MovingNozzle) -> bool {
             && mdot_rel_err <= 0.10
             && thrust_rel_err <= 0.15
             && exit_area_err <= 1e-9
+            && mdot_rel_err <= IMPOSED_FLUX_TOLERANCE
+            && thrust_rel_err <= IMPOSED_FLUX_TOLERANCE
             && budget.n_covered_total > 0
             && budget.n_fresh_total > 0;
 
@@ -1398,6 +1403,8 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
             && mdot_rel_err <= 0.10
             && thrust_rel_err <= 0.15
             && exit_area_err <= 1e-9
+            && mdot_rel_err <= IMPOSED_FLUX_TOLERANCE
+            && thrust_rel_err <= IMPOSED_FLUX_TOLERANCE
             && budget.hoop_source.rho_v > 0.0
             && budget.n_covered_total > 0
             && budget.n_fresh_total > 0;
