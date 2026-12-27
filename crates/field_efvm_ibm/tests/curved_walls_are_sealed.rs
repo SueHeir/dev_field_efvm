@@ -34,7 +34,8 @@ struct Case {
     sealed: bool,
     /// Velocity along x.
     speed: f64,
-    nozzle: bool,
+    /// Exit radius of a nozzle that blows along x.
+    nozzle: Option<f64>,
     slip_setting: bool,
     periodic: Wrap,
 }
@@ -52,7 +53,7 @@ const SPHERE: Case = Case {
     order: None,
     sealed: true,
     speed: 0.0,
-    nozzle: false,
+    nozzle: None,
     slip_setting: false,
     periodic: Wrap::None,
 };
@@ -89,14 +90,14 @@ fn run(case: Case) -> App {
     });
     let mut body = MovingBodyIbmPlugin::new(bodies.collect(), gas(0.0))
         .with_wall_thermal(SolidWallThermal::MovingAdiabatic);
-    if case.nozzle {
+    if let Some(radius) = case.nozzle {
         let jet = NozzleStateSpec::ExitState {
             rho: 3.0 * P / (287.05 * 300.0),
             p: 3.0 * P,
             t: 300.0,
             exit_speed_rel: 500.0,
         };
-        let nozzle = MovingNozzle::new(0, [0.25, 0.0, 0.0], [1.0, 0.0, 0.0], 0.09, jet).into_3d();
+        let nozzle = MovingNozzle::new(0, [0.25, 0.0, 0.0], [1.0, 0.0, 0.0], radius, jet).into_3d();
         body = body.with_nozzles(vec![nozzle]);
     }
     let mut app = App::new();
@@ -159,6 +160,24 @@ fn budget_error(app: &App) -> f64 {
     (e.rho.abs() / b.initial_fluid.rho).max(e.rho_e.abs() / b.initial_fluid.rho_e)
 }
 
+/// Number of faces between gas and a fully covered nozzle cell that the jet, along x, does not
+/// leave through.
+fn side_faces(app: &App) -> f64 {
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let mask = reg.expect::<SolidMask>("SolidMask");
+    let cells = app.get_resource_ref::<MovingNozzleCells>().unwrap();
+    let mut n = 0.0;
+    mesh.for_each_face(&mut |f| {
+        let solid = if mask.solid[f.owner] { f.owner } else { f.other };
+        let wall = f.patch.is_none() && mask.solid[f.owner] != mask.solid[f.other];
+        if wall && f.area_normal[0] == 0.0 && cells.is_nozzle_cell[solid] {
+            n += 1.0;
+        }
+    });
+    app.get_resource_ref::<CommResource>().unwrap().0.all_reduce_sum_f64(n)
+}
+
 #[test]
 fn sealed_walls_conserve() {
     let cylinder = RigidBodyShape::Cylinder2D { radius: 0.25 };
@@ -174,29 +193,26 @@ fn sealed_walls_conserve() {
     }
     for order in ORDERS {
         for slip_setting in [false, true] {
-            let app = run(Case { order, speed: 180.0, nozzle: true, slip_setting, ..SPHERE });
+            let app = run(Case { order, speed: 180.0, nozzle: Some(0.09), slip_setting, ..SPHERE });
             let b = budget(&app);
             assert!(b.nozzle_flux.rho > 0.0 && b.n_covered_total > 0 && b.n_fresh_total > 0);
             let what = format!("moving with a nozzle, {order:?}, slip={slip_setting}, budget");
             errors.push((what, budget_error(&app)));
         }
     }
-    // The budget closes even if gas crosses the wall, so check the wall flux itself.
-    for order in ORDERS {
-        let app = run(Case { order, nozzle: true, ..SPHERE });
-        let full = {
-            let cells = app.get_resource_ref::<MovingNozzleCells>().unwrap();
-            let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
-            let owned = |c: &usize| cells.is_nozzle_cell[*c] && mesh.is_local_cell(*c);
-            (0..mesh.n_cells_total()).filter(owned).count() as f64
-        };
-        let full = app.get_resource_ref::<CommResource>().unwrap().0.all_reduce_sum_f64(full);
-        assert!(full > 0.0, "no cell has a face that the nozzle covers in full");
-        let b = budget(&app);
-        assert!(b.nozzle_flux.rho > 0.0);
-        let through_wall = (b.ibm_wall_flux.rho / b.nozzle_flux.rho).abs();
-        errors.push((format!("at rest with a nozzle, {order:?}, wall flux / jet"), through_wall));
-        errors.push((format!("at rest with a nozzle, {order:?}, budget"), budget_error(&app)));
+    // The budget closes even if gas crosses the wall, so check the wall flux itself. Only the
+    // wide nozzle has cells that it covers in full and that also touch gas sideways.
+    for (radius, wide) in [(0.09, false), (0.17, true)] {
+        for order in ORDERS {
+            let app = run(Case { order, nozzle: Some(radius), ..SPHERE });
+            assert_eq!(side_faces(&app) > 0.0, wide, "radius {radius}");
+            let b = budget(&app);
+            assert!(b.nozzle_flux.rho > 0.0);
+            let through_wall = (b.ibm_wall_flux.rho / b.nozzle_flux.rho).abs();
+            let what = format!("at rest with a nozzle of radius {radius}, {order:?}");
+            errors.push((format!("{what}, wall flux / jet"), through_wall));
+            errors.push((format!("{what}, budget"), budget_error(&app)));
+        }
     }
     let ranks = run(SPHERE).get_resource_ref::<CommResource>().unwrap().0.size();
     for periodic in [Wrap::BoundaryPlugin, Wrap::Halo] {
@@ -208,7 +224,7 @@ fn sealed_walls_conserve() {
             let case = Case { order, periodic, ..SPHERE };
             let what = format!("across a periodic boundary, {periodic:?}, {order:?}");
             errors.push((format!("{what}, gas mass"), mass_change(&run(case))));
-            let moving = run(Case { speed: 180.0, nozzle: true, ..case });
+            let moving = run(Case { speed: 180.0, nozzle: Some(0.09), ..case });
             errors.push((format!("{what}, moving, budget"), budget_error(&moving)));
         }
     }

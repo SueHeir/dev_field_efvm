@@ -52,8 +52,32 @@ BAND_RADIAL_RMS = 0.15    # Gate 4: RMS radial profile error <= 0.15
 BAND_GRID_REL = 0.05      # Gate 5: 16 vs 24 cells/D relative change <= 5%
 
 # Gates that use the plate force are not graded in the Euler arm.
-FORCE_WITHHELD = ("the Euler plate force does not settle: it wanders between 1.0 and 7.7 over 110 "
-                  "crossings, and its verdict depends on the averaging window")
+FORCE_WITHHELD = "the Euler plate force does not settle and its verdict depends on the averaging window"
+
+
+def force_window_table(recs: dict[str, dict]) -> list[str]:
+    """The Euler plate-force check for two averaging windows, from the recorded histories."""
+    lines = [
+        "The force check over two windows, from the histories in `out/json` (every 100 steps, so "
+        "the means differ slightly from the recorded ones):",
+        "",
+        "| Station | 3 to 10 crossings | 5 to 10 crossings |",
+        "|---|---|---|",
+    ]
+    changed = 0
+    for cid, rec in sorted(recs.items()):
+        if not cid.endswith("_n16") or rec["c_f"] is None:
+            continue
+        cells, within = [], []
+        for start in (3.0, 5.0):
+            force = [h["c_f"] for h in rec["history"] if h["crossings"] >= start]
+            mean, theory = sum(force) / len(force), rec["c_f_theory"]
+            err = abs(mean - theory) / theory
+            within.append(err <= BAND_CF_REL)
+            cells.append(f"{mean:.3f}, {100 * err:.1f}% off, {'inside' if within[-1] else 'outside'} the band")
+        changed += within[0] != within[1]
+        lines.append(f"| `{cid}` | {cells[0]} | {cells[1]} |")
+    return [*lines, "", f"{changed} of these checks change with the window.", ""]
 
 
 def interp_linear(xs: list[float], ys: list[float], x: float) -> float | None:
@@ -378,6 +402,7 @@ def write_report(
     g_lines, _ = _format_gate_table(euler_gates)
     lines += g_lines
     lines += [f"`G1_CF` and `G5_GridConv` are WITHHELD, passes and fails alike, because {FORCE_WITHHELD}.", ""]
+    lines += force_window_table(euler_recs)
 
     if rans_recs:
         lines += [

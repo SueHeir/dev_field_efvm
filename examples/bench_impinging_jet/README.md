@@ -152,8 +152,8 @@ WITHHELD for the whole Euler arm ([§5.2](#52-inviscid-euler-arm-9-pass-4-fail-6
 
 ## 5. Results
 
-The RANS sweep and the two Euler free jets ran on the Mac mini fleet (`Elizabeths-Mac-Mini`
-and `Elizabeths-Mac-Mini-2`, `aarch64`), the 12 Euler plate cases on `x86_64` Linux. All 28 runs (14 Euler + 14 RANS SST-Pope)
+The RANS sweep and the two Euler free jets ran on macOS
+(`aarch64`), the 12 Euler plate cases on `x86_64` Linux. All 28 runs (14 Euler + 14 RANS SST-Pope)
 maintained strict positivity (`worst_bad_cells = 0`, finite positive `min_rho`
 and `min_p` at every substage). See `out/report.md` for the complete
 machine-generated tables and every gate verdict, and `out/json/*.json` /
@@ -208,10 +208,10 @@ crossings; a fifth stopped early as converged, at 9.3.
 **The plate force `C_F` does not settle, so no gate that uses it is graded.** G1 (8 checks)
 and G5 (2 checks) are WITHHELD, passes and fails alike:
 
-- Over 110 crossings the force of the 8-cell `PR = 3.57, z/D = 1.96` case wanders between 1.0
-  and 7.7 (means over 10 crossings). It did so with the old flux too.
-- The verdict depends on the window. The 16-cell case is 17.3 % off over 3 to 10 crossings (a
-  fail) and 9.4 % off over 5 to 10 (a pass).
+- The verdict depends on the averaging window. Over 5 to 10 crossings instead of 3 to 10, two
+  of the eight checks would pass instead of fail: `PR = 1.42, z/D = 10.00` (4 % off instead of
+  15 %) and `PR = 3.57, z/D = 1.96` (10 % instead of 17 %). `out/report.md` lists all eight,
+  computed from the recorded histories.
 - Means over single crossings differ by up to a factor of 2.4 within the window.
 
 The values are kept for the record:
@@ -306,7 +306,7 @@ Stated honestly:
 ## 7. Reproducing
 
 ```sh
-# Build and run the 14-case Euler sweep split across two Mac minis:
+# Build and run the 14-case Euler sweep split across two machines:
 mac-run --host auto --pull examples/bench_impinging_jet/out/json -- \
     'bash examples/bench_impinging_jet/run_sweep_mac.sh a'
 mac-run --host auto --pull examples/bench_impinging_jet/out/json -- \
