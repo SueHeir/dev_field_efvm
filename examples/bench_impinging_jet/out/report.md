@@ -55,7 +55,22 @@
 
 **Totals:** 9 PASS, 4 FAIL, 6 N/A, 10 WITHHELD.
 
-`G1_CF` and `G5_GridConv` are WITHHELD, passes and fails alike, because the Euler plate force does not settle: it wanders between 1.0 and 7.7 over 110 crossings, and its verdict depends on the averaging window.
+`G1_CF` and `G5_GridConv` are WITHHELD, passes and fails alike, because the Euler plate force does not settle and its verdict depends on the averaging window.
+
+The force check over two windows, from the histories in `out/json` (every 100 steps, so the means differ slightly from the recorded ones):
+
+| Station | 3 to 10 crossings | 5 to 10 crossings |
+|---|---|---|
+| `pr1.42_z1.96_n16` | 0.702, 21.6% off, outside the band | 0.718, 19.9% off, outside the band |
+| `pr1.42_z10.00_n16` | 1.028, 14.8% off, outside the band | 0.932, 4.0% off, inside the band |
+| `pr1.42_z5.00_n16` | 1.114, 24.4% off, outside the band | 1.078, 20.4% off, outside the band |
+| `pr1.42_z7.32_n16` | 0.864, 3.5% off, inside the band | 0.859, 4.2% off, inside the band |
+| `pr3.57_z1.96_n16` | 1.314, 17.4% off, outside the band | 1.227, 9.6% off, inside the band |
+| `pr3.57_z10.00_n16` | 1.483, 32.4% off, outside the band | 1.335, 19.2% off, outside the band |
+| `pr3.57_z5.00_n16` | 1.524, 36.1% off, outside the band | 1.541, 37.6% off, outside the band |
+| `pr3.57_z7.32_n16` | 1.482, 32.3% off, outside the band | 1.287, 14.9% off, outside the band |
+
+2 of these checks change with the window.
 
 ## 3. RANS SST-Pope Arm (`AxisymmetricMesh` + `AxisymViscousPlugin` + `SstPlugin`, `pope_round_jet = true`) — Run Summary & Turbulence Record
 
