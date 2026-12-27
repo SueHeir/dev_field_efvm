@@ -42,6 +42,12 @@ def side(tag: str) -> dict:
     recs = sweep.load_json()
     if not recs:
         return {}
+    if not tag:
+        # The aarch64 cylinders have a no-slip wall, so compare them with the x86_64 runs
+        # that had one too, not with the free-slip runs in out/json.
+        old = [json.loads(p.read_text()) for p in sorted((HERE / "out" / "json_no_slip").glob("*.json"))]
+        ids = {r["id"] for r in old}
+        recs = [r for r in recs if r.get("id") not in ids] + old
     _, info = sweep.vortex_table(recs)
     byid = {r.get("id"): r for r in recs}
     return dict(recs=recs, byid=byid, verdicts=info["verdicts"], l2=info["l2"],
