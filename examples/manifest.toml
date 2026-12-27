@@ -21,6 +21,10 @@
 # multi-minute refinement sweeps) or needs MPI/p4est, run on schedule / on demand
 # via `validation/run.sh full`.
 #
+# `solver_commit`: for an entry with `run_by_run_sh = false`, the commit whose crates made
+# the record, or "unknown". Set it when you record again. `registry.py check` warns when
+# those crates have changed since.
+#
 # Every band below is the band already declared in the example's config or
 # source. Nothing here was widened, and no band was fitted to the measured
 # value. `measured` records the output of the run committed with this manifest
@@ -180,7 +184,7 @@ description = "Skeptic-facing validation gates for the Eulerian FVM/IBM CFD tier
 id = "isentropic_vortex_convergence"
 mode = "smoke"
 kind = "cargo-test"
-command = "cargo test -p cfd_solver --test isentropic_vortex_convergence -- --nocapture"
+command = "cargo test -p field_efvm_solver --test isentropic_vortex_convergence -- --nocapture"
 tier_of_evidence = "analytical"
 reference = "Shu, ICASE Report 97-65 (1998), sec. 4.1: the smooth isentropic vortex is an exact Euler solution that advects unchanged with the mean flow, so the error is known pointwise. First-order HLLC/Godunov path on a uniform mesh."
 checks = [
@@ -196,7 +200,7 @@ weakness = "Smooth and inviscid: it gates reconstruction and flux wiring in the 
 id = "isentropic_vortex_muscl_convergence"
 mode = "smoke"
 kind = "cargo-test"
-command = "cargo test -p cfd_solver --test isentropic_vortex_muscl_convergence -- --nocapture"
+command = "cargo test -p field_efvm_solver --test isentropic_vortex_muscl_convergence -- --nocapture"
 tier_of_evidence = "analytical"
 reference = "Same exact Shu vortex, through the MUSCL (minmod-limited) reconstruction path. Design order 2."
 checks = [
@@ -212,7 +216,7 @@ weakness = "As above: smooth, inviscid, serial, uniform mesh. The 1.8 floor is a
 id = "poiseuille_channel"
 mode = "smoke"
 kind = "cargo-test"
-command = "cargo test -p cfd_solver --test poiseuille_channel_validation -- --nocapture"
+command = "cargo test -p field_efvm_solver --test poiseuille_channel_validation -- --nocapture"
 tier_of_evidence = "analytical"
 reference = "Analytic plane-Poiseuille parabola for the pressure-driven channel -- the closed-form check on the viscous operator."
 checks = [
@@ -226,7 +230,7 @@ weakness = "One steady, laminar, fully-developed 1-D profile. It gates the visco
 id = "sod_exact_convergence"
 mode = "smoke"
 kind = "cargo-test"
-command = "cargo test -p cfd_solver --test sod_exact_convergence -- --nocapture"
+command = "cargo test -p field_efvm_solver --test sod_exact_convergence -- --nocapture"
 tier_of_evidence = "analytical"
 reference = "Sod (1978), J. Comput. Phys. 27:1-31, solved exactly: a self-contained Newton solve for the star-region pressure plus self-similar sampling (Toro, Riemann Solvers and Numerical Methods for Fluid Dynamics, 3rd ed., Ch. 4). The reference shares no flux, EOS-evaluation or time-integration path with the solver under test. Lives in crates/cfd_solver/tests/sod_exact_convergence.rs."
 checks = [
@@ -391,6 +395,7 @@ command = "cargo run --release -p dev_field_efvm --example riemann_suite -- exam
 # When the band is re-derived per test (the followup) and the suite goes green,
 # this flag should be removed and the entry added to run.sh.
 run_by_run_sh = false
+solver_commit = "unknown"
 tier_of_evidence = "analytical"
 reference = "The closed-form exact solution of the 1-D Riemann problem for the ideal-gas Euler equations (Toro, E. F., *Riemann Solvers and Numerical Methods for Fluid Dynamics: A Practical Introduction*, 3rd ed., Springer 2009, DOI 10.1007/b79761, Ch. 4: eqs. 4.6-4.7 for the pressure functions, Sec. 4.3 for the Newton solve for p*, Sec. 4.5 for the self-similar sampler, eq. 4.40 for the pressure-positivity/vacuum condition). Five tests: Sod (Table 4.1 Test 1), the Lax problem (Lax 1954, data as tabulated by Liska & Wendroff 2003 -- NOT one of Toro's numbered tests, see weakness), the 123 double-rarefaction problem (Table 4.1 Test 2; Einfeldt et al., J. Comput. Phys. 92 (1991) 273-295), the 1e5-pressure-ratio strong shock (Test 3) and the two-shock collision (Test 4). THE BOOK COULD NOT BE OBTAINED: the fleet's cfd_literature acquisition log records Toro2009 as failed on every route, and three further retrievals failed here (HTTP 403, ECONNREFUSED, a paper with no such table). The six-number state vectors are therefore confirmed to all printed digits by four mutually independent secondary sources that agree with each other (Hermes-3's test page citing Walker 2012 PLoS ONE 7(7):e39999; Mackey's shock-tube table citing Toro 1999 p.225; the Enzo problem-type documentation; Tiam Kapen & Tchuen 2014, J. Comput. Methods Phys. 2014:827034). The one direct contact with the book's own printed numbers is the star-state check: the suite's exact solver reproduces Toro's published p* = 0.30313 and u* = 0.92745 for Test 1 and p* = 0.00189 for Test 2 (digits quoted out of Table 4.1/4.3 by hpc-maths/samurai-euler). The exact solver is the self-contained one already in crates/cfd_solver/tests/sod_exact_convergence.rs, promoted (2026-12-05) into crates/cfd_riemann/src/exact.rs with provenance and generalised from Sod's hard-coded constants to an arbitrary state pair, so the repo now holds exactly one copy of it; it shares no flux, EOS-evaluation, reconstruction or time-integration path with the solver under test."
 checks = [
@@ -447,6 +452,7 @@ command = "python3 examples/bench_carbuncle/sweep.py --build && python3 examples
 # Re-run it on demand with the command above. See also validation/run.sh, which
 # records the same absence from the other side.
 run_by_run_sh = false
+solver_commit = "unknown"
 expected_result = "FAIL, by design, on 8 of 15 gated points"
 tier_of_evidence = "analytical + qualitative-structure"
 reference = "J. J. Quirk, 'A contribution to the great Riemann solver debate', ICASE Report 92-64 / NASA CR-191409 (1992), published Int. J. Numer. Methods Fluids 18(6):555-574 (1994), DOI 10.1002/fld.1650180603. Read in full from NTRS citation 19930015894 on 2026-12-05, and cited by equation number, not from the fleet benchmarks.csv rows V09/V10. Case (a) is Quirk's own set-up in his Sec. 2.6: a plane Ms = 6 shock with gamma = 1.4 down a duct on a nominally uniform 20 x 800 unit-spacing grid whose centre-line node row is displaced by +/- 1e-6 alternating with the streamwise index (the unnumbered displayed pair between his Eqs. (2) and (3)). The falsifiable content is his Eq. (5), rho~^n = rho~^0 - (2 nu_y / a_bar) p~^0 n, the density perturbation fed linearly in step count by the pressure perturbation; his Sec. 3.2 (Einfeldt HLLE, rho~^{n+1} = (1 - 2 nu_y) rho~^n) is the contrast that predicts a dissipative central-type flux will NOT decouple, which is what the Rusanov row checks; his Eq. (6), |p_r - p_l| / min(p_l, p_r) >= alpha, is the cure and is deliberately NOT implemented here. Case (b)'s quantitative diagnostic comes from Quirk Sec. 2.4, 'The Carbuncle Phenomenon': 'a protuberance grows ahead of the bow shock, along the stagnation line', worse 'the more closely the grid is aligned to the bow shock' and 'more likely to appear for high Mach number flows'. The 2/1/0 shock-robustness grade is Kitamura, Roe & Ismail, AIAA J 47(1):44-53 (2009), DOI 10.2514/1.33735 -- SECOND-HAND: that paper and its green-OA deposit (hdl:2027.42/76462) were both inaccessible on 2026-12-05 (AIAA paywall; Cloudflare challenge on Deep Blue), so the scale was taken verbatim from the same author's later author-hosted preprint restating it, Kitamura, Computers & Fluids (2016), Sec. 3.1.1. Recorded as a provenance weakness rather than reconciled silently; the quantitative C2 band does not depend on it."
@@ -496,6 +502,7 @@ command = "python3 examples/bench_stokes_first/sweep.py --run-local   # or --run
 # checkable anywhere; `--run-local` recomputes it from scratch with plain cargo.
 # Wiring a `full`-mode block into run.sh is a FOLLOWUP, not an oversight.
 run_by_run_sh = false
+solver_commit = "824bd57"
 tier_of_evidence = "analytical"
 reference = "Stokes' first problem: an infinite flat no-slip wall impulsively set in motion in its own plane at speed U beneath initially quiescent fluid, u(y,t)/U = erfc(eta), eta = y/(2 sqrt(nu t)). TWO independent primary statements, both verified against page-level scans of the editions named (not recalled, and not from the fleet bibliography, which has no viscous-exact-solution row): White, F. M., Viscous Fluid Flow, 2nd ed., McGraw-Hill 1991, sec. 3-5 'Unsteady Flows with Moving Boundaries', p. 137, Eq. (3-107) -- u/U0 = 1 - erf(y/(2 sqrt(nu t))) = erfc(...); and Schlichting, H., Boundary-Layer Theory, 7th ed., McGraw-Hill 1979, Chap. V 'Exact solutions of the Navier-Stokes equations', sec. V.a.4 'The flow near a suddenly accelerated plane wall; Stokes's first problem', p. 90, Eq. (5.22) -- u = U0 erfc(eta), with eta from Eq. (5.19). NOT CLAIMED: White's 3rd/4th-edition equation number (no digitised text of either chapter 3 is reachable, and ch. 3 lost a section between the 2nd and 3rd editions, so the numbering may have shifted); and in Schlichting & Gersten 8th/9th ed. the section (Chap. 5, sec. 5.3.1, p. 126) and eta (Eq. (5.95)) are verified but the solution's number (5.97) rests on one step of inference from p. 128, and is flagged in the README rather than asserted. The two integral thicknesses the third gate needs are NOT quoted from either book -- neither states them for this profile -- but DERIVED from int_0^inf erfc = 1/sqrt(pi) and int_0^inf erfc^2 = (2-sqrt(2))/sqrt(pi) (Wolfram MathWorld, 'Erfc', Eqs. (10) and (11); the first also from NIST DLMF 7.18.2 at n=1, z=0) and then re-verified numerically inside the binary, which panics if either disagrees by more than 1e-9 relative."
 checks = [
@@ -524,6 +531,7 @@ command = "python3 examples/bench_sedov_blast/sedov_exact.py && python3 examples
 # AMR interface, or wedge the set red on a recorded FAIL. sweep.py regenerates the
 # README table and all four plots from the committed JSON alone.
 run_by_run_sh = false
+solver_commit = "unknown"
 expected_result = "FAIL on 1 of 36 gated points, with 0 WITHHELD; 17 further points RECORDED from the superseded locator and excluded from the count"
 tier_of_evidence = "analytical"
 reference = "J. R. Kamm & F. X. Timmes, 'On Efficient Generation of Numerically Robust Sedov Solutions', LA-UR-07-2849, Los Alamos National Laboratory (2007), read in full from https://cococubed.com/papers/la-ur-07-2849.pdf on 2026-12-05, restating Sedov (1959) with all constants explicit. NOT from the fleet benchmarks.csv. The problem is their own section 4.1 cylindrical uniform-density verification case, cylindrical row of Tables 4-5: j=2, omega=0, gamma=1.4, rho0=1, Eblast=0.311357, giving r2=0.750000, rho2=6, u2=0.3125, P2=0.117188 at t=1. The exact solution is GENERATED here by examples/bench_sedov_blast/sedov_exact.py from their eqs. 12-18, 30-38 and 54-57, not quoted, and the generator self-checks against their Table 2 (23 rows, 'Exact' columns, max abs 5.0e-5 against a table printed to 4 dp), Table 4 (alpha/J1/J2) and Table 5, plus two checks the paper cannot provide: alpha by eq. 54 in lambda against eq. 57 in V (6.0e-12), and the physical closure that integrating the dimensional solution over the plane returns Eblast (6.0e-12). Two typeset equations were overruled in favour of the paper's own Appendix B Fortran and the disagreement recorded: eq. 38's x1 exponent (a0*omega typeset, a0*xgeom in sedov_funcs) and eq. 56's lambda power (j+1 typeset, j-1 in efun02). Our converged alpha = 0.98407402 is kept over their published 0.984041 (3.4e-5 apart) because theirs is traceable to their J2 and their own three Table 4 numbers do not satisfy their own eq. 57 to better than 1.0e-6; the resulting r2(1) = 0.7499939 is 8.2e-6 from their 0.750000, three orders below every band. The 1-D convergence rates in their Table 10 (q = 0.61 -> 0.96 for density and pressure, and ~0 for specific internal energy) are what the G2 order band is set from."
@@ -585,6 +593,7 @@ command = "python3 examples/bench_billig_standoff/sweep.py start --hosts <one-ma
 # tables and the six figures from those alone. See validation/run.sh, which
 # records the same absence from the other side.
 run_by_run_sh = false
+solver_commit = "unknown"
 expected_result = "WITHHELD at all three Mach numbers (M = 4, 6, 8) -- no standoff value is reportable at any of them, because the front carbuncles and the onset resolution falls as the Mach number rises"
 tier_of_evidence = "empirical correlation (the weakest of the useful tiers)"
 reference = "F. S. Billig, 'Shock-Wave Shapes around Spherical- and Cylindrical-Nosed Bodies', Journal of Spacecraft and Rockets 4(6):822-823, June 1967, DOI 10.2514/3.28969. READ FROM THE PRIMARY PDF (the fleet papers library copy, 2 pages, 273403 bytes), not from the fleet benchmarks.csv and not from memory: the three equations and Figs. 1-3 were re-read off the page images because the 1967 scan's OCR mangles superscripts. The correlation gated here is the CYLINDER STANDOFF, Billig's Eq. (3): Delta/R = 0.386 exp(4.67 / M^2). Some sources print 4.76 for that exponent; the primary page reads 4.67 and 4.67 is what the code uses. ATTRIBUTION: Billig introduces Eq. (3) as NOT HIS OWN -- 'Ambrosio and Wortman^3 correlated the experimental results for standoff distance from several sources as ... Wedge-cylinders: Delta/R = 0.386 exp(4.67/M^2)', i.e. Ambrosio, A. & Wortman, A., 'Stagnation-Point Shock-Detachment Distance for Flow Around Spheres and Cylinders in Air', J. Aerospace Sci. 29(7):875, 1962, DOI 10.2514/8.9622 (Billig's own reference list miscites this as 'ARS J. 32, 281'; the correct record was verified through the Crossref API). That Technical Note could not be obtained -- Semantic Scholar reports its DOI as openAccessPdf.status CLOSED with the abstract elided by the publisher, arc.aiaa.org returns HTTP 403 to automated requests, and it is in none of the 206 PDFs of the fleet papers library -- so ITS stated accuracy and validity range remain unread, and three scatter figures (4.48% mean absolute, 0.07% algebraic mean, 5.60% standard deviation) that a web search attributes to it could not be traced to any citable source and are therefore NOT used and NOT in the code. VALIDITY RANGE, as the paper gives it (Billig states no 'valid for M in [...]' sentence): the fits rest on data from his Refs. 4-9 plus an unpublished Makofski point explicitly called out at M = 12.3, and his Fig. 3 abscissa runs to 1/M = 0.7 (M ~ 1.43), so the supporting envelope is about M 1.4-12.3. His CYLINDER shock-shape figure (Fig. 2) is drawn at M = 1.8, 2.7, 4 and 6 only. This benchmark's three Mach numbers stand differently in the source and the entry says which is which: M = 4 and M = 6 are both conditions of Fig. 2 and are inside both envelopes, while M = 8 is inside the standoff fit's supporting data but ABOVE the highest cylinder condition Billig plots, and is also where he puts the onset of real-gas effects on the shape ('greater than about 8 and then not too significantly') -- recorded as a weakness, never used to move the band. STATED ACCURACY CLAIM: Billig gives NO numeric figure. His claim is qualitative -- 'The adequacy of this method is demonstrated by the close correspondence of data and theory for both spherical- and cylindrical-nosed bodies' -- and of the Ambrosio-Wortman fits, that they 'justify their use on the close correspondence with the data'. Billig also states the fits 'were based on tests made at relatively low temperature', so 'it would be expected that the results would agree with theories for a perfect gas with gamma = 1.4', which is why a perfect-gas solver is the right thing to compare against them."
@@ -613,6 +622,7 @@ command = "python3 examples/bench_ausm_plus_up/sweep.py --build && python3 examp
 # The Sod/Toro arm of this benchmark is NOT here -- it is a cargo test and is
 # covered by the `sod_exact_convergence` entry above, which run.sh does run.
 run_by_run_sh = false
+solver_commit = "unknown"
 expected_result = "PASS on the carbuncle cylinder (all 4 points, where HLLC FAILs 2); FAIL on the Quirk duct and on the low-Mach vortex at CFL 0.3"
 tier_of_evidence = "analytical (low-Mach vortex: exact stationary Euler solution) + analytical/qualitative-structure (carbuncle arm, inherited from the `carbuncle` entry) + empirical correlation, reported not gated (Billig standoff)"
 reference = "The scheme: M.-S. Liou, 'A sequel to AUSM, Part II: AUSM+-up for all speeds', J. Comput. Phys. 214(1):137-170 (2006), DOI 10.1016/j.jcp.2005.09.020. READ FROM THE PRIMARY PDF, which is now in the fleet's literature drop (cfd_literature/nas_pdfs/'[Journal of Computational Physics 2006-may vol. 214 iss. 1] A sequel to AUSM, Part II_ AUSM+-up for all speeds{LIOU, MENG-SING}(2006)[10.1016_j.jcp.2005.09.020] libgen.li.pdf', text extracted to cfd_literature/nas_txt/liou2006_jcp214_ausm_plus_up.txt) so the check below is reproducible by anyone. Section 3.3, 'Algorithm: AUSM+-up for all speeds', states the whole scheme in closed form as Eqs. (69)-(77), and crates/cfd_riemann/src/ausm.rs' module header is a term-by-term diff against that section BY EQUATION NUMBER. Every coefficient is the primary's: Eq. (70) M-bar^2 = (u_L^2 + u_R^2)/(2 a_1/2^2); Eq. (71) M_0^2 = min(1, max(M-bar^2, M_co^2)); Eq. (72) f_a = M_0(2 - M_0); Eq. (73) M_1/2 = M+_(4)(M_L) + M-_(4)(M_R) - (K_p/f_a) max(1 - sigma M-bar^2, 0)(p_R - p_L)/(rho_1/2 a_1/2^2) with rho_1/2 = (rho_L + rho_R)/2 and the 1/f_a exponent fixed by Eq. (47)'s M_*^-m at the m = n = 1 the paper's Appendix A derives; Eq. (75) p_1/2 = P+_(5)(M_L) p_L + P-_(5)(M_R) p_R - K_u P+_(5) P-_(5) (rho_L + rho_R)(f_a a_1/2)(u_R - u_L); Eq. (76) alpha = 3/16(-4 + 5 f_a^2) in [-3/4, 3/16] and beta = 1/8; and Section 3.3's closing sentence, verbatim, 'In all calculations, we set Kp = 0.25, Ku = 0.75 and sigma = 1.0'. NOTHING here is taken from the coordinator's benchmarks.csv. The split-Mach and split-pressure polynomials and the [M1]-[M6] / [P1]-[P6] properties the unit tests assert are from Liou's own earlier NASA TM-106524, 'A Continuing Search for a Near-Perfect Numerical Flux Scheme, Part I: AUSM+' (March 1994), NTRS 19940020698, Propositions 2.1/2.2 and Lemma 2.4, read in full -- the primary's Eq. (76) reduces to TM-106524's alpha = 3/16 at f_a = 1, which the unit test `ausm_alpha_reduces_to_ausm_plus` asserts as the numerical cross-check between the two. The ONE remaining choice is stated as a choice and not as the primary's: a_1/2 is the arithmetic mean of a_L and a_R, which Eq. (69) explicitly permits ('either by Eq. (30) or a simple average of aL and aR'), but it is NOT Eq. (30)'s entropy-fix form, which Liou's Figs. 5/6 show is the one that satisfies the entropy condition on the inverse-shock problem. MOTIVATION (not a band): Kitamura, Shima, Nakamura & Roe, AIAA J 48(4):763-776 (2010), DOI 10.2514/1.41605, read from the fleet literature drop, state verbatim that 'AUSM, which gave the most accurate surface heating (Fig. 9d), showed the steepest temperature gradient, followed by Roe (e-fix), Haenel [13], and finally, HLLE, which gave the lowest surface heating (Fig. 9c)', and place AUSM+-up in the same total-enthalpy-preserving group; that paper measures AUSM+, NOT AUSM+-up, and nothing in this entry is a heating measurement. Low-Mach vortex: Shu, ICASE Report 97-65 (1998), Sec. 4.1, with the mean flow set to zero so the vortex is an exact STEADY solution. Carbuncle arm: the `carbuncle` entry's references, unchanged. Billig (1967) standoff correlation Delta/R = 0.386 exp(4.67/M^2), as already evaluated by the cylinder driver."
@@ -829,6 +839,7 @@ checks = [
 measured = "2026-12-05 on mini-1 (aarch64-apple-darwin, release), all four cases in one process, against dev_field_efvm main @ 4eafe63: wedge G1 4.243e-10, beta 32.33189 deg identical to 2.1e-13 deg, 2025 -> 1895 steps (x1.07), wall x0.91; billig G1 9.693e-8, Delta/R 0.586267 identical to 5.9e-9, 7610 -> 6769 steps (x1.12), wall x1.08; stiff G1 1.065e-8, exact-solution distance 1.276e-9 / 1.193e-8, 7433 -> 4141 steps (x1.79), wall x1.73 (GATED, band 1.2x); timeaccurate digest 0xb876714e95558993 identical with the plugin absent and disabled. OVERALL PASS. Run NINE times the same day across mini-1, mini-2 and elizabeth-hpc (x86_64) and against six successive mains -- 43b1469, 1bf19e1, 4ee8a36, bd5ee20, 3d62e40 and 4eafe63. None of the intervening commits changed crate code this bench depends on: `git diff 4ee8a36..bd5ee20 -- crates/` is empty, `git diff bd5ee20..4eafe63 -- crates/` touches only crates/cfd_output (a new movie.rs plus its pub mod) which cfd_steady does not depend on, across all 29 commits main took while this branch was open, and the earlier positivity/residual probes were purely additive to cfd_solver. Every deterministic quantity (steps, G1, observables, dt_max/dt_min, digests) was identical on every run, and all nine residual-history CSVs are BYTE-IDENTICAL run to run, on aarch64 and x86_64 alike -- not merely agreeing to the printed digits. Only wall clock moved: the wedge ratio over x0.86 / x0.91 / x0.91 / x0.92 / x0.94 / x0.97 / x0.98 / x1.00 / x1.02, the gated stiff ratio x1.70 / x1.72 / x1.73 (five times) / x1.75. Measured on top of the conservative viscous energy flux that landed in cfd_solver on 2026-12-05, which raised the stiff global march from 4.28 s to 7.27-7.88 s while leaving the local/global ratio essentially unchanged."
 weakness = "Equivalence, not accuracy: G1 and G2 would still pass if both marches converged to the same wrong answer, which is why the independent-reference numbers are printed and why `stiff` carries a closed-form gate. The two cases the goal named are inviscid on a uniform mesh, where dt_max/dt_min is 1.08 and 1.43, so the speedup there is ~1 and on the wedge is break-even to a 9 % wall-clock LOSS (x0.86 / x0.91 / x0.91 / x0.92 / x0.94 / x0.97 / x0.98 / x1.00 / x1.02 over nine runs) -- measured, not hidden. The `stiff` case has a boundary-layer mesh's stiffness but no boundary layer (slip walls, uniform exact solution), so it is not evidence about a real viscous solution. MUSCL+minmod STALLS the steady residual on the wedge: re-measured at n=60, 19668 (global) and 17889 (local) steps with the residual plateaued at 6.7e-3 and 6.0e-3 of peak and NEITHER march converged, on which the bench correctly reports FAIL rather than comparing two unconverged marches. The gated wedge run is therefore first order and its shock is correspondingly smeared (beta error +0.0915 deg, against +0.0017 deg for the unconverged MUSCL field). Wall clock is one measurement per mode on a shared host; steps-to-steadiness is the host-independent number and is reported alongside."
 run_by_run_sh = false
+solver_commit = "4eafe63"
 run_by_run_sh_reason = "Deliberately out of run.sh for now: the full four-case gate marches six steady solutions to a 1e-8 relative residual and takes ~25 s on a Mac but is sensitive to host load for its ONE gated timing number (G3). Running it inside a wider suite that saturates the machine would turn a real gate into a flaky one. Run it on its own: `cargo run --release --example bench_local_time_stepping -- --case all`. The equivalence and off-by-default claims are ALSO gated, host-independently, by `cargo test -p cfd_steady` (14 tests), which every push does run."
 
 [[verification]]
@@ -917,6 +928,7 @@ checks = [
 measured = "FAIL recorded, by design: 8 of 9 checks PASS, no band widened. First recorded run 2026-12-05 on mini-2 (Elizabeths-Mac-Mini-2, aarch64-apple-darwin, release) via mac-run; N = 400 in 0.352 s / 844 steps, N = 12800 reference in 373.96 s / 27663 steps, both reaching t = 1.8 exactly. G1 3.226e-7 (band 1e-6). G2 1.09e-13, 7.32e-14, 1.36e-13 over 74 cells (band 1e-10). G3 measured x = 2.40281 against the exact-RH frozen-Mach trajectory 2.41508 and the planar 2.38937, |dx| = 0.01227 (band 0.10071), and it sits BETWEEN the two models, which is what it should do. G5 phase 0.05419 rad (band 0.25), i.e. 0.112 of one coarse cell. G6 positivity clean in both runs. G4 FAILS: entropy-wave amplitude 0.06909 against the reference 0.63423, a ratio of 0.1089 against the pre-declared band [0.60, 1.05]. The wave is FLATTENED, not displaced -- G5 puts it within a ninth of a cell. That is MUSCL+minmod at ~13 cells per post-shock wavelength behaving as the source itself describes: 'ENO-RF-3 with 200 points has roughly the same resolution as the second order MUSCL type TVD scheme [9] with 800 points' (printed p. 22). The band was set too optimistically and is deliberately NOT widened; what the gate has produced is a quantitative measurement of MUSCL-minmod dissipation on this problem -- 10.9 % amplitude retention at 0.11 cells of phase error. REPRODUCTION: the committed reference data was regenerated from scratch three times on 2026-12-05 and all three CSVs came back BIT-IDENTICAL, with git diff on reference/ touching only wall_seconds and host. The N = 400 case was first generated on mini-1 and later ran on mini-2 and still matched bit for bit, so this is cross-machine determinism on aarch64-apple-darwin, not a repeat on one box. The Rust gate and the independent Python re-check in sweep.py agree digit for digit and both exit non-zero. REPRODUCED A FIFTH TIME, on 2026-12-05, after merging main @ 9d2bc18 -- nine further commits that landed bench_amr_interface_order, rewrote crates/cfd_solver/src/lib.rs and changed the generated index (tools/registry.py, validation/run.sh). Both cases re-run end to end on mini-2 through mac-run (N = 400 in 0.340 s / 844 steps, N = 12800 in 594.005 s / 27663 steps, both reaching t = 1.8): all three committed CSVs bit-identical, data/gate.log BYTE-identical, plots/shu_osher_density.png BYTE-identical, and the entire git diff of the benchmark afterwards is the two wall_seconds fields. The repo's pinned clippy gate (cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings plus CI's four named -A s) exits 0 on the merged tree."
 weakness = "(1) G4 AND G5 ARE CONVERGENCE-STYLE, NOT INDEPENDENT. The reference is produced by the SAME binary, scheme and code path, only on a 32x finer grid, so a systematic error shared by both resolutions -- a wrong flux, a wrong limiter, a wrong EOS -- cancels and the gate cannot see it. It stays a self-convergence check until the ladder goal lands an independent reference. G1, G2, G3 and G6 ARE independent (closed-form RH relations, an exact stationary solution, positivity) and are what currently carries this benchmark's weight. (2) THE REFERENCE IS ITSELF UNCONVERGED. The paper's own 'regarded as the exact solution' was ENO-RF-3, a THIRD-order scheme, at 1600 points; a second-order scheme at 12800 is a weaker reference than the cell count suggests, and the true amplitude is somewhat above 0.634. That makes the measured 0.109 an UPPER bound on amplitude retention -- the real number is worse, not better -- so the FAIL is not an artefact of a soft reference. (3) ONE RESOLUTION. No order of convergence is measured, and the amplitude band in particular cannot be justified from first principles at a single resolution; it was reasoned from points-per-wavelength and that reasoning is what the result shows to have been wrong. (4) THE FROZEN-MACH SHOCK TRAJECTORY IS A MODEL, not a theorem: it assumes the shock pressure ratio does not drift, which post-shock waves perturb. The band is widened to the full gap between it and the planar model to cover that, which also makes G3 a LOOSE gate -- it would not catch a sub-2%-of-a-wavelength error in shock speed. (5) THE PUBLISHED PAGINATION IS UNVERIFIED: page numbers cite the ICASE report, not the JCP article, which was not obtainable. (6) ONE SCHEME ONLY -- MUSCL + minmod + HLLC + SSP-RK3 at CFL 0.4. Nothing here compares limiters or Riemann solvers, so the benchmark cannot yet say WHICH part of the scheme costs the amplitude. (7) The acoustic wave family is measured and reported but not gated. (8) aarch64-apple-darwin only; no cross-platform comparison against x86_64."
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "Deliberately out of run.sh: the declared result is a FAIL, so wiring it in would print a failure over a suite whose other members pass, and the N = 12800 reference costs 6-10 minutes of Mac wall clock, depending on how loaded the mini is. The gate re-derives from committed data with no solver and no Mac -- `$BENCH_PYTHON examples/bench_shu_osher/sweep.py` -- and exits 1, which is the cheap way to run it."
 
 [[validation]]
@@ -944,6 +956,7 @@ checks = [
 measured = "FAIL recorded, by design: 221 of 318 gated points PASS, no band widened. Run 2026-12-05 on elizabeth-hpc (x86_64-linux, release) through the `sim` queue as 15 independent jobs, 1872 s of single-core time for part (a) and 758 s for part (b), under 12 minutes of wall clock. THE MACS WERE UNUSABLE WHEN THE MATRIX STARTED and this is recorded rather than glossed: mac-run --status reported mini-1 BAD ('cargo -V failed/hung: timeout', the known wedged-launcher fault) and mini-2 active=4/4 with every slot taken by other fleet workers, and mac-run exited with 'no free slot on mini-2 within 900s -- run locally via qsub instead'. PART (a): 218/300 cells PASS, 177 STABLE, 54 non-physical. Per column (PASS/STABLE/non-physical): hllc+none 50/50/0, hllc+minmod 50/41/0, hllc+mc 28/12/14, rusanov+none 40/40/0, rusanov+minmod 40/34/10, rusanov+mc 10/0/30. THE PAPER'S CENTRAL CLAIM IS REPRODUCED: 11 of the 30 (scheme, M0) rows have stability that DEPENDS ON eps at fixed M0, which is source (A)'s 'or for particular shock positions'. Cleanest case is rusanov+minmod, whose unstable band is eps = 0.4 and 0.5 ONLY at every one of M0 = 3, 6, 10, with res_orders 1.27/1.82 inside the band against 8.27/9.34 at the neighbouring eps (M0 = 3) -- 7 to 11 orders of separation, and pert_final 5e-3 inside against 3e-7 outside, a factor of ~1e4. hllc+minmod shows the MIRROR image, unstable at LOW eps (0.0-0.2 at M0 = 6 and 10), so the location of the unstable band in eps is scheme-dependent, which is again what source (A) says. HLLC AT FIRST ORDER SHOWS NO 1-D INSTABILITY AT ALL: 50/50 PASS, residual to machine zero (res_orders 6.30 to inf), zero drift, post-shock perturbation DECAYING (growth <= 8.5e-5). That is reported with both honest readings in README Sec. 3.2 (entropy-satisfying enough, versus a test too short/coarse to excite it) and is NOT claimed as a pass of the paper's expectation; what makes it more than wishful is that the SAME HLLC with minmod added does go 1-D unstable in 9 of its 50 cells, so the test is not blind to the mode -- the anomaly in this tier is introduced by the RECONSTRUCTION, not by the first-order flux. NEW FINDING vs the merged gate: the MonotonizedCentral limiter is not usable at hypersonic Mach number -- 44 of the 54 non-physical cells in the whole matrix are MC (rusanov+mc dies at every eps for M0 >= 6, hllc+mc at every eps for M0 = 20 plus eps >= 0.6 at M0 = 10), and MC is the ONLY limiter that breaks K-A1 (at M0 = 1.5, unstable for 8 of 10 eps with HLLC and for ALL 10 with Rusanov). bench_carbuncle runs MUSCL only at its default limiter and never tested MC on a hypersonic shock. THE ONE RUSANOV K-A1 FAIL WAS DIAGNOSED, NOT GUESSED: rusanov+none fails K-A1 at M0 = 1.5 for all 10 eps with res_orders 2.758-2.820, just under the paper's 3.0, so the same 10 cells were rerun at 6x the budget (240,000 steps). At the longer budget all 10 reach 3.446-3.503 orders and become STABLE -- AND THE SHOCK DRIFT DOUBLES, from +4/+5 cells to +9/+10 of 50, with pert_final growing 0.113 -> 0.275. It is not oscillating (source (A)'s mode is 'moving back and forth'; this is a monotone creep whose displacement grows with run length) and it is essentially eps-INDEPENDENT, which the 1-D mode is not. So K-A1's failure is slow convergence, and the substantive defect is the drift: at the longer budget all 10 pass K-A1 and all 10 then fail K-A2, having moved a fifth of the domain. This is the result K-A2 was written for and the one the paper's criterion alone would have missed. FOOTNOTE CHECKED AND UPHELD: 100 cells rerun with source (A)'s alternative internal-state rule, 0 disagreements in recorded state. CROSS-ARCHITECTURE: the rusanov+minmod column, which carries the headline eps-dependence, was rerun on mini-2 (Elizabeths-Mac-Mini-2, aarch64-apple-darwin, Apple M6) via mac-run and all 50 cells agree with the Linux run BYTE FOR BYTE in every recorded field except wall time -- same res_orders to 4 decimals, same 40/50 PASS, same 34 STABLE, same eps = 0.4/0.5 band. PART (b): K-B1 0 of 6 PASS, K-B2 3 of 12 PASS with 9 NOT EVALUABLE. All six first-order runs converged cleanly (res_orders 6.38-9.57) and located a front, so these are converged numbers. First-order max |H/H0 - 1|: hllc 1.566e-1 / 1.954e-1 / 2.261e-1 at M_inf 6 / 10 / 20, rusanov 1.139e-1 / 1.220e-1 / 1.268e-1 -- 2.3x to 4.5x over the 0.05 band. dev_all EQUALS dev_shock in all six columns, i.e. THE WORST H ERROR IS ALWAYS INSIDE THE CAPTURED SHOCK, never downstream: against source (B)'s 3%, the in-shock worst is 7.5x their figure while the downstream worst is 5.42e-2, only 1.8x it. The split is REPORTED, not substituted for the gate -- K-B1 is declared on dev_all and fails. K-B2's direction holds wherever it can be measured: 0.53x (hllc M6 minmod), 0.64x (rusanov M6 and M10 minmod), all 3 PASS, which is qualitatively source (B)'s 'greatly suppressed ... of the order of truncation' though a factor of ~2 is weaker than 'greatly' suggests, and that is reported rather than smoothed. The other 9 K-B2 checks are FAIL because the MUSCL run goes non-physical, which is CONSISTENT WITH THE MERGED GATE and not a new defect: bench_carbuncle already records that MUSCL-HLLC 'goes non-physical on all 4 cylinder points'. Part (b) adds that rusanov+minmod survives at M_inf 6 and 10 but not 20, and MC survives nowhere -- the same limiter ordering part (a) found in the pure 1-D problem with NO immersed boundary anywhere, which is what rules out the staircased IBM as MC's cause. PART (c) WITHHELD, see checks."
 weakness = "Part (a). (1) 50 CELLS, ONE RESOLUTION -- the paper's grid and this one. There is no refinement study, so nothing here distinguishes '1-D stable' from '1-D unstable with a growth rate too slow to see in 2e5 steps', which is exactly the ambiguity in the HLLC-first-order result above. (2) NO eps-RESOLVED REFERENCE at M0 >= 3, because source (A)'s Fig. 2 is a raster image behind a paywall, so the measured map is recorded and only its structure is matched to the paper's prose. (3) SSP-RK3, NOT THE PAPER'S FIRST-ORDER TIME INTEGRATION -- deliberate, since the measured quantity is a steady state the integrator does not set and using the production integrator makes the limiter the only varying dimension, but it does mean a cell recorded unstable here is unstable for THIS tier's scheme as shipped, not for the paper's. (4) NEITHER FLUX IS IN EITHER PAPER; the HLLC-behaves-like-Roe and Rusanov-resembles-HLLE links are analogies, and are the weakest element of the provenance chain. Part (b). (5) THE MESH IS NOT THE PAPER'S: Fig. 6 is 48 x 120 body-fitted, this is uniform Cartesian with a staircased immersed boundary, so our captured shock is oblique to the mesh almost everywhere -- the configuration that generates the most H error, and the likely reason the in-shock number is 7.5x theirs while the downstream number is only 1.8x. The 3% is an order-of-magnitude guide, which is why K-B1's band is 5% and why K-B2, a self-comparison on THIS mesh, carries most of the weight. (6) NO H-PRESERVING FLUX IS TESTED IN THIS BENCHMARK, so source (B)'s sharpest statement -- that H-preserving fluxes are flat where non-preserving ones oscillate -- is not checked here (the declared matrix covers HLLC and Rusanov as specified by the goal; AusmPlusUp has since merged on main and adding it to part (b) is a follow-up). Part (b) measures only the non-preserving branch: it establishes the SIZE of the error, not that an alternative would do better. (7) THE PAPER ITSELF RANKS THIS PROPERTY LAST. Source (B)'s own summary, extraction lines 1819-1820: 'properties 1 and 3 are crucial, whereas property 2 is seemingly preferred to predict hypersonic surface heating accurately.' Property 2 IS total-enthalpy preservation, the one measured here. So a K-B1 FAIL is NOT by itself evidence that this tier will get hypersonic heating wrong -- that is what part (c) would measure, and it is withheld. Reading the K-B1 FAIL as a heating verdict would overclaim. (8) INVISCID, ONE RESOLUTION (40 cells/D, no refinement), so the deviation is not shown to be of truncation order on THIS mesh the way the paper argues for theirs. (9) 9 of the 12 K-B2 checks could not be evaluated at all, so the second-order claim rests on 3 measurements, all at M_inf <= 10. Overall. (10) PART (c) IS THE RUNG THAT WOULD CONNECT ANY OF THIS TO HEATING, and it is withheld, so this benchmark bounds an error source without showing what it costs the quantity anyone cares about."
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "Same reason as carbuncle, and for the same contract. The declared, reproduced result CONTAINS FAILS -- that is the deliverable, since this tier ships only non-H-preserving fluxes and part (b) exists to quantify what that costs -- and both binaries exit non-zero on a FAIL so the verdict is visible in a terminal. run.sh is a `set -e` gate whose contract is 'non-zero exit = a number left its band', so wiring this in would either wedge the whole set red forever on FAILs that are the point, or require suppressing the exit code and thereby report green over a recorded FAIL. Re-derive the verdicts from committed data with no solver and no Mac: `$BENCH_PYTHON examples/bench_shock_position/sweep.py --plot --check`. See also validation/run.sh, which records the same absence from the other side."
 
 [[verification]]
@@ -1219,6 +1232,7 @@ command = "python3 examples/bench_ausm_entropy_fix/sweep.py --build && python3 e
 # examples/bench_ausm_entropy_fix/out/json/*.json, committed; `sweep.py --plot`
 # regenerates the plots and the summary table from them alone.
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "One of the three gated a_1/2 variants is designed to FAIL arm 2 (Liou 2006 Fig. 5: Eq. (28) preserves the entropy-violating expansion shock), and the Quirk duct arm carries bench_carbuncle's recorded FAIL unchanged. Wiring a deliberate FAIL into a `set -e` suite would either hide it or wedge the suite. Re-gate with no solver from the committed JSON: python3 examples/bench_ausm_entropy_fix/sweep.py --plot"
 expected_result = "MIXED, by design: Eq. (28) FAILs arm 2 (that is the verification), the Quirk duct FAILs for all three a_1/2 forms against bench_carbuncle's unchanged 1e-2 band"
 tier_of_evidence = "analytical"
@@ -1317,6 +1331,7 @@ mode = "full"
 example = "bench_curved_ibm_heatflux"
 command = "python3 examples/bench_curved_ibm_heatflux/sweep.py --plot"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "Records an honest 6/11 PASS (5/11 FAIL): Arm A (Kitamura 2010 M=8.1 cold-wall cylinder on UniformMesh, Re_cell=1568 >> 3) is unresolved, and Arm B (warm M=6.0 cylinder, Re_cell=3.0) fails on staircase face-flux ripple and shoulder pressure. Re-gate from committed JSON/CSV without re-running the sweep (about 9 core-hours) via `sweep.py --plot`."
 expected_result = "FAIL recorded, by design (6/11 PASS, 5/11 FAIL; no pass bands widened)"
 tier_of_evidence = "published simulation + analytical"
@@ -1361,6 +1376,7 @@ checks = [
   "G6_stagnation_heatflux_abs_and_gci: |q80 - q40|/q80 <= 10% AND |q0/q0_FR - 1| <= 15% AND |q0/Q0_TM - 1| <= 30%",
 ]
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "14-case hypersonic Mach 6.47 cylinder sweep (up to 184x400 cells) takes ~30 min across both Macs and records honest FAILs on Arm A heat-flux gates G5/G6 (Blocker 2: UniformMesh IBM thermal boundary-layer under-resolution at Re_D=1e5). Re-gate from committed JSONs: `uv run --with matplotlib --with numpy python3 examples/bench_wieting_cylinder/sweep.py --plot`."
 measured = "Arm A (cold isothermal wall, fixed IsothermalGhostCellIbmPlugin with decoupled inviscid ghost reflection and viscous isothermal face conduction) re-run 2026-12-07 on Elizabeths-Mac-Mini / Elizabeths-Mac-Mini-2 (aarch64-macos, release): 3 PASS (G2 clean p/p0 RMS 0.0589 <= 0.08, G3 p0 34207.8 Pa, -2.91% vs RP, -9.79% vs TM, G4 |p80-p40|/p80 = 1.97% <= 3%), 3 FAIL (G1 stop=wall_cap at 13600 steps / ft=14.2 on 2400 s cap with ptp_p=5.67e-3 and sym_p_max=3.983e-3; G5 q/q0 RMS 0.1717 > 0.12; G6 q0 157.32 kW/m^2, -67.7% vs FR, -76.5% vs TM, |q80-q40|/q80=47.4%), improved from 0/6 PASS pre-fix with 0 clamped ghosts across all 7 Arm A cases (0/218..0/13836) and clean steady convergence on r10/r20/r40 and rusanov_r40. Arm B (adiabatic control, aarch64-macos): 4 PASS, 0 FAIL of 4."
 weakness = "Calorically perfect air vs 8-ft HTT methane-air combustion products (~7% p0 and ~10-27% q0 offset); UniformMesh IBM cannot resolve delta_stag=0.178 mm at Re_D=1e5 (dx/delta_stag=2.67, Re_cell=487 >> 3 at R/dx=80, Blocker 2); iso_ausm_fo_r80 hit 2400 s wall cap at 13600 steps / ft=14.2 on Elizabeths-Mac-Mini (ptp_p=5.67e-3 vs 5e-3 steady threshold)."
@@ -1371,6 +1387,7 @@ mode = "full"
 example = "bench_axisym_viscous_mms"
 command = "python3 examples/bench_axisym_viscous_mms/sweep.py --run"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "Standalone axisymmetric (r, z) viscous/conductive MMS verification suite (35/35 PASS, 0.06 s on mini-1); run via examples/bench_axisym_viscous_mms/sweep.py."
 tier_of_evidence = "analytical (closed-form cylindrical MMS + exact cylindrical Navier-Stokes and Fourier conduction solutions)"
 reference = "Closed-form axisymmetric cylindrical Navier-Stokes viscous stress, hoop-stress source, shear work, and Fourier conduction MMS cross-checked against 4th-order central finite differences (worst rel diff 1.63e-10 <= 1e-7)."
@@ -1383,6 +1400,7 @@ mode = "full"
 example = "bench_equilibrium_air"
 command = "cargo run --release -p dev_field_efvm --example bench_equilibrium_air"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "Standalone NASA RP-1181 equilibrium-air EOS and Mach 4-15 normal-shock validation driver; run on demand via cargo run or examples/bench_equilibrium_air/sweep.py."
 tier_of_evidence = "analytical + tabulated primary reference (NASA RP-1181)"
 reference = "Srinivasan, Tannehill & Weilmuenster (1987), NASA RP-1181 (NTRS 19870016876) equilibrium-air curve fits and juncture tables; exact equilibrium-air Rankine-Hugoniot jumps; NACA 1135 and NASA/TP-2002-211556 controls."
@@ -1393,8 +1411,9 @@ weakness = "Uses equilibrium-air curve fits (no finite-rate chemical/vibrational
 id = "impinging_jet"
 mode = "full"
 example = "bench_impinging_jet"
-command = "python3 examples/bench_impinging_jet/sweep.py --plot"
+command = "python3 examples/bench_impinging_jet/sweep.py"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "14-case axisymmetric r-z Mac mini sweep with honest inviscid far-field FAILs (8 PASS, 15 FAIL, 6 N/A, 0 WITHHELD); re-gate from committed JSONs via examples/bench_impinging_jet/sweep.py."
 tier_of_evidence = "experimental (digitised journal figures)"
 reference = "Donaldson & Snedeker (1971, JFM 45:281-319) Fig. 15 stagnation pressure & radial profiles; Lamont & Hunt (1980, JFM 100:471-511) Eq. 2 plate force."
@@ -1407,6 +1426,7 @@ mode = "full"
 example = "bench_moving_ibm_nozzle"
 command = "cargo build --release --features mpi_uniform --example bench_moving_ibm_nozzle && for m in galilean impulsive budget positivity axisym demo; do target/release/examples/bench_moving_ibm_nozzle --mode $m --max-secs 20000; done && for n in 1 2 4; do mpirun -np $n target/release/examples/bench_moving_ibm_nozzle --mode mpi; done && python3 examples/bench_moving_ibm_nozzle/sweep.py --plot-only"
 run_by_run_sh = false
+solver_commit = "3665e730"
 run_by_run_sh_reason = "7 gates, of which the Re=40 cylinder and the 15,475-step descending-jet demo take over half an hour each. cargo test --examples runs gates 3 and 6."
 tier_of_evidence = "mixed (exact-arithmetic conservation/MPI/Galilean invariance + published Re=40 cylinder simulation)"
 reference = "Dennis & Chang (1970), Fornberg (1980), Linnick & Fasel (2005) Re=40 cylinder drag (Cd_ref=1.52); exact mass/momentum/energy budget closure and 1/2/4-rank MPI invariance."
@@ -1419,6 +1439,7 @@ mode = "full"
 example = "bench_noneq_5sp_0d_bath"
 command = "python3 examples/bench_noneq_5sp_0d_bath/sweep.py --run"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "Multi-case 0-D 5-species 2-T thermochemical nonequilibrium sweep (18/18 PASS on Macs); run via examples/bench_noneq_5sp_0d_bath/sweep.py."
 tier_of_evidence = "analytical (N01 Landau-Teller) + independent thermodynamic oracle (N02 Gibbs/Helmholtz free-energy minimization)"
 reference = "Millikan & White (1963) + Park (1993) 5-species air vibrational relaxation and finite-rate chemistry; NASA/TP-2002-211556 9-coeff polynomials; independent elemental Gibbs free-energy minimization oracle."
@@ -1431,6 +1452,7 @@ mode = "full"
 example = "bench_noneq_5sp_sphere_standoff"
 command = "python3 examples/bench_noneq_5sp_sphere_standoff/sweep.py --run"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "21-case Mac mini + OpenMPI sweep with 4 honest FAILs out of 16 pre-declared gates; run via examples/bench_noneq_5sp_sphere_standoff/sweep.py."
 tier_of_evidence = "experimental (ballistic-range sphere standoff) + analytical/empirical controls"
 reference = "Nonaka, Mizuno, Takayama & Park (2000, JTHT 14(2):225-229, Table 1, 21 dry-air shots 2.44-3.85 km/s) and Lobb (1964, 3.8-6.5 km/s); Van Dyke & Gordon (1959, NASA TR R-1) and Billig (1967) frozen controls."
@@ -1443,6 +1465,7 @@ mode = "full"
 example = "bench_radiative_eq_wall"
 command = "python3 examples/bench_radiative_eq_wall/sweep.py --run"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "Standalone radiative-equilibrium wall BC and ghost-cell IBM verification sweep (69/69 PASS); run via examples/bench_radiative_eq_wall/sweep.py."
 tier_of_evidence = "analytical (exact convection-radiation balance q_conv = eps * sigma * (T_w^4 - T_amb^4))"
 reference = "Exact 1-D steady conduction + Stefan-Boltzmann radiative-equilibrium wall balance for body-fitted cfd_boundary::RadiativeEquilibriumWall and cfd_ibm::RadiativeEquilibriumGhostCellIbmPlugin."
@@ -1453,8 +1476,9 @@ weakness = "Constant-emissivity grey surface with fixed T_amb; no participating-
 id = "rodrigues2024_mars_plate"
 mode = "full"
 example = "bench_rodrigues2024_mars_plate"
-command = "python3 examples/bench_rodrigues2024_mars_plate/sweep.py --plot"
+command = "python3 examples/bench_rodrigues2024_mars_plate/sweep.py"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "18-case axisymmetric r-z Mac mini sweep with honest uniform-inflow FAILs (6 PASS, 10 FAIL, 0 WITHHELD); re-gate from committed JSONs via examples/bench_rodrigues2024_mars_plate/sweep.py."
 tier_of_evidence = "experimental (NASA PSI ground test at Martian-relevant ambient pressure)"
 reference = "Rodrigues et al. (2024), NASA NTRS 20240007236, Table 1 and Figs. 3-5 (underexpanded jet m_dot = 8.1 g/s impinging on flat plate at Martian ambient pressure)."
@@ -1467,6 +1491,7 @@ mode = "full"
 example = "bench_sutherland_couette"
 command = "python3 examples/bench_sutherland_couette/sweep.py --gate"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "Standalone variable-property Sutherland viscosity/conductivity 10-case sweep (16/16 PASS); re-gate via examples/bench_sutherland_couette/sweep.py --gate."
 tier_of_evidence = "analytical (exact semi-analytic Crocco-Busemann + Sutherland quadrature to < 1e-14)"
 reference = "Exact semi-analytic Crocco-Busemann temperature/velocity profiles and wall shear/heat-flux quadrature with Sutherland mu(T) and constant Pr."
@@ -1479,6 +1504,7 @@ mode = "full"
 example = "bench_thermally_perfect_air"
 command = "cargo run --release -p dev_field_efvm --example bench_thermally_perfect_air"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "Standalone NASA/TP-2002-211556 thermally-perfect air validation driver (9/9 PASS); run via cargo run or examples/bench_thermally_perfect_air/sweep.py."
 tier_of_evidence = "analytical (exact thermally-perfect Riemann and normal-shock relations) + calorically-perfect NACA 1135 control"
 reference = "McBride, Zehe & Gordon (2002), NASA/TP-2002-211556 (NTRS 20020085330) Appendix D Air NASA-9 polynomials (200-6000 K); NACA Report 1135 calorically-perfect control."
@@ -1491,6 +1517,7 @@ mode = "full"
 example = "bench_thermally_perfect_cylinder"
 command = "python3 examples/bench_thermally_perfect_cylinder/sweep.py --plot"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "10-case Mac mini hypersonic cylinder sweep recording 5 PASS and 2 honest FAILs (G1 wall_cap, G6 UniformMesh BL resolution); re-gate from committed JSONs via sweep.py --plot."
 tier_of_evidence = "analytical (thermally-perfect Rankine-Hugoniot / 2-D Fay-Riddell) + experimental cross-check (Wieting 1987 Run 37) + calorically-perfect control"
 reference = "NASA/TP-2002-211556 thermally-perfect dry air; Wieting (1987, NASA TM-100484 Run 37, M=6.47, T_w=294.44 K); IdealGas::air() calorically-perfect control."
@@ -1503,6 +1530,7 @@ mode = "full"
 example = "bench_turbulence_sst"
 command = "python3 examples/bench_turbulence_sst/sweep.py --plot"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "Multi-case Menter k-omega SST RANS sweep (NASA TMR 2DZP flat plate, 2-D planar mixing layer, MMS, Pope round-jet correction; 15/15 PASS); run via examples/bench_turbulence_sst/sweep.py."
 tier_of_evidence = "reference-code verification (NASA TMR 2DZP CFL3D/FUN3D) + experimental/theoretical validation (2-D planar mixing layer) + analytical MMS"
 reference = "Menter (1994, AIAA J. 32(8):1598-1605) SST-Vm and Menter, Kuntz & Langtry (2003) SST-2003m; NASA TMR 2DZP flatplate_sst; Pope (1978) round-jet correction."
@@ -1513,8 +1541,9 @@ weakness = "Compressible dilatation-dissipation and isotropic normal-stress exte
 id = "underexpanded_jet"
 mode = "full"
 example = "bench_underexpanded_jet"
-command = "python3 examples/bench_underexpanded_jet/sweep.py --plot"
+command = "python3 examples/bench_underexpanded_jet/sweep.py"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "16-case uniform + p4est AMR Mac/HPC sweep with honest high-NPR wall-cap and AMR positivity FAILs (9 PASS, 3 FAIL, 2 N/A, 2 WITHHELD); re-gate from committed JSONs via sweep.py."
 tier_of_evidence = "empirical correlation (experimental Mach-disk standoff and centreline Mach decay)"
 reference = "Ashkenas & Sherman (1966) Eq. (1) centreline Mach decay and Mach-disk correlation x_M/D = 0.67 sqrt(p0/pa); Crist, Sherman & Glass (1966, AIAA J. 4(1):68-71)."
@@ -1527,6 +1556,7 @@ mode = "full"
 example = "bench_viscous_periodic_shear"
 command = "python3 examples/bench_viscous_periodic_shear/sweep.py"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "1/2/4/8-rank MPI triply-periodic viscous shear conservation gate with one recorded FAIL, an error in its own G3 initial_mass band (documented in examples/VERIFICATION.md); run via examples/bench_viscous_periodic_shear/sweep.py."
 tier_of_evidence = "exact-invariant (discrete conservation in a triply periodic box across 1/2/4/8 MPI ranks)"
 reference = "Exact discrete conservation of mass, 3-component momentum, and total energy in a triply periodic box (closed-form round-off band in cell count and step count)."
@@ -1539,6 +1569,7 @@ mode = "full"
 example = "bench_axisym_subsonic_jet"
 command = "python3 examples/bench_axisym_subsonic_jet/sweep.py --gate"
 run_by_run_sh = false
+solver_commit = "unknown"
 run_by_run_sh_reason = "6-case cylindrical r-z Menter SST-Vm + Pope (1978) NASA TMR Axisymmetric Subsonic Jet (jetsubsonic_val.html) Mac mini sweep (12 PASS, 2 FAIL on quasi-steady K-H breathing per TMR Note 1); re-gate from committed JSONs via sweep.py."
 tier_of_evidence = "reference-code verification (NASA TMR WIND SST-Vm) + experimental validation (Bridges & Wernet 2010/2011 PIV, ARN2 Set Point 3)"
 reference = "NASA TMR jetsubsonic_val.html / jetsubsonic_val_sstv.html (WIND SST-Vm); Bridges & Wernet (2010, AIAA 2010-3751; NASA/TM-2011-216807); Pope (1978, AIAA J. 16(3):279-281)."

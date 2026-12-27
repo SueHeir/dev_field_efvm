@@ -75,6 +75,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: dev_field_efvm
+          # The registry check compares recorded solver commits with the history.
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Install OpenMPI + p4est
         run: |
