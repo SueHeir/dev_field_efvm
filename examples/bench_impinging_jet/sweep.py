@@ -9,6 +9,7 @@ widened to make a case pass.
 Gates:
   G1. Normal-force coefficient C_F vs Lamont & Hunt (1980) Eq. (2):
       |C_F - C_F,theory| / C_F,theory <= 0.10 (10%) at every plate station.
+      WITHHELD in the Euler arm, as G5 is: see FORCE_WITHHELD.
   G2. Plate-shock standoff height (z_TS/z_TM) vs Lamont & Hunt (1980) Fig. 8
       (Semiletenko & Uskov 1972 correlation + Snedeker & Donaldson 1965 sonic):
       |z_TS/z_TM - (z_TS/z_TM)_SU| <= 0.12 for first-shock-cell stations
@@ -49,6 +50,10 @@ BAND_SHOCK_ZTM = 0.12     # Gate 2: |z_TS/z_TM - z_TS/z_TM_SU| <= 0.12
 BAND_PSTAG_ABS = 0.12     # Gate 3: |p_stag/p0 - ref| <= 0.12
 BAND_RADIAL_RMS = 0.15    # Gate 4: RMS radial profile error <= 0.15
 BAND_GRID_REL = 0.05      # Gate 5: 16 vs 24 cells/D relative change <= 5%
+
+# Gates that use the plate force are not graded in the Euler arm.
+FORCE_WITHHELD = ("the Euler plate force does not settle: it wanders between 1.0 and 7.7 over 110 "
+                  "crossings, and its verdict depends on the averaging window")
 
 
 def interp_linear(xs: list[float], ys: list[float], x: float) -> float | None:
@@ -116,6 +121,7 @@ def eval_gates(recs: dict[str, dict], ref: dict, prefix: str = "") -> tuple[list
     fig14a_pts = ref["donaldson_snedeker_1971_fig14a"]["points"]
     fig13_pts = ref["donaldson_snedeker_1971_fig13"]["points"]
 
+    force_settles = prefix != ""
     gate_rows: list[dict] = []
     station_rows: list[dict] = []
 
@@ -143,7 +149,7 @@ def eval_gates(recs: dict[str, dict], ref: dict, prefix: str = "") -> tuple[list
         cf = rec["c_f"]
         cf_th = rec["c_f_theory"]
         cf_err = abs(cf - cf_th) / cf_th if cf is not None else float("nan")
-        g1_v = "WITHHELD" if dead else ("PASS" if cf_err <= BAND_CF_REL else "FAIL")
+        g1_v = "WITHHELD" if dead or not force_settles else ("PASS" if cf_err <= BAND_CF_REL else "FAIL")
         gate_rows.append({
             "gate": "G1_CF",
             "station": cid,
@@ -275,6 +281,8 @@ def eval_gates(recs: dict[str, dict], ref: dict, prefix: str = "") -> tuple[list
         dp = abs(r24["p_stag_over_p0"] - r16["p_stag_over_p0"]) / max(abs(r24["p_stag_over_p0"]), 1e-9)
         dc = abs(r24["c_f"] - r16["c_f"]) / max(abs(r24["c_f"]), 1e-9)
         verdict = "PASS" if (dp <= BAND_GRID_REL and dc <= BAND_GRID_REL) else "FAIL"
+        if not force_settles:
+            verdict = "WITHHELD"
         gate_rows.append({
             "gate": "G5_GridConv",
             "station": f"{prefix}pr{pr:.2f}_z1.96 (16 vs 24)",
@@ -369,6 +377,7 @@ def write_report(
     lines += ["", "## 2. Inviscid Euler Arm — Gate Verdicts (Pre-Run Declared Bands)", ""]
     g_lines, _ = _format_gate_table(euler_gates)
     lines += g_lines
+    lines += [f"`G1_CF` and `G5_GridConv` are WITHHELD, passes and fails alike, because {FORCE_WITHHELD}.", ""]
 
     if rans_recs:
         lines += [

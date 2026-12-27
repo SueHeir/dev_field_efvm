@@ -1395,11 +1395,11 @@ mode = "full"
 example = "bench_impinging_jet"
 command = "python3 examples/bench_impinging_jet/sweep.py --plot"
 run_by_run_sh = false
-run_by_run_sh_reason = "14-case axisymmetric r-z sweep with honest inviscid far-field FAILs (10 PASS, 13 FAIL, 6 N/A, 0 WITHHELD); re-gate from committed JSONs via examples/bench_impinging_jet/sweep.py."
+run_by_run_sh_reason = "14-case axisymmetric r-z sweep with honest inviscid far-field FAILs (9 PASS, 4 FAIL, 6 N/A, 10 WITHHELD); re-gate from committed JSONs via examples/bench_impinging_jet/sweep.py."
 tier_of_evidence = "experimental (digitised journal figures)"
 reference = "Donaldson & Snedeker (1971, JFM 45:281-319) Fig. 15 stagnation pressure & radial profiles; Lamont & Hunt (1980, JFM 100:471-511) Eq. 2 plate force."
-measured = "14-case axisymmetric r-z sweep: 10 PASS, 13 FAIL, 6 N/A, 0 WITHHELD (6/8 PASS on DS71 Fig. 15 stagnation pressure, 2/3 on radial profiles, 1/2 on standoff, 1/8 on full-plate C_F). The 12 plate cases were run again 2026-12-27 (x86_64 Linux) because the earlier second-order flux let gas cross the plate; before that, 8 PASS and 15 FAIL. Plate values are means over 3 to 10 domain crossings. The plate force does not settle: means over single crossings differ by up to a factor of 2.4, more than its 10% band, so the one C_F PASS is not significant."
-weakness = "Inviscid axisymmetric Euler model lacks turbulent shear-layer mixing and wall-jet viscosity, causing honest far-field and outer-annulus C_F failures."
+measured = "14-case axisymmetric r-z sweep: 9 PASS, 4 FAIL, 6 N/A, 10 WITHHELD (6/8 PASS on DS71 Fig. 15 stagnation pressure, 2/3 on radial profiles, 1/2 on standoff). The 8 full-plate C_F checks and the 2 grid checks that use C_F are WITHHELD, passes and fails alike: the force wanders between 1.0 and 7.7 over 110 crossings and its verdict depends on the averaging window. The 12 plate cases were run again 2026-12-27 (x86_64 Linux) because the earlier second-order flux let gas cross the plate; before that, 8 PASS and 15 FAIL. Plate values are means over 3 to 10 domain crossings."
+weakness = "Inviscid axisymmetric Euler model lacks turbulent shear-layer mixing and wall-jet viscosity, causing honest far-field failures and a plate force that does not settle."
 
 [[validation]]
 id = "moving_ibm_nozzle"

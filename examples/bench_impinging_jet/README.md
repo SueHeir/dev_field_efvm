@@ -137,7 +137,8 @@ inclined flat plates."*
 
 All verdicts are computed by `sweep.py` from the committed JSON records; the
 Rust binary writes raw measurements only. Any run with `worst_bad_cells > 0` or
-non-positive/non-finite `min_rho`/`min_p` is marked `!dead` and WITHHELD.
+non-positive/non-finite `min_rho`/`min_p` is marked `!dead` and WITHHELD. G1 and G5 are
+WITHHELD for the whole Euler arm ([§5.2](#52-inviscid-euler-arm-9-pass-4-fail-6-na-10-withheld)).
 
 | # | Gate | Reference | Pre-run pass band |
 |---|---|---|---|
@@ -163,7 +164,7 @@ positivity stats, and — for RANS — turbulence/Pope diagnostics).
 
 | Arm | PASS | FAIL | N/A | WITHHELD | Key changes |
 |---|---:|---:|---:|---:|---|
-| **Inviscid Euler** (`out/json/`) | **10** | 13 | 6 | 0 | `p_stag` passes up to `z/D = 7.32`; 2/3 radial profiles; 1/2 standoff; 1/8 full-plate `C_F`, which scatters more than its band. |
+| **Inviscid Euler** (`out/json/`) | **9** | 4 | 6 | 10 | `p_stag` passes up to `z/D = 7.32`; 2/3 radial profiles; 1/2 standoff. The plate force does not settle, so its 8 verdicts and the 2 grid checks that use it are withheld. |
 | **RANS SST-Pope** (`out/json_rans/`) | **15** | 7 | 7 | 0 | **5/8 PASS on full-plate `C_F`** (all 4 `PR=3.57` stations within `3.6–6.7 %`), **1/1 PASS on first-cell plate-shock standoff**, **7/8 PASS on `p_stag`** (all 4 `PR=1.42` stations + `PR=3.57, z/D=10`), and **2/3 PASS on radial profiles** (including time-averaged far-field `z/D=7.32`). |
 
 ### 5.1 RANS SST-Pope arm (`15 PASS, 7 FAIL, 7 N/A, 0 WITHHELD`)
@@ -178,7 +179,7 @@ every single RANS station reached `4.35–10.00` crossings (`8.60–10.00` on th
 four far-field stations, with `4385–6608` time-averaging samples after
 `crossings >= 3.0`) without hitting the wall cap.
 
-* **G1 Integral normal-force coefficient `C_F` (Lamont & Hunt Eq. 2): 5/8 PASS** (1/8 in Euler).
+* **G1 Integral normal-force coefficient `C_F` (Lamont & Hunt Eq. 2): 5/8 PASS** (withheld in Euler).
   * `p_e/p_a = 3.57`: **4/4 PASS** across all plate spacings — `z/D = 1.96` (`1.0444` vs `1.1199` [−6.7 %]), `5.00` (`1.0738` [−4.1 %]), `7.32` (`1.0792` [−3.6 %]), and `10.00` (`1.0751` [−4.0 %], averaged over `6608` samples up to `10.00` crossings).
   * `p_e/p_a = 1.42`: **PASS** at `z/D = 10.00` (`0.8283` vs `0.8958` [−7.5 %], converged at `8.60` crossings); honest **FAIL** at `z/D = 1.96` (`0.6859`, −23.4 %; improves to `0.7320` at `n = 24`), `5.00` (`0.7712`, −13.9 %), and `7.32` (`0.7950`, −11.3 % over `4453` samples up to `10.00` crossings, just outside the 10 % band).
 * **G2 Plate-shock standoff `z_TS/z_TM` (Lamont & Hunt Fig. 8): 1/1 PASS (first cell), 7 N/A (past first cell).**
@@ -193,7 +194,7 @@ four far-field stations, with `4385–6608` time-averaging samples after
 * **G5 Grid self-convergence (`16` vs `24 cells/D` at `z/D = 1.96`): 0/2 PASS (combined).**
   Centreline stagnation pressure is tightly grid-converged (`Δp_stag = 0.95 %` at `PR = 1.42`, `0.31 %` at `PR = 3.57`), while full-plate `C_F` shifts by `6.30 %` (`PR = 1.42`, Euler: `48 %`) and `13.40 %` (`PR = 3.57`, Euler: `16 %`) — both still above the 5 % combined band.
 
-### 5.2 Inviscid Euler arm (`10 PASS, 13 FAIL, 6 N/A, 0 WITHHELD`)
+### 5.2 Inviscid Euler arm (`9 PASS, 4 FAIL, 6 N/A, 10 WITHHELD`)
 
 **The 12 plate cases were run again on 2026-12-27.** The earlier second-order flux let gas
 cross the plate. No band changed. The two free-jet cases have no plate and were kept; one
@@ -204,10 +205,16 @@ steps. All 12 cases reached 10 crossings, with a wall-time limit of 9000 s (the 
 2145 s). Before, the limit was 300 s, and four cases stopped earlier, at 3.1 to 7.3
 crossings; a fifth stopped early as converged, at 9.3.
 
-**The plate force `C_F` is not a settled number.** Means over single crossings differ by up
-to a factor of 2.4 within the window. A longer run does not help: over 110 crossings the
-force of the coarse `PR = 3.57, z/D = 1.96` case wanders between 1.0 and 7.7 (means over 10
-crossings), and it did so with the old flux too. Read every `C_F` verdict with that in mind.
+**The plate force `C_F` does not settle, so no gate that uses it is graded.** G1 (8 checks)
+and G5 (2 checks) are WITHHELD, passes and fails alike:
+
+- Over 110 crossings the force of the 8-cell `PR = 3.57, z/D = 1.96` case wanders between 1.0
+  and 7.7 (means over 10 crossings). It did so with the old flux too.
+- The verdict depends on the window. The 16-cell case is 17.3 % off over 3 to 10 crossings (a
+  fail) and 9.4 % off over 5 to 10 (a pass).
+- Means over single crossings differ by up to a factor of 2.4 within the window.
+
+The values are kept for the record:
 
 | case | `C_F`, old | `C_F`, new | single-crossing means, new | Eq. (2) |
 |---|---:|---:|---|---:|
@@ -228,23 +235,25 @@ crossings), and it did so with the old flux too. Read every `C_F` verdict with t
 
 | gate, case | old | new |
 |---|---|---|
-| G1 `C_F`, `PR 1.42, z/D 7.32` | FAIL, 54 % off | PASS, 3.6 % off, but inside the scatter above |
+| G1 `C_F`, all 8 | FAIL | WITHHELD |
+| G5 grid, both | FAIL | WITHHELD |
 | G2 standoff, `PR 3.57, z/D 1.96` | FAIL, 0.134 off | PASS, 0.088 off |
 | G3 `p_stag/p_0`, `PR 1.42, z/D 10.00` | PASS, 0.106 off | **FAIL**, 0.155 off; the old value averaged 0.14 crossings |
 | G4 radial profile, `PR 1.42, z/D 7.32` | FAIL, RMS 0.1603 | PASS, RMS 0.1482, just inside 0.15 |
 
-* **G1 `C_F`: 1/8 PASS.** The other seven sit 14 to 37 % off. The load on the core
+* **G1 `C_F`: WITHHELD.** The values sit 4 to 37 % off. The load on the core
   (`r/D ≤ 2`) is much closer to Eq. (2) at `PR = 3.57`: 1.07 to 1.12 against 1.120 on the
   16-cell grids. At `PR = 1.42` it is 0.72 to 0.82 against 0.896. The rest comes from small
   pressure changes over the large outer annulus, as Lamont & Hunt (1980, p. 510) note.
 * **G2 standoff: 1 PASS, 1 FAIL, 6 N/A.** At `PR = 3.57, z/D = 5.00`, `z_TS/z_TM = 0.827`
-  against 0.950.
+  against 0.950. The standoff is read from the averaged field. The mean of the momentary shock
+  positions at `z/D = 1.96` is 0.14 off, which would fail: the shock moves back and forth.
 * **G3 `p_stag/p_0`: 6/8 PASS.** Both `z/D = 10.00` cases fail (0.850 against 0.695, 0.336
   against 0.499). Donaldson & Snedeker (p. 298) attribute the recovery at `PR = 3.57` to
   turbulent mixing, which an inviscid solver lacks.
 * **G4 radial profiles: 2/3 PASS.** `PR = 3.57, z/D = 7.32` fails (RMS 0.2441); the
   experiment shows a stagnation bubble there.
-* **G5 grid, 16 against 24 cells/D: 0/2 PASS.** `p_stag` changes by 0.73 and 1.55 %, `C_F` by
+* **G5 grid, 16 against 24 cells/D: WITHHELD.** `p_stag` changes by 0.73 and 1.55 %, `C_F` by
   48 and 16 %.
 * **Stagnation bubble (recorded only, never gated):** Not detected (`p_max/p_stag = 1.000`) on any `n = 16` or `n = 24` Euler run (`1.039` on the `n = 8` run at `PR = 3.57`); weak off-axis peaks (`p_max/p_stag = 1.024–1.208` with inward radial flow `u_r < -1 m/s`) appear on the `PR = 3.57` RANS runs at `z/D = 5.00, 7.32` (and disappear after time-averaging at `z/D = 10.00`).
 

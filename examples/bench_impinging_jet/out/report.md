@@ -23,37 +23,39 @@
 
 | Gate | Station | Measured | Reference | Band | Verdict |
 |---|---|---|---|---|---|
-| G1_CF | `pr1.42_z1.96_n16` | 0.7013 (rel 21.7%) | 0.8958 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G1_CF | `pr1.42_z1.96_n16` | 0.7013 (rel 21.7%) | 0.8958 (LH80 Eq. 2) | <= 10% | **WITHHELD** |
 | G2_Standoff | `pr1.42_z1.96_n16` | Δ/D=0.49 | zTP/zTM=2.87 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
 | G3_Pstag | `pr1.42_z1.96_n16` | 0.9457 (|Δ|=0.0332) | 0.9125 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
-| G1_CF | `pr1.42_z5.00_n16` | 1.1159 (rel 24.6%) | 0.8958 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G1_CF | `pr1.42_z5.00_n16` | 1.1159 (rel 24.6%) | 0.8958 (LH80 Eq. 2) | <= 10% | **WITHHELD** |
 | G2_Standoff | `pr1.42_z5.00_n16` | Δ/D=0.38 | zTP/zTM=7.31 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
 | G3_Pstag | `pr1.42_z5.00_n16` | 0.9299 (|Δ|=0.0051) | 0.9350 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
-| G1_CF | `pr1.42_z7.32_n16` | 0.8638 (rel 3.6%) | 0.8958 (LH80 Eq. 2) | <= 10% | **PASS** |
+| G1_CF | `pr1.42_z7.32_n16` | 0.8638 (rel 3.6%) | 0.8958 (LH80 Eq. 2) | <= 10% | **WITHHELD** |
 | G2_Standoff | `pr1.42_z7.32_n16` | Δ/D=0.40 | zTP/zTM=10.71 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
 | G3_Pstag | `pr1.42_z7.32_n16` | 0.8971 (|Δ|=0.0426) | 0.8545 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
-| G1_CF | `pr1.42_z10.00_n16` | 1.0241 (rel 14.3%) | 0.8958 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G1_CF | `pr1.42_z10.00_n16` | 1.0241 (rel 14.3%) | 0.8958 (LH80 Eq. 2) | <= 10% | **WITHHELD** |
 | G2_Standoff | `pr1.42_z10.00_n16` | Δ/D=0.40 | zTP/zTM=14.63 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
 | G3_Pstag | `pr1.42_z10.00_n16` | 0.8496 (|Δ|=0.1545) | 0.6951 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **FAIL** |
-| G1_CF | `pr3.57_z1.96_n16` | 1.3134 (rel 17.3%) | 1.1199 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G1_CF | `pr3.57_z1.96_n16` | 1.3134 (rel 17.3%) | 1.1199 (LH80 Eq. 2) | <= 10% | **WITHHELD** |
 | G2_Standoff | `pr3.57_z1.96_n16` | zTS/zTM=0.559, Δ/zTM=0.305 | 0.647 (LH80 Fig. 8, zTP/zTM=0.86) | |Δ(zTS/zTM)| <= 0.12 | **PASS** |
 | G3_Pstag | `pr3.57_z1.96_n16` | 0.4009 (|Δ|=0.0588) | 0.3421 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
-| G1_CF | `pr3.57_z5.00_n16` | 1.5335 (rel 36.9%) | 1.1199 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G1_CF | `pr3.57_z5.00_n16` | 1.5335 (rel 36.9%) | 1.1199 (LH80 Eq. 2) | <= 10% | **WITHHELD** |
 | G2_Standoff | `pr3.57_z5.00_n16` | zTS/zTM=0.827, Δ/zTM=1.375 | 0.950 (LH80 Fig. 8, zTP/zTM=2.20) | |Δ(zTS/zTM)| <= 0.12 | **FAIL** |
 | G3_Pstag | `pr3.57_z5.00_n16` | 0.3166 (|Δ|=0.0553) | 0.2613 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
-| G1_CF | `pr3.57_z7.32_n16` | 1.4827 (rel 32.4%) | 1.1199 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G1_CF | `pr3.57_z7.32_n16` | 1.4827 (rel 32.4%) | 1.1199 (LH80 Eq. 2) | <= 10% | **WITHHELD** |
 | G2_Standoff | `pr3.57_z7.32_n16` | Δ/D=0.10 | zTP/zTM=3.22 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
 | G3_Pstag | `pr3.57_z7.32_n16` | 0.3207 (|Δ|=0.0910) | 0.4117 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **PASS** |
-| G1_CF | `pr3.57_z10.00_n16` | 1.4852 (rel 32.6%) | 1.1199 (LH80 Eq. 2) | <= 10% | **FAIL** |
+| G1_CF | `pr3.57_z10.00_n16` | 1.4852 (rel 32.6%) | 1.1199 (LH80 Eq. 2) | <= 10% | **WITHHELD** |
 | G2_Standoff | `pr3.57_z10.00_n16` | Δ/D=6.02 | zTP/zTM=4.40 > 2.4 (past 1st cell) | |Δ(zTS/zTM)| <= 0.12 | **N/A** |
 | G3_Pstag | `pr3.57_z10.00_n16` | 0.3359 (|Δ|=0.1629) | 0.4988 (DS71 Fig. 15) | |Δ(p/p0)| <= 0.12 | **FAIL** |
 | G4_Radial | `pr1.42_z1.96_n16` | RMS=0.0536 (11 pts) | DS71 Fig. 14(a) z/D=1.96 | RMS <= 0.15 | **PASS** |
 | G4_Radial | `pr1.42_z7.32_n16` | RMS=0.1482 (8 pts) | DS71 Fig. 14(a) z/D=7.32 | RMS <= 0.15 | **PASS** |
 | G4_Radial | `pr3.57_z7.32_n16` | RMS=0.2441 (13 pts) | DS71 Fig. 13 z/D=7.32 | RMS <= 0.15 | **FAIL** |
-| G5_GridConv | `pr1.42_z1.96 (16 vs 24)` | Δp_stag=0.73%, ΔC_F=48.20% | n=16 vs n=24 | <= 5% | **FAIL** |
-| G5_GridConv | `pr3.57_z1.96 (16 vs 24)` | Δp_stag=1.55%, ΔC_F=15.60% | n=16 vs n=24 | <= 5% | **FAIL** |
+| G5_GridConv | `pr1.42_z1.96 (16 vs 24)` | Δp_stag=0.73%, ΔC_F=48.20% | n=16 vs n=24 | <= 5% | **WITHHELD** |
+| G5_GridConv | `pr3.57_z1.96 (16 vs 24)` | Δp_stag=1.55%, ΔC_F=15.60% | n=16 vs n=24 | <= 5% | **WITHHELD** |
 
-**Totals:** 10 PASS, 13 FAIL, 6 N/A, 0 WITHHELD.
+**Totals:** 9 PASS, 4 FAIL, 6 N/A, 10 WITHHELD.
+
+`G1_CF` and `G5_GridConv` are WITHHELD, passes and fails alike, because the Euler plate force does not settle: it wanders between 1.0 and 7.7 over 110 crossings, and its verdict depends on the averaging window.
 
 ## 3. RANS SST-Pope Arm (`AxisymmetricMesh` + `AxisymViscousPlugin` + `SstPlugin`, `pope_round_jet = true`) — Run Summary & Turbulence Record
 
