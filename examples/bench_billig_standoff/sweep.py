@@ -218,7 +218,8 @@ OSC_CONFIRM_SAMPLES = 120
 # is not a relaxation of any gate -- the steadiness criterion (peak-to-peak
 # <= 1.5e-3 over a trailing 60-sample window, not before 10 flow-throughs) is
 # untouched. A cap is a resource limit; a tolerance is a claim.
-MAX_WALL_S = {10: 300.0, 20: 1200.0, 40: 1800.0, 80: 3600.0}
+# A slower, shared machine needs caps 2 to 8 times larger than the ones sized above.
+MAX_WALL_S = {10: 600.0, 20: 2400.0, 40: 7200.0, 80: 28800.0}
 # Concurrency. This rung dispatches EIGHT cases -- the M = 4 and M = 8 four-grid
 # ladders -- in ONE mac-run job on one 12-core Mac mini. Peak resident set is
 # dominated by the two R/dx = 80 cases (230 400 cells, ~150 MB each); eight

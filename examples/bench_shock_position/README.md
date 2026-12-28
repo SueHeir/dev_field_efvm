@@ -305,7 +305,7 @@ one machine's floating point.
 
 Inviscid cylinder, `D = 1`, forebody `x ∈ [−1.25, 0]`, 40 cells/`D` (nx = 50,
 ny = 81, odd so one cell row sits exactly on `y = 0` — the stagnation line),
-`cfd_ibm` sharp-interface ghost-cell immersed boundary, 12,000 SSP-RK3 steps at
+`cfd_ibm` sharp-interface ghost-cell immersed boundary with a free-slip wall, 12,000 SSP-RK3 steps at
 CFL 0.5. Geometry, non-dimensionalisation and BCs are **identical to
 `bench_carbuncle`'s cylinder** on purpose, so the two diagnostics are measured
 on the same flow.
@@ -314,27 +314,27 @@ on the same flow.
 
 | flux | `M∞` | 1st order `dev_all` | 1st order `dev_down` | K-B1 | minmod `dev_all` | K-B2 | MC | K-B2 |
 |---|---|---|---|---|---|---|---|---|
-| HLLC | 6 | 1.566e-1 | 3.70e-2 | **FAIL** | 9.641e-2 (0.62×) | **PASS** | non-physical | FAIL |
-| HLLC | 10 | 1.954e-1 | 4.36e-2 | **FAIL** | non-physical | FAIL | non-physical | FAIL |
-| HLLC | 20 | 2.261e-1 | 4.97e-2 | **FAIL** | non-physical | FAIL | non-physical | FAIL |
-| Rusanov | 6 | 1.139e-1 | 5.03e-2 | **FAIL** | 1.170e-1 (1.03×) | **FAIL** | non-physical | FAIL |
-| Rusanov | 10 | 1.220e-1 | 5.30e-2 | **FAIL** | 1.319e-1 (1.08×) | **FAIL** | non-physical | FAIL |
-| Rusanov | 20 | 1.268e-1 | 5.42e-2 | **FAIL** | non-physical | FAIL | non-physical | FAIL |
+| HLLC | 6 | 1.743e-1 | 4.24e-2 | **FAIL** | 3.771e-2 (0.22×) | **PASS** | non-physical | FAIL |
+| HLLC | 10 | 2.028e-1 | 4.80e-2 | **FAIL** | non-physical | FAIL | non-physical | FAIL |
+| HLLC | 20 | 2.144e-1 | 5.47e-2 | **FAIL** | non-physical | FAIL | non-physical | FAIL |
+| Rusanov | 6 | 1.135e-1 | 4.10e-2 | **FAIL** | 1.179e-1 (1.04×) | **FAIL** | non-physical | FAIL |
+| Rusanov | 10 | 1.227e-1 | 4.37e-2 | **FAIL** | 1.396e-1 (1.14×) | **FAIL** | non-physical | FAIL |
+| Rusanov | 20 | 1.260e-1 | 4.50e-2 | **FAIL** | non-physical | FAIL | non-physical | FAIL |
 
 **K-B1: 0 of 6 PASS. K-B2: 1 of 12 PASS, 2 FAIL, 9 not evaluable.** `dev_all` is
 `max |H/H₀ − 1|` over all fluid cells of the stagnation line; `dev_down` is the
 same restricted to cells **downstream of** the captured front (more than 2 cells
-behind it). All six first-order runs converged cleanly (`res_orders` 6.4–9.6) and
+behind it). All six first-order runs converged cleanly (`res_orders` 7.5–11.8) and
 located a front, so these are converged numbers, not truncated ones.
 
 ### 4.1 The deviation is real, and it is concentrated inside the shock
 
 `dev_all = dev_shock` in five of the six columns: the worst `H` error is inside the
-captured shock. For Rusanov at `M∞ = 10` it lies just ahead of the ±2-cell band around the
+captured shock. For Rusanov at `M∞ = 20` it lies just ahead of the ±2-cell band around the
 front. It is never downstream. Against source (B)'s 3 %:
 
-* **inside the shock**: worst 2.26e-1, i.e. **7.5× the paper's figure**;
-* **downstream of the shock**: worst 5.42e-2, i.e. **1.8× the paper's figure**.
+* **inside the shock**: worst 2.14e-1, i.e. **7.1× the paper's figure**;
+* **downstream of the shock**: worst 5.47e-2, i.e. **1.8× the paper's figure**.
 
 The paper's 3 % covers both regions in one number ("downstream the shock as well
 as inside the shock"). Our downstream value is the same order as theirs on a
@@ -346,24 +346,36 @@ most `H` error.
 
 **K-B1 fails as specified, and the band is not being widened.** Reporting the
 split is not a re-gate: `dev_all` is what K-B1 is declared on and it fails
-2.3–4.5× over. The split is reported because the paper distinguishes the two
+2.3–4.3× over. The split is reported because the paper distinguishes the two
 regions and because it localises the defect for whoever fixes it.
 
 ### 4.2 Second order does not reliably reduce the peak error
 
 | run | in the shock, 2nd / 1st order | downstream, 2nd / 1st order |
 |---|---|---|
-| HLLC, `M∞ = 6` | 9.64e-2 / 1.57e-1 (0.62×) | 3.13e-2 / 3.70e-2 (0.85×) |
-| Rusanov, `M∞ = 6` | 1.17e-1 / 1.14e-1 (**1.03×**) | 1.87e-2 / 5.03e-2 (0.37×) |
-| Rusanov, `M∞ = 10` | 1.32e-1 / 1.22e-1 (**1.08×**) | 2.04e-2 / 5.30e-2 (0.38×) |
+| HLLC, `M∞ = 6` | 3.77e-2 / 1.74e-1 (0.22×) | 7.80e-3 / 4.24e-2 (0.18×) |
+| Rusanov, `M∞ = 6` | 1.18e-1 / 1.14e-1 (**1.04×**) | 1.57e-2 / 4.10e-2 (0.38×) |
+| Rusanov, `M∞ = 10` | 1.40e-1 / 1.23e-1 (**1.14×**) | 1.85e-2 / 4.37e-2 (0.42×) |
 
 K-B2 is declared on the maximum over the whole line, so it passes for HLLC only. The
 maximum sits inside the captured shock in all three runs. Downstream of it, second order
-is better in all three. The HLLC run converged by only 1.0 order.
+is better in all three. The HLLC run converged by only 1.1 orders.
 
-**Changed 2026-12-27.** The run of 2026-12-05 passed K-B2 in all three (0.53×, 0.64×,
-0.64×), but its second-order flux let gas cross the cylinder faces. That is fixed; the
-part (b) results here were all run again. The first-order values did not change.
+#### What changed on 2026-12-27
+
+Two faults were corrected, one after the other. No band changed.
+
+| check | 2026-12-05 | body faces sealed at second order | free-slip wall as well |
+|---|---|---|---|
+| K-B1 HLLC `M∞` 6 / 10 / 20 | 0.157 / 0.195 / 0.226, FAIL | same | 0.174 / 0.203 / 0.214, FAIL |
+| K-B1 Rusanov 6 / 10 / 20 | 0.114 / 0.122 / 0.127, FAIL | same | 0.114 / 0.123 / 0.126, FAIL |
+| K-B2 HLLC 6, minmod | 0.53×, PASS | 0.62×, PASS | 0.22×, PASS |
+| K-B2 Rusanov 6, minmod | 0.64×, PASS | 1.03×, **FAIL** | 1.04×, FAIL |
+| K-B2 Rusanov 10, minmod | 0.64×, PASS | 1.08×, **FAIL** | 1.14×, FAIL |
+| the other nine K-B2 | non-physical, FAIL | same | same |
+
+- The second-order flux let gas cross the cylinder faces.
+- The cylinder had a no-slip wall, which has no meaning in inviscid flow.
 
 ### 4.3 Nine K-B2 checks are not evaluable because MUSCL dies on the cylinder
 
@@ -510,7 +522,7 @@ the production matrix ran on **elizabeth-hpc (x86_64-linux)** through
 `qsub -q sim`, 8 + 6 + 1 concurrent jobs. mini-2 freed a slot later and was used
 for the cross-architecture check in [§3.6](#36-reproduced-on-a-second-architecture).
 Per-column wall times are in `summary.json` (`secs_total`); the whole 300-cell
-part (a) matrix is 1872 s (31.2 min) of single-core time and part (b) 527 s
+part (a) matrix is 1872 s (31.2 min) of single-core time and part (b) 528 s
 (12.6 min), which is why fanning it out matters: wall clock for the whole thing
 was under 12 minutes.
 

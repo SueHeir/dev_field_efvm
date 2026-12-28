@@ -1,6 +1,12 @@
 # bench_billig_standoff — Billig bow-shock standoff at M = 4, 6 and 8, 2-D cylinder
 
-**Notice, 2026-12-26:** The `hllc_muscl` cross-check, recorded as non-physical, was made with gas crossing the cylinder faces, a fault of the second-order flux; the first-order cases are not affected by it.
+**Free-slip wall, 2026-12-27:** the code now uses a free-slip wall. **All three Mach numbers
+stay `WITHHELD` with it:** at 40 cells per radius HLLC is flagged as a carbuncle and does not
+settle, at every Mach number, so the 80-cell runs cannot change the verdict and were left out.
+The tables and plots in this file therefore still come from the no-slip sweep. See [the comparison](#the-wall-no-slip-against-free-slip): much of the offset
+reported below came from the no-slip wall. `bench_carbuncle` has moved to a free-slip wall
+too, and HLLC now fails there at 20 cells/D as well as at 40, so the bracket quoted from it
+below holds for the no-slip wall only.
 
 **Status:** VALIDATION — gated against an independent reference
 **Evidence tier:** empirical correlation (the weakest of the useful tiers)
@@ -523,15 +529,43 @@ cross-check, not as the claim.
 timestep for no physical reason. Setting `Δz = Δx` keeps the 2-D run's `dt`
 honest.
 
-**Why the no-slip wall mirror is acceptable for an inviscid case.**
-`GhostCellIbmPlugin` mirrors **all three** velocity components
-(`u_ghost = 2u_wall − u_image`), i.e. a no-slip adiabatic wall. With
-`viscous = false` there is no wall shear term, and at a solid↔fluid face the
-direction-split Riemann problem has its normal velocity mirrored, so the contact
-speed `u*_n → 0` and the tangential momentum flux `ρ u*_n u_t → 0`: the face
-reduces to the slip-wall result up to `O(u*_n)`. No spurious inviscid boundary
-layer is produced. This is an argument, not a measurement — a slip-mirror
-cross-check is a listed follow-up.
+### The wall: no-slip against free-slip
+
+This README used to say that a no-slip mirror gives the slip-wall result in inviscid flow,
+with no false boundary layer. **That was an argument, and measurement contradicts it.** The
+mirror reverses all three velocity components. The Riemann solver then slows the gas along
+the wall, whatever the viscosity, in a layer about one cell thick on every grid. That
+layer pushes the shock outward.
+
+`GhostCellIbmPluginFor::with_slip()` reverses the normal component only. Same grids, flux
+and gates:
+
+| `M` | `R/Δx` | flux | Billig | `Δ/R`, no slip | `Δ/R`, free slip | flagged, no slip | flagged, free slip | free slip: state, peak-to-peak |
+|---|---|---|---|---|---|---|---|---|
+| 4 | 10 | hllc | 0.517 | 0.748 (+45 %) | 0.619 (+20 %) | no | no | settled, 0.15 % |
+| 4 | 20 | hllc | 0.517 | 0.660 (+28 %) | 0.627 (+21 %) | no | yes | not settled, 6.93 % |
+| 4 | 40 | hllc | 0.517 | 0.714 (+38 %) | 0.600 (+16 %) | yes | yes | not settled, 4.08 % |
+| 6 | 10 | hllc | 0.439 | 0.637 (+45 %) | 0.518 (+18 %) | no | no | settled, 0.13 % |
+| 6 | 20 | hllc | 0.439 | 0.553 (+26 %) | 0.525 (+20 %) | no | yes | settled, 0.15 % |
+| 6 | 40 | hllc | 0.439 | 0.607 (+38 %) | 0.493 (+12 %) | yes | yes | not settled, 5.88 % |
+| 6 | 40 | rusanov | 0.439 | 0.614 (+40 %) | 0.482 (+10 %) | no | no | settled, 0.00 % |
+| 8 | 10 | hllc | 0.415 | 0.631 (+52 %) | 0.448 (+8 %) | no | no | settled, 0.15 % |
+| 8 | 20 | hllc | 0.415 | 0.577 (+39 %) | 0.448 (+8 %) | yes | no | settled, 0.03 % |
+| 8 | 40 | hllc | 0.415 | 0.563 (+35 %) | 0.486 (+17 %) | yes | yes | not settled, 2.16 % |
+
+- **The shock distance is 8 to 21 % too large, before 26 to 52 %.** So much of the offset
+  that this file blames on the staircase and the first-order scheme came from the wall.
+- **Every Mach number would still be `WITHHELD`.** At `R/Δx = 40` HLLC is flagged as a
+  carbuncle at all three, and none of the three runs settles (2 to 6 % peak-to-peak against
+  0.15 %) in 34 to 37 flow-throughs.
+- **The onset of the instability moves.** `R/Δx = 20` is now flagged at `M = 4` and `6`, and
+  no longer at `M = 8`.
+- `hllc_muscl` still goes non-physical, at step 2.
+- Not run: `R/Δx = 80`. It cannot lift the `WITHHELD`, which already follows from
+  `R/Δx = 40`, and the three cases need 13 to 20 core-hours to reach 10 flow-throughs.
+
+The runs are in `data/free_slip/`. They used an `x86_64` Linux machine and wall-time limits
+of 600, 2400 and 7200 s.
 
 ---
 
@@ -544,22 +578,22 @@ recorded is a **FAIL for the primary scheme used here**:
 
 | scheme | cylinder case | cells/D | `P` [cells] | band | verdict |
 |---|---|---|---|---|---|
-| HLLC 1st-order | M = 10 | 20 | 0.688 | 1.0 | PASS |
-| HLLC 1st-order | M = 10 | **40** | **3.235** | 1.0 | **FAIL** |
-| HLLC 1st-order | M = 20 | 20 | −0.387 | 1.0 | PASS |
-| HLLC 1st-order | M = 20 | **40** | **4.018** | 1.0 | **FAIL** |
-| Rusanov 1st-order | all four | 20, 40 | −0.19 … +0.45 | 1.0 | PASS |
+| HLLC 1st-order | M = 10 | 20 | 0.806 | 1.0 | **FAIL** on `N` = 0.0245 (band 0.02) |
+| HLLC 1st-order | M = 10 | **40** | **3.358** | 1.0 | **FAIL** |
+| HLLC 1st-order | M = 20 | 20 | 0.810 | 1.0 | **FAIL** on `N` = 0.0271 |
+| HLLC 1st-order | M = 20 | **40** | **3.982** | 1.0 | **FAIL** |
+| Rusanov 1st-order | all four | 20, 40 | −0.13 … +0.61 | 1.0 | PASS |
 
 (from `examples/bench_carbuncle/out/json/cyl_*.json`; HLLC also fails the duct
 at `Dmax = 4.86e-1` against a `1e-2` band. This is the textbook behaviour —
-Quirk 1994; Pandolfi & D'Ambrosio 2001; Kitamura, Roe & Ismail 2009 — and it
-gets **worse with refinement**, not better.)
+Quirk 1994; Pandolfi & D'Ambrosio 2001; Kitamura, Roe & Ismail 2009. HLLC fails on
+every grid tried from 32 to 44 cells/D with a free-slip wall. Below 32 it can go either way: it passes at 30.)
 
 That has two consequences this benchmark must live with, and states rather than
 hides:
 
 1. **The scheme whose standoff is gated here is known to carbuncle**, at
-   `M ≥ 10` from 40 cells/D upward. This ladder's rungs are 20, 40, 80 and
+   `M ≥ 10` on every grid tried from 32 to 44 cells/D with a free-slip wall. This ladder's rungs are 20, 40, 80 and
    160 cells/D at each of `M = 4, 6, 8` — i.e. three of the four are at or above
    the resolution where the failure was measured, at Mach numbers below the ones
    where it was measured, so milder but not excluded. `M = 8` is the closest of
@@ -964,10 +998,10 @@ Kitamura, Roe & Ismail 2009). The **first flagged rung** is `R/Δx = 40`
 **40 and 80 cells/D** at `M = 4` and `M = 6` (the 40 cells/D rung is clean at
 both), and between **20 and 40 cells/D** at `M = 8` (20 cells/D is clean,
 40 cells/D is flagged). That last bracket is the one worth keeping:
-[`bench_carbuncle`](../bench_carbuncle/README.md) measured HLLC PASS at
-20 cells/D and FAIL at 40 cells/D at `M = 10` *and* `M = 20` — the same bracket,
-with a different metric, on a different case, in a different benchmark. The two
-meet, and they meet at the Mach number nearest to each other.
+[`bench_carbuncle`](../bench_carbuncle/README.md), with the no-slip wall that these
+runs also have, measured HLLC PASS at 20 cells/D and FAIL at 40 cells/D at `M = 10`
+*and* `M = 20` — the same bracket, with a different metric, on a different case. It
+does not hold for a free-slip wall, where HLLC fails at 20 cells/D and passes at 30.
 
 **2. The two carbuncle metrics do not rank the cases the same way, and the
 symmetry metric is the sharper of them.** Roughness over each case's **own
@@ -1019,9 +1053,9 @@ number.** `Δ_meas/Δ_Billig − 1` runs `+27.7 %` to `+44.6 %` at `M = 4`,
 `+25.9 %` to `+44.9 %` at `M = 6` and `+35.5 %` to `+51.9 %` at `M = 8`. A number worth stating
 plainly: **this solver's measured standoff is ~30–50 % too large at every
 condition tested, and the sign never changes.** That is far outside the ±5 %
-band and far too large to be the carbuncle alone, so it points at the staircased
-immersed boundary and the first-order scheme (weaknesses 4 and 7) rather than at
-the correlation. It is *not* reported as a FAIL, because a FAIL is a claim about
+band and far too large to be the carbuncle alone. Much of it comes from the no-slip wall
+([comparison](#the-wall-no-slip-against-free-slip)); the rest points at the staircased
+immersed boundary and the first-order scheme (weaknesses 4 and 7), not at the correlation. It is *not* reported as a FAIL, because a FAIL is a claim about
 a measurement and these are measurements of a contaminated field — but it is
 also not a number a reader should be allowed to miss, and nothing about it gets
 better with refinement.
@@ -1332,8 +1366,8 @@ Stated plainly, worst first.
    discretisation-dominated.
 5. **The gate below this rung records a FAIL for the scheme used here.**
    `examples/bench_carbuncle` measures HLLC 1st-order carbuncling on a
-   hypersonic cylinder from 40 cells/D upward at `M ≥ 10` (`P` = 3.24 and 4.02
-   cells against a 1.0-cell band), and getting *worse* with refinement — see
+   hypersonic cylinder at `M ≥ 10` on every grid tried from 32 to 44 cells/D with a free-slip wall
+   (`P` = 3.36 and 3.98 cells at 40, against a 1.0-cell band) — see
    [Carbuncle](#carbuncle--the-gate-below-this-one-and-what-it-measured). Three
    of this ladder's four rungs are at or above that resolution, at a lower Mach
    number where the failure is milder but not excluded. The diagnostics here

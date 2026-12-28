@@ -92,7 +92,7 @@ use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, Supersonic
 use field_efvm_diag::{locate_front, nose_protrusion, Front, FrontRule, Row, SearchWindow};
 use field_efvm_eos::gasdynamics::{normal_shock_p_ratio, pitot_over_pinf};
 use field_efvm_eos::{Eos, IdealGas};
-use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
+use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPluginFor};
 use field_efvm_solver::{
     FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin,
     SolverState,
@@ -161,6 +161,8 @@ fn main() {
     let n: usize = arg("--cells-per-d", "40").parse().expect("--cells-per-d");
     let scheme = Scheme::parse(&arg("--flux", "hllc"))
         .expect("--flux must be one of: rusanov | hllc | muscl_hllc");
+    // The flow is inviscid, so the wall lets the gas slip.
+    let wall_bc = arg("--wall", "slip");
     let out_prefix = arg("--out", "");
     // Pass bands — fixed in the README before the first run.
     let band_mono: f64 = arg("--band-mono", "0.02").parse().expect("--band-mono");
@@ -288,7 +290,11 @@ fn main() {
         // the MUSCL ordering hazard.) First-order fluxes are unaffected, since
         // `flux_system` runs in the later `Flux` phase and always sees fresh
         // ghosts — which is why no existing example hit this.
-        .add_plugins(GhostCellIbmPlugin)
+        .add_plugins(match wall_bc.as_str() {
+            "slip" => GhostCellIbmPluginFor::<UniformMesh>::new().with_slip(),
+            "no-slip" => GhostCellIbmPluginFor::<UniformMesh>::new(),
+            other => panic!("--wall must be slip or no-slip, not {other}"),
+        })
         .add_plugins(CylinderIbmPlugin::new(cyl, freestream));
     match scheme {
         Scheme::Rusanov => {
@@ -623,6 +629,7 @@ fn main() {
         j.push_str("  \"case\": \"cylinder\",\n");
         j.push_str(&format!("  \"flux\": \"{}\",\n", scheme.label()));
         j.push_str(&format!("  \"flux_key\": \"{}\",\n", arg("--flux", "hllc")));
+        j.push_str(&format!("  \"wall_velocity\": \"{wall_bc}\",\n"));
         j.push_str(&format!("  \"mach\": {mach},\n"));
         j.push_str(&format!("  \"cells_per_d\": {n},\n"));
         j.push_str(&format!("  \"verdict\": \"{verdict}\",\n"));

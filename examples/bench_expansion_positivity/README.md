@@ -188,6 +188,41 @@ overridden run identifies itself in its own log. No committed script, no CI
 invocation and no result file in this repo sets either variable, and
 `env_override_is_the_identity_when_unset` pins that unset is the identity.
 
+## The same options on a bow shock
+
+`crossrun.sh cb` runs the four second-order HLLC cylinder cases of `bench_carbuncle` under
+each option, with that benchmark's free-slip wall. `crossrun.sh cb-no-slip` repeats them with
+the no-slip wall it had before. Both were run on 2026-12-27. Each entry gives the
+verdict of `bench_carbuncle`, `N` (limit 0.02) and `P` in cells (limit 1).
+
+Free-slip wall:
+
+| option | M 10, 20 cells | M 10, 40 cells | M 20, 20 cells | M 20, 40 cells |
+|---|---|---|---|---|
+| `conserved` | non-physical by step 500 | non-physical by step 750 | non-physical by step 50 | non-physical by step 50 |
+| `primitive` | PASS, 0.0000, 0.73 | **FAIL**, 0.0670, 1.80 | PASS, 0.0000, -0.10 | **FAIL**, 0.0499, 2.95 |
+| `characteristic` | PASS, 0.0000, 0.53 | PASS, 0.0066, 0.52 | **FAIL**, 0.0321, 0.75 | **FAIL**, 0.0228, 0.41 |
+| `conserved_clip` | PASS, 0.0000, 0.53 | PASS, 0.0000, 0.67 | PASS, 0.0000, -0.19 | PASS, 0.0007, 0.55 |
+
+No-slip wall:
+
+| option | M 10, 20 cells | M 10, 40 cells | M 20, 20 cells | M 20, 40 cells |
+|---|---|---|---|---|
+| `conserved` | non-physical by step 50 | non-physical by step 50 | non-physical by step 50 | non-physical by step 50 |
+| `primitive` | PASS, 0.0000, 0.09 | PASS, 0.0022, 0.81 | PASS, 0.0167, 0.45 | **FAIL**, 0.0020, 1.41 |
+| `characteristic` | PASS, 0.0000, 0.07 | PASS, 0.0073, 0.63 | PASS, 0.0073, -0.10 | PASS, 0.0000, 0.42 |
+| `conserved_clip` | PASS, 0.0000, -0.19 | **FAIL**, 0.0354, 0.73 | **FAIL**, 0.0382, 0.22 | PASS, 0.0135, 0.70 |
+
+- **Every option but the default stays physical, with either wall.** So the failure of the
+  default on the cylinder comes from the reconstruction, not from the wall.
+- **Staying physical is not enough to pass.** With free slip `conserved_clip` passes all four
+  cases, and `primitive` and `characteristic` two each. With no slip it was 2, 3 and 4 of 4.
+- Adding the clip to `primitive` or `characteristic` changes nothing here.
+- Most of these runs do not settle (the residual falls by only 0.7 to 7 orders), so do not
+  rank the options by these verdicts.
+
+All 48 runs are in [`cylinder_options.csv`](cylinder_options.csv).
+
 ## How to run it
 
 ```bash

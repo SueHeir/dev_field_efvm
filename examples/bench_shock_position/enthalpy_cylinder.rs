@@ -118,7 +118,7 @@
 
 use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
 use field_efvm_eos::{Eos, IdealGas};
-use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPlugin};
+use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPluginFor};
 use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
@@ -293,7 +293,8 @@ fn run_case(
         // flux plugin first reconstructs across a stale solid/fluid jump and goes
         // non-physical within ~50 steps at M ≥ 10. Documented in
         // `bench_carbuncle/README.md`'s note on the MUSCL ordering hazard.
-        .add_plugins(GhostCellIbmPlugin)
+        // The flow is inviscid, so the wall lets the gas slip.
+        .add_plugins(GhostCellIbmPluginFor::<UniformMesh>::new().with_slip())
         .add_plugins(CylinderIbmPlugin::new(cyl, freestream));
     match (flux, recon.slope()) {
         (Flux::Hllc, None) => {

@@ -20,9 +20,9 @@ manifest_id = "carbuncle"
 table = "validations"
 label = '''[bench_carbuncle](bench_carbuncle/README.md)'''
 col2 = '''analytical + qualitative-structure (Quirk 1992/94 odd-even duct; Quirk §2.4 carbuncle; Kitamura 2/1/0 grade)'''
-col3 = '''full (17 cases, both Macs)'''
+col3 = '''full (17 cases)'''
 evidence = "json"
-result = '''{verdict} — Rusanov PASSes all {n_rusanov_pass} of its gated points ({n_rusanov_duct} duct + {n_rusanov_cyl} cylinder); HLLC FAILs the duct (Dmax {dmax_hllc:~.2e} vs band {dmax_hllc.band:~.0e}) and carbuncles at 40 cells/D at M=10 and M=20 (P = {p_hllc_m10:.2f} / {p_hllc_m20:.2f} cells vs band {p_hllc_m10.band:.1f}); MUSCL-HLLC FAILs the duct and goes non-physical on all {n_muscl_cyl} cylinder points. {n_gated} gated, {n_not_pass} not PASS.'''
+result = '''{verdict} — Rusanov PASSes all {n_rusanov_pass} of its gated points ({n_rusanov_duct} duct + {n_rusanov_cyl} cylinder); HLLC FAILs the duct (Dmax {dmax_hllc:~.2e} vs band {dmax_hllc.band:~.0e}) and all four free-slip cylinder points, with a carbuncle at 40 cells/D at M=10 and M=20 (P = {p_hllc_m10:.2f} / {p_hllc_m20:.2f} cells vs band {p_hllc_m10.band:.1f}); MUSCL-HLLC FAILs the duct and goes non-physical on all {n_muscl_cyl} cylinder points. {n_gated} gated, {n_not_pass} not PASS.'''
 
 [row.verdict]
 kind = "declared"
