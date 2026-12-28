@@ -213,8 +213,8 @@ No-slip wall:
 | `characteristic` | PASS, 0.0000, 0.07 | PASS, 0.0073, 0.63 | PASS, 0.0073, -0.10 | PASS, 0.0000, 0.42 |
 | `conserved_clip` | PASS, 0.0000, -0.19 | **FAIL**, 0.0354, 0.73 | **FAIL**, 0.0382, 0.22 | PASS, 0.0135, 0.70 |
 
-- **Every option but the default stays physical, with either wall.** So the failure of the
-  default on the cylinder comes from the reconstruction, not from the wall.
+- **Every option but `conserved` stays physical, with either wall.** So the failure of
+  `conserved` on the cylinder comes from the reconstruction, not from the wall.
 - **Staying physical is not enough to pass.** With free slip `conserved_clip` passes all four
   cases, and `primitive` and `characteristic` two each. With no slip it was 2, 3 and 4 of 4.
 - Adding the clip to `primitive` or `characteristic` changes nothing here.

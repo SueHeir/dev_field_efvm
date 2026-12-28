@@ -101,7 +101,7 @@ equal steps the present code and that of 2026-12-07 differ by at most `9e-7` in 
 
 ### Are the recorded values those of the settled flow?
 
-The benchmark calls a run steady when `p0` and `q0` vary by at most 0.5% over ten samples. On 2026-12-28 the cases were
+These records were made with a test that calls a run steady when `p0` and `q0` vary by at most 0.5% over ten samples. On 2026-12-28 the cases were
 run on to 40 to 100 flow-throughs with the same solver. All values are in [`settled_flows.csv`](settled_flows.csv). The `cp`
 rows come from the same flow in [`bench_wieting_cylinder`](../bench_wieting_cylinder/README.md).
 
