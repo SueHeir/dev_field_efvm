@@ -357,6 +357,8 @@ def cmd_exec(args):
         # durable per-case artefact.
         jpath = os.path.join(DATA_DIR, f"case_{tag}.json")
         try:
+            if not last_run_has_a_result(tag):
+                raise OSError("the record is that of an earlier run")
             with open(jpath) as jf:
                 print(f"[json] {tag} " + " ".join(jf.read().split()), flush=True)
         except OSError:
@@ -543,13 +545,33 @@ def cmd_start(args):
 # ── graph (aggregate, grid convergence, plots, verdict) ──────────────────────
 
 
+def last_run_has_a_result(tag):
+    """False if the log of the last run of `tag` shows a lost flow, a crash or a kill.
+
+    The record in `data/` is then that of an earlier run. Without a log, as in a fresh
+    clone, the committed record stands.
+    """
+    try:
+        with open(os.path.join(SCRIPT_DIR, "logs", f"{tag}.log"), errors="replace") as f:
+            return any(line.startswith(("CASE-STATUS: STEADY", "CASE-STATUS: UNSTEADY"))
+                       for line in f)
+    except FileNotFoundError:
+        return True
+
+
 def read_cases():
-    rows = {}
+    """The case rows by tag, and the tags whose last run left no result."""
+    rows, lost = {}, []
     for path in sorted(glob.glob(os.path.join(DATA_DIR, "case_*.csv"))):
+        tag = os.path.basename(path)[len("case_"):-len(".csv")]
+        if not last_run_has_a_result(tag):
+            print(f"FAIL  {tag}: its last run left no result; the earlier record is kept, not graded")
+            lost.append(tag)
+            continue
         with open(path, newline="") as f:
             for row in csv.DictReader(l for l in f if not l.startswith("#")):
                 rows[row["tag"]] = row
-    return rows
+    return rows, lost
 
 
 def fnum(row, key):
@@ -805,7 +827,7 @@ def cmd_graph(args):
         return 1
 
     os.makedirs(PLOT_DIR, exist_ok=True)
-    rows = read_cases()
+    rows, lost = read_cases()
     if not rows:
         print(f"[graph] FATAL: no case CSVs in {DATA_DIR}; run `sweep.py start` first",
               file=sys.stderr)
@@ -1622,7 +1644,7 @@ def cmd_graph(args):
           f"out of {len(summary)} Mach points")
     for s in summary:
         print(f"  M = {s['mach']:g}: {s['verdict']}  ({s['why']})")
-    return 1 if n_fail else 0
+    return 1 if n_fail or lost else 0
 
 
 # ── main ─────────────────────────────────────────────────────────────────────

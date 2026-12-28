@@ -904,6 +904,19 @@ class SweepLibIntegrationTests(unittest.TestCase):
         )
         self.assertIsNone(sweeplib.fit_order_positive([0.5, 0.25], [0.0, 0.0]))
 
+    def test_a_record_that_a_run_did_not_write_is_named(self):
+        with tempfile.TemporaryDirectory() as td:
+            old, new, absent = (Path(td) / f"{n}.json" for n in ("old", "new", "absent"))
+            for p in (old, new):
+                p.write_text('{"verdict": "PASS"}')
+                os.utime(p, (1, 1))
+            before = sweeplib.record_stamps([old, new, absent])
+            new.write_text('{"verdict": "PASS"}')
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(sweeplib.not_rewritten(before), ["absent.json", "old.json"])
+            self.assertEqual(out.getvalue().count("FAIL"), 2)
+            self.assertEqual(old.read_text(), '{"verdict": "PASS"}')
+
 
 if __name__ == "__main__":
     unittest.main()

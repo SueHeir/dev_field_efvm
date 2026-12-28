@@ -55,7 +55,8 @@ pub use reconstruct::{
 
 mod cfl_scan;
 pub use cfl_scan::{
-    first_unusable, record_unusable_states, unusable_state, CflScan, OnUnusableState, UnusableState,
+    first_unusable, nan_if_unusable, record_unusable_states, unusable_state, CflScan,
+    OnUnusableState, UnusableState,
 };
 
 mod seam;

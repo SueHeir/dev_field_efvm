@@ -44,7 +44,7 @@ CASES = [
     {"tag": "iso_ausm_fo_r10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": 120, "sample_every": 100},
     {"tag": "iso_ausm_fo_r20", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": 240, "sample_every": 150},
     {"tag": "iso_ausm_fo_r40", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "iso_ausm_fo_r80", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 1500, "sample_every": 200},
+    {"tag": "iso_ausm_fo_r80", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 2400, "sample_every": 200},
     {"tag": "iso_ausm_muscl_r40", "wall": "isothermal", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
     {"tag": "iso_rusanov_fo_r40", "wall": "isothermal", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
     {"tag": "iso_hllc_fo_r40", "wall": "isothermal", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
@@ -316,9 +316,10 @@ def grade_arm(prefix: str, records: dict, ref: dict, include_heat: bool) -> tupl
         and fin["sym_p_max"] is not None
         and fin["sym_p_max"] <= BANDS["G1_sym_p_max"]
     )
+    sym_s = f"{fin['sym_p_max']:.3e}" if fin["sym_p_max"] is not None else "NaN"
     gates["G1_steadiness_and_symmetry"] = {
         "verdict": "PASS" if g1_ok else "FAIL",
-        "measured": f"stop={fin['stop_reason']}, sym_p_max={fin['sym_p_max']:.3e}",
+        "measured": f"stop={fin['stop_reason']}, sym_p_max={sym_s}",
         "band": f"stop=steady and sym_p_max <= {BANDS['G1_sym_p_max']}",
     }
     p_rms_c = fin["p_norm_rms_clean"]
@@ -490,6 +491,9 @@ def cmd_plot() -> None:
         if jp.exists():
             rec = json.loads(jp.read_text())
             prof = load_profile(c["tag"])
+            if rec["stop_reason"] == "non_finite":  # A lost run has no results to plot or grade.
+                rec["p0_pa"] = rec["q0_wm2"] = None
+                prof = {}
             p_rms_clean, n_p_clean = eval_rms(prof, r37_rows, "p_p0", skip_anom=True)
             p_rms_all, n_p_all = eval_rms(prof, r37_rows, "p_p0", skip_anom=False)
             q_rms, n_q = eval_rms(prof, r37_rows, "q_q0_cw", skip_anom=False)

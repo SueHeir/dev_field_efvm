@@ -135,9 +135,8 @@
 #                           `$BENCH_PYTHON examples/bench_shock_position/sweep.py
 #                           --plot --check`.
 #   wieting_cylinder_m647 — Wieting (1987, NASA TM-100484) Mach 6.47 cold-wall
-#                           hypersonic cylinder (14 cases, 2 arms; Arm A 2/6 PASS,
-#                           4/6 FAIL with Blocker 1 resolved and Blocker 2 open;
-#                           Arm B 4/4 PASS). Re-gate from committed JSONs:
+#                           hypersonic cylinder (18 cases, 3 arms; Arm A 3/6 PASS,
+#                           Arm B 3/4 PASS, Arm C 1/6 PASS). Re-gate from committed JSONs:
 #                           `uv run --with matplotlib --with numpy python3
 #                           examples/bench_wieting_cylinder/sweep.py --plot`.
 # run.sh records the same eleven absences from the other side. The count is now
@@ -1378,10 +1377,11 @@ checks = [
   "G6_stagnation_heatflux_abs_and_gci: |q80 - q40|/q80 <= 10% AND |q0/q0_FR - 1| <= 15% AND |q0/Q0_TM - 1| <= 30%",
 ]
 run_by_run_sh = false
+# Arms A and B: 8dd4c860. Arm C is still of 2026-12-07, so the record has no single commit.
 solver_commit = "unknown"
-run_by_run_sh_reason = "14-case hypersonic Mach 6.47 cylinder sweep (up to 184x400 cells) takes ~30 min across both Macs and records honest FAILs on Arm A heat-flux gates G5/G6 (Blocker 2: UniformMesh IBM thermal boundary-layer under-resolution at Re_D=1e5). Re-gate from committed JSONs: `uv run --with matplotlib --with numpy python3 examples/bench_wieting_cylinder/sweep.py --plot`."
-measured = "Arm A (cold isothermal wall, fixed IsothermalGhostCellIbmPlugin with decoupled inviscid ghost reflection and viscous isothermal face conduction) re-run 2026-12-07 on Elizabeths-Mac-Mini / Elizabeths-Mac-Mini-2 (aarch64-macos, release): 3 PASS (G2 clean p/p0 RMS 0.0589 <= 0.08, G3 p0 34207.8 Pa, -2.91% vs RP, -9.79% vs TM, G4 |p80-p40|/p80 = 1.97% <= 3%), 3 FAIL (G1 stop=wall_cap at 13600 steps / ft=14.2 on 2400 s cap with ptp_p=5.67e-3 and sym_p_max=3.983e-3; G5 q/q0 RMS 0.1717 > 0.12; G6 q0 157.32 kW/m^2, -67.7% vs FR, -76.5% vs TM, |q80-q40|/q80=47.4%), improved from 0/6 PASS pre-fix with 0 clamped ghosts across all 7 Arm A cases (0/218..0/13836) and clean steady convergence on r10/r20/r40 and rusanov_r40. Arm B (adiabatic control, aarch64-macos): 4 PASS, 0 FAIL of 4."
-weakness = "Calorically perfect air vs 8-ft HTT methane-air combustion products (~7% p0 and ~10-27% q0 offset); UniformMesh IBM cannot resolve delta_stag=0.178 mm at Re_D=1e5 (dx/delta_stag=2.67, Re_cell=487 >> 3 at R/dx=80, Blocker 2); iso_ausm_fo_r80 hit 2400 s wall cap at 13600 steps / ft=14.2 on Elizabeths-Mac-Mini (ptp_p=5.67e-3 vs 5e-3 steady threshold)."
+run_by_run_sh_reason = "18-case hypersonic Mach 6.47 cylinder sweep (up to 184x400 cells) takes about 3.5 core-hours and records honest FAILs on Arm A heat-flux gates G5/G6 (Blocker 2: UniformMesh IBM thermal boundary-layer under-resolution at Re_D=1e5). Re-gate from committed JSONs: `uv run --with matplotlib --with numpy python3 examples/bench_wieting_cylinder/sweep.py --plot`."
+measured = "Arms A and B run again 2026-12-27 with solver 8dd4c860 on x86_64-linux (release), recorded set-ups and wall-clock limits. Arm A (cold isothermal wall): 3 PASS (G2 clean p/p0 RMS 0.0643 <= 0.08, G3 p0 33821.4 Pa, -4.00% vs RP, -10.81% vs TM, G4 |p80-p40|/p80 = 0.85% <= 3%), 3 FAIL (G1 stop=wall_cap at 9000 steps / ft=9.3 on 2400 s cap, sym_p_max=6.099e-3; G5 q/q0 RMS 0.1798 > 0.12; G6 q0 154.22 kW/m^2, -68.3% vs FR, -77.0% vs TM, |q80-q40|/q80=46.3%), 0 clamped ghosts. Arm B (adiabatic control): 3 PASS, 1 FAIL of 4. ONE VERDICT CHANGED: Arm B G1, PASS to FAIL, because adi_ausm_fo_r80 reached its 1500 s cap at 5600 steps; the earlier, faster machine finished 15800. With a 14400 s limit (out/long_limit, not gated) G1 passes in both arms. NOT ALL RECORDED VALUES ARE THOSE OF THE SETTLED FLOW (settled_flows.csv): p0 / q0 are 1.7% / 3.3% low in iso_ausm_fo_r80, p0 is 1.3% low and q0 16.8% high in adi_ausm_fo_r80, and p0 is 6.7% high in both R/dx=10 cases, a false plateau. With the settled flows |p80-p40|/p80 = 2.46% in Arm A, and p0 does not converge on these grids, so no GCI can be given. RECORD OF 2026-12-07 (aarch64-macos): Arm A 3 PASS, 3 FAIL (p0 34207.8 Pa, q0 157.32 kW/m^2, wall_cap at 13600 steps); Arm B 4 PASS. Arm C (stretched grids) is still of 2026-12-07: str_ausm_fo_re100 was recorded in a swing (512 kW/m^2). Run on, it averages about 350, -28% vs FR, while Rusanov is steady at 503, +3%, on the same grid: the answer depends on the flux, so its earlier agreement with FR is withdrawn. The other three are undecided."
+weakness = "Calorically perfect air vs 8-ft HTT methane-air combustion products (~7% p0 and ~10-27% q0 offset); UniformMesh IBM cannot resolve delta_stag=0.178 mm at Re_D=1e5 (dx/delta_stag=2.67, Re_cell=487 >> 3 at R/dx=80, Blocker 2); iso_ausm_fo_r80 hit its 2400 s wall cap at 9000 steps / ft=9.3 (ptp_q=2.39e-2 vs 5e-3 steady threshold), so G1 depends on the machine."
 
 [[verification]]
 id = "axisym_viscous_mms"
@@ -1521,11 +1521,11 @@ mode = "full"
 example = "bench_thermally_perfect_cylinder"
 command = "python3 examples/bench_thermally_perfect_cylinder/sweep.py --plot"
 run_by_run_sh = false
-solver_commit = "unknown"
-run_by_run_sh_reason = "10-case Mac mini hypersonic cylinder sweep recording 5 PASS and 2 honest FAILs (G1 wall_cap, G6 UniformMesh BL resolution); re-gate from committed JSONs via sweep.py --plot."
+solver_commit = "8dd4c860"
+run_by_run_sh_reason = "10-case hypersonic cylinder sweep recording 5 PASS and 2 honest FAILs (G1 wall_cap, G6 UniformMesh BL resolution); re-gate from committed JSONs via sweep.py --plot."
 tier_of_evidence = "analytical (thermally-perfect Rankine-Hugoniot / 2-D Fay-Riddell) + experimental cross-check (Wieting 1987 Run 37) + calorically-perfect control"
 reference = "NASA/TP-2002-211556 thermally-perfect dry air; Wieting (1987, NASA TM-100484 Run 37, M=6.47, T_w=294.44 K); IdealGas::air() calorically-perfect control."
-measured = "5 PASS, 2 FAIL of 7 pre-declared gates on mini-1/mini-2 (aarch64-macos, release): 0 clamped ghosts across all 10 cases, all 5 physics-coupling gates (G2-G5, G7) PASS (stagnation T_TP=2031.0 K vs exact 2017.6 K [+0.67%], T_TP/T_CP=0.8980 vs exact 0.8914); honest G1 wall_cap and G6 UniformMesh BL-resolution FAILs."
+measured = "5 PASS, 2 FAIL of 7 pre-declared gates on x86_64-linux (release), run again 2026-12-27 with solver 8dd4c860; no verdict changed from 2026-12-07: 0 clamped ghosts across all 10 cases, p0 / q0 are 0.7% / 1.9% low in tp_ausm_r80 and 0.6% / 1.7% low in cp_ausm_r80 against the settled flow (settled_flows.csv), p0 is 6.7% high in cp_ausm_r10 and 0.8% high in tp_ausm_r10, both on a false plateau, all 5 physics-coupling gates (G2-G5, G7) PASS (stagnation T_TP=2023.4 K vs exact 2017.6 K [+0.28%], T_TP/T_CP=0.8947 vs exact 0.8914); honest G1 wall_cap and G6 UniformMesh BL-resolution FAILs."
 weakness = "UniformMesh IBM cannot resolve the thermal boundary layer at Re_D=1e5 (G6 FAIL); finest case hits explicit diffusive-CFL wall cap (G1 FAIL)."
 
 [[validation]]

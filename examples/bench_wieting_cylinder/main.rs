@@ -549,6 +549,12 @@ fn main() {
         }
         full_steps = step;
 
+        if let Some(bad) = field_efvm_solver::unusable_state(&app) {
+            stop_reason = "non_finite";
+            eprintln!("[{}] NON-FINITE after step {} (t={:.3e} s)", args.tag, bad.step, bad.time);
+            break;
+        }
+
         if step % args.sample_every == 0 || step == args.max_steps {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -557,9 +563,7 @@ fn main() {
             let ss = app.get_resource_ref::<SolverState>().unwrap();
             let fts = ss.time / t_ft;
 
-            if field_efvm_solver::unusable_state(&app).is_some()
-                || !check_fluid_finite(&mesh, &state, &mask)
-            {
+            if !check_fluid_finite(&mesh, &state, &mask) {
                 stop_reason = "non_finite";
                 eprintln!("[{}] NON-FINITE at step {} (ft={:.2})", args.tag, step, fts);
                 break;
@@ -628,6 +632,9 @@ fn main() {
     let ss = app.get_resource_ref::<SolverState>().unwrap();
     let flowthroughs = ss.time / t_ft;
 
+    // Nothing measured on a lost flow is a result, though most of its cells are still finite.
+    let flow = |v: f64| if stop_reason == "non_finite" { f64::NAN } else { v };
+
     // Extract 1-degree angular profile over [-100, +100] deg
     let sampler_ctx = SurfaceSamplerContext {
         mesh: &*mesh,
@@ -644,7 +651,7 @@ fn main() {
         let (p, q, ts) =
             sample_surface_at_angle(&sampler_ctx, &cyl, th, 1.5)
                 .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
-        profile.push((th, p, q, ts));
+        profile.push((th, flow(p), flow(q), flow(ts)));
     }
 
     let (p0, q0, t_s0) =
@@ -812,30 +819,30 @@ fn main() {
         json_num(wall_secs),
         json_num(re_cell),
         json_num(dx / delta_stag),
-        json_num(p0),
-        json_num(q0),
-        json_num(t_s0),
-        json_num(p0_1dx),
-        json_num(q0_1dx),
-        json_num(p0_2dx),
-        json_num(q0_2dx),
-        json_num(sym_p_max),
-        json_num(sym_q_max),
-        json_num(ptp_p_final),
-        json_num(ptp_q_final),
-        json_num(standoff_over_r),
-        json_num(q_total_wall),
+        json_num(flow(p0)),
+        json_num(flow(q0)),
+        json_num(flow(t_s0)),
+        json_num(flow(p0_1dx)),
+        json_num(flow(q0_1dx)),
+        json_num(flow(p0_2dx)),
+        json_num(flow(q0_2dx)),
+        json_num(flow(sym_p_max)),
+        json_num(flow(sym_q_max)),
+        json_num(flow(ptp_p_final)),
+        json_num(flow(ptp_q_final)),
+        json_num(flow(standoff_over_r)),
+        json_num(flow(q_total_wall)),
         json_num(area_wall),
-        json_num(q_total_marker),
+        json_num(flow(q_total_marker)),
         json_num(area_marker),
-        n_clamped,
+        if stop_reason == "non_finite" { "null".to_string() } else { n_clamped.to_string() },
         n_ghosts,
-        json_num(clamped_frac),
+        json_num(flow(clamped_frac)),
     );
     fs::write(&args.out_json, json).expect("write out_json");
     println!(
         "# DONE tag={} stop={} steps={} ft={:.2} wall={:.1}s p0={:.1} Pa q0={:.2} kW/m2 sym_p={:.2e} Delta/R={:.4} clamped={}/{}",
-        args.tag, stop_reason, full_steps, flowthroughs, wall_secs, p0, q0 / 1e3, sym_p_max, standoff_over_r, n_clamped, n_ghosts
+        args.tag, stop_reason, full_steps, flowthroughs, wall_secs, flow(p0), flow(q0) / 1e3, flow(sym_p_max), flow(standoff_over_r), n_clamped, n_ghosts
     );
 }
 

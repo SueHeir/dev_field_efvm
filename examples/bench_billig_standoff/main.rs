@@ -868,6 +868,9 @@ fn main() {
             continue; // mid-RK substage
         }
         last_step = step;
+        if field_efvm_solver::unusable_state(&app).is_some() {
+            break; // reported below as NONPHYSICAL
+        }
         // The wall cap is checked every step, not every sample: a case whose
         // shock has not entered the search window never reaches the sampling
         // branch, and must still be able to hit the cap.
