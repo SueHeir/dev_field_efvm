@@ -384,8 +384,8 @@ fn main() {
     let mut r_shock_of_col: Vec<(f64, f64)> = Vec::new();
     for i in 0..ni {
         let (z, _, _) = phys(i, 0);
-        if z < z0 || z > z1 {
-            continue;
+        if z < z0 || z > z1 || !finite {
+            continue; // the detector needs a finite profile
         }
         let mut rs = Vec::with_capacity(nj);
         let mut fs_rho = Vec::with_capacity(nj);
@@ -454,6 +454,10 @@ fn main() {
     } else {
         f64::NAN
     };
+
+    let [p_surf_mean, e_p, beta_num, beta_spread, l1_all, l1_smooth, resid_orders] =
+        [p_surf_mean, e_p, beta_num, beta_spread, l1_all, l1_smooth, resid_orders]
+            .map(|v| field_efvm_solver::nan_if_unusable(&app, v));
 
     let withheld = stop_reason == "wall_clock";
     let p1 = e_p.abs() <= band_p;

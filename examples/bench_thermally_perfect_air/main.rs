@@ -189,6 +189,7 @@ fn run_shock_tube(
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
 
+    let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
     let mut err_rho = 0.0;
     let mut err_p = 0.0;
     let mut err_t = 0.0;
@@ -206,13 +207,14 @@ fn run_shock_tube(
         err_rho += (prim.rho - ex.rho).abs() * dx;
         err_p += (prim.p - ex.p).abs() * dx;
         err_t += (prim.t - ex.t).abs() * dx;
-        profile.push((x, prim.rho, prim.u, prim.p, prim.t));
+        let [rho, u, p, t] = [prim.rho, prim.u, prim.p, prim.t].map(measured);
+        profile.push((x, rho, u, p, t));
     }
 
     ShockTubeMetrics {
-        l1_rho_rel: err_rho / exact.right.rho,
-        l1_p_rel: err_p / p_l,
-        l1_t_rel: err_t / t_l,
+        l1_rho_rel: measured(err_rho / exact.right.rho),
+        l1_p_rel: measured(err_p / p_l),
+        l1_t_rel: measured(err_t / t_l),
         tripped,
         profile,
     }
@@ -347,11 +349,12 @@ fn run_piston_normal_shock(m1: f64, thermally_perfect: bool) -> NormalShockMetri
     let p2 = p_sum * inv_n;
     let t2 = t_sum * inv_n;
 
+    let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
     NormalShockMetrics {
-        rho_ratio: rho2 / rho1,
-        p_ratio: p2 / p1,
-        t_ratio: t2 / t1,
-        t2,
+        rho_ratio: measured(rho2 / rho1),
+        p_ratio: measured(p2 / p1),
+        t_ratio: measured(t2 / t1),
+        t2: measured(t2),
         tripped,
     }
 }
@@ -526,9 +529,10 @@ fn run_couette(thermally_perfect: bool, t_wall: f64, u_top: f64, h_chan: f64) ->
     let k_face = 0.5 * (k0 + kg);
     let q_wall = k_face * (t0 - t_g) / dy;
 
+    let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
     CouetteMetrics {
-        t_max,
-        q_wall,
+        t_max: measured(t_max),
+        q_wall: measured(q_wall),
         tripped,
     }
 }
@@ -655,9 +659,10 @@ fn run_stagnation_end_wall(thermally_perfect: bool) -> StagnationEndWallMetrics 
     let kg = thermal_conductivity_cp(visc.mu(t_g), eos.cp(t_g), pr);
     let q_wall = 0.5 * (k0 + kg) * (t0 - t_g) / dx;
 
+    let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
     StagnationEndWallMetrics {
-        t_stag,
-        q_wall,
+        t_stag: measured(t_stag),
+        q_wall: measured(q_wall),
         tripped,
     }
 }
@@ -742,24 +747,26 @@ fn main() {
         ),
     });
 
-    let g1c_pass = !st_100.tripped
+    let g1c_clean = !st_100.tripped
         && !st_200.tripped
         && !st_400.tripped
         && !st_rus.tripped
-        && !st_ausm.tripped
+        && !st_ausm.tripped;
+    let g1c_pass = g1c_clean
         && st_rus.l1_t_rel < 0.04
         && st_ausm.l1_t_rel < 0.04;
     gates.push(GateResult {
         id: "G1c_riemann_solvers_and_positivity",
         passed: g1c_pass,
         detail: format!(
-            "N=200 L1_T: {}={:.3}%, {}={:.3}%, {}={:.3}%; positivity clean",
+            "N=200 L1_T: {}={:.3}%, {}={:.3}%, {}={:.3}%; positivity {}",
             FluxChoice::Hllc.label(),
             100.0 * st_200.l1_t_rel,
             FluxChoice::Rusanov.label(),
             100.0 * st_rus.l1_t_rel,
             FluxChoice::Ausm.label(),
             100.0 * st_ausm.l1_t_rel,
+            if g1c_clean { "clean" } else { "lost" },
         ),
     });
 

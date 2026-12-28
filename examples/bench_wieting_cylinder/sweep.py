@@ -316,9 +316,10 @@ def grade_arm(prefix: str, records: dict, ref: dict, include_heat: bool) -> tupl
         and fin["sym_p_max"] is not None
         and fin["sym_p_max"] <= BANDS["G1_sym_p_max"]
     )
+    sym_s = f"{fin['sym_p_max']:.3e}" if fin["sym_p_max"] is not None else "NaN"
     gates["G1_steadiness_and_symmetry"] = {
         "verdict": "PASS" if g1_ok else "FAIL",
-        "measured": f"stop={fin['stop_reason']}, sym_p_max={fin['sym_p_max']:.3e}",
+        "measured": f"stop={fin['stop_reason']}, sym_p_max={sym_s}",
         "band": f"stop=steady and sym_p_max <= {BANDS['G1_sym_p_max']}",
     }
     p_rms_c = fin["p_norm_rms_clean"]
@@ -490,6 +491,9 @@ def cmd_plot() -> None:
         if jp.exists():
             rec = json.loads(jp.read_text())
             prof = load_profile(c["tag"])
+            if rec["stop_reason"] == "non_finite":  # A lost run has no results to plot or grade.
+                rec["p0_pa"] = rec["q0_wm2"] = None
+                prof = {}
             p_rms_clean, n_p_clean = eval_rms(prof, r37_rows, "p_p0", skip_anom=True)
             p_rms_all, n_p_all = eval_rms(prof, r37_rows, "p_p0", skip_anom=False)
             q_rms, n_q = eval_rms(prof, r37_rows, "q_q0_cw", skip_anom=False)

@@ -205,7 +205,7 @@ def main():
     def finest(m, t):
         for nr in sorted(a.nr, reverse=True):
             c = cases.get((m, t, nr))
-            if c is not None and not c["verdict"].startswith("WITHHELD"):
+            if c is not None and c["finite"] and not c["verdict"].startswith("WITHHELD"):
                 return nr, c
         return None, None
 
@@ -242,7 +242,7 @@ def main():
         for t in THETAS:
             pts = [(cases[(m, t, nr)]["d"], cases[(m, t, nr)]["l1_smooth"])
                    for nr in sorted(a.nr)
-                   if (m, t, nr) in cases
+                   if (m, t, nr) in cases and cases[(m, t, nr)]["finite"]
                    and not cases[(m, t, nr)]["verdict"].startswith("WITHHELD")]
             if len(pts) > 1:
                 hi = (m, t) == (2, 10)

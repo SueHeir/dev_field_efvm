@@ -224,7 +224,8 @@ fn run_case(c: Case, steps: u64) -> (f64, f64, f64, bool) {
             }
         }
     }
-    (e_all, e_axis, d_abs, finite)
+    let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
+    (measured(e_all), measured(e_axis), measured(d_abs), finite)
 }
 
 fn main() {

@@ -249,7 +249,10 @@ def grade_all() -> dict:
             continue
         rec = json.loads(jp.read_text())
         pp = PROF_DIR / f"{tag}.csv"
-        if pp.exists():
+        lost = rec["stop_reason"] == "non_finite"
+        if lost:  # It has no results: every comparison with NaN fails its gate.
+            rec = {k: float("nan") if v is None else v for k, v in rec.items()}
+        if pp.exists() and not lost:
             rms_p_clean, rms_p_all, rms_q = profile_rms_vs_wieting(pp, r37_rows)
         else:
             rms_p_clean = rms_p_all = rms_q = float("nan")
@@ -487,7 +490,7 @@ def cmd_plot() -> None:
     ]
     for tag, label, color, ls, lw in plot_specs:
         sp = STAG_DIR / f"{tag}.csv"
-        if not sp.exists():
+        if not sp.exists() or records.get(tag, {}).get("stop_reason") == "non_finite":
             continue
         xs, ts, rhos = [], [], []
         with sp.open() as f:
@@ -544,7 +547,7 @@ def cmd_plot() -> None:
         ("tp_ausm_r80", "TP NASA-9 (R/dx=80)", "#d62728", "-", 2.0),
     ]:
         pp = PROF_DIR / f"{tag}.csv"
-        if not pp.exists():
+        if not pp.exists() or records.get(tag, {}).get("stop_reason") == "non_finite":
             continue
         prof = load_profile_csv(pp)
         ths = sorted(prof.keys())
