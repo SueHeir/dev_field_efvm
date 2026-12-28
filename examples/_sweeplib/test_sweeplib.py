@@ -586,6 +586,28 @@ class SweepLibIntegrationTests(unittest.TestCase):
         self.assertEqual(rec["harness_rc"], 2)
         self.assertIn("unparseable", rec["note"])
 
+    def test_a_crash_keeps_the_earlier_record_and_does_not_plot_it(self) -> None:
+        plotted = []
+        sweep = Sweep(
+            name="bench_test",
+            bench_dir=self.bench_dir,
+            cases=[Case(id="case_corrupt", bin="dummy_bin", args=["--mode", "corrupt_json"], cap=10)],
+            build_bins=["dummy_bin"],
+            plot=lambda s: plotted.append(s) or 0,
+        )
+        record = sweep.json_dir / "case_corrupt.json"
+        record.parent.mkdir(parents=True)
+        for where in (["--hosts", "mini-1"], ["--local"]):
+            record.write_text('{"verdict": "PASS"}')
+            with contextlib.redirect_stdout(io.StringIO()) as out, mock.patch.dict(
+                os.environ, {"PATH": f"{self.fake_bin}:{os.environ['PATH']}"}
+            ):
+                rc = sweep.main(["--run", "--plot", *where])
+            self.assertEqual(rc, 1)
+            self.assertIn("FAIL  case_corrupt", out.getvalue())
+            self.assertEqual(record.read_text(), '{"verdict": "PASS"}')
+        self.assertEqual(plotted, [])
+
     def test_stale_remote_json_cannot_mask_crash(self) -> None:
         case = Case(
             id="case_stale_remote",
@@ -916,6 +938,12 @@ class SweepLibIntegrationTests(unittest.TestCase):
                 self.assertEqual(sweeplib.not_rewritten(before), ["absent.json", "old.json"])
             self.assertEqual(out.getvalue().count("FAIL"), 2)
             self.assertEqual(old.read_text(), '{"verdict": "PASS"}')
+            # A copy fetched from another machine can differ and still be an older record.
+            before = sweeplib.record_stamps([new])
+            new.write_text('{"verdict": "PASS", "host": "other"}')
+            os.utime(new, (2, 2))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sweeplib.not_rewritten(before), ["new.json"])
 
 
 if __name__ == "__main__":

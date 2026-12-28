@@ -315,6 +315,7 @@ class Sweep:
         self.json_dir = self.dir / "out" / "json"
         self.log_dir = self.dir / "out" / "log"
         self.plot_dir = self.dir / "plots"
+        self._kept_old = False  # a case crashed and left the record of an earlier run
         self.cases = list(cases)
         self.build_bins = list(build_bins)
         self._plot = plot
@@ -580,6 +581,10 @@ class Sweep:
             except (json.JSONDecodeError, ValueError, OSError) as e:
                 print(f"[run ] {c.id:28} JSON UNPARSEABLE: {e}", flush=True)
                 note = f"{note}; JSON on disk was unparseable: {e}"
+        if src != jpath and jpath.is_file():
+            self._kept_old = True
+            print(f"FAIL  {c.id}: {note}; the earlier record is kept, not graded", flush=True)
+            return dict(id=c.id, rc=rc, ok=False)
         stub = self._stub(c, rc, wall, host, note)
         _atomic_write_text(jpath, json.dumps(stub, indent=2) + "\n")
         print(f"[run ] {c.id:28} NO_RESULT  stop_reason={stub['stop_reason']}  rc={rc}",
@@ -590,11 +595,7 @@ class Sweep:
         _validate_identifier(host, "host")
         jrel, lrel = self.json_rel(c), self.log_rel(c)
         jpath, lpath = self.repo / jrel, self.repo / lrel
-        # Start from a clean slate locally, so a stale JSON from an earlier
-        # sweep can never be mistaken for this run's result.
-        if jpath.exists() or jpath.is_symlink():
-            jpath.unlink()
-        # Use isolated per-attempt paths on the remote host so a stale committed
+        # The record of an earlier run stays until this one has finished. Use isolated per-attempt paths on the remote host so a stale committed
         # remote JSON/log can never be pulled if this attempt crashes or fails
         # to launch before writing a fresh record.
         attempt = self._new_attempt_id()
@@ -642,8 +643,6 @@ class Sweep:
         """
         jrel, lrel = self.json_rel(c), self.log_rel(c)
         jpath, lpath = self.repo / jrel, self.repo / lrel
-        if jpath.exists() or jpath.is_symlink():
-            jpath.unlink()
         attempt = self._new_attempt_id()
         attempt_jrel, _ = self._attempt_paths(c, attempt)
         attempt_jpath = self.repo / attempt_jrel
@@ -966,6 +965,9 @@ class Sweep:
         if a.run:
             rc |= (self.stage_run_local(a.jobs, only) if a.local
                    else self.stage_run(hosts, a.per_host, only))
+            if self._kept_old and a.plot:
+                print("not plotting: the records of the cases above are those of an earlier run")
+                return rc
         if a.plot:
             if self._plot is None:
                 print("this benchmark supplied no --plot callback")
@@ -1009,11 +1011,14 @@ def not_rewritten(before: dict[Path, tuple[int, int] | None]) -> list[str]:
     that file would pass an old result off as the new one; the exit code cannot tell, because
     an honest FAIL exits non-zero too. Prints each such case as a FAIL.
     """
+    # A copy fetched from another machine keeps its file time, so an old one is not newer.
     now = record_stamps(before)
-    old = sorted(p.name for p, was in before.items() if now[p] is None or now[p] == was)
-    for name in old:
-        print(f"FAIL  {name}: not written by this run; an earlier record is kept, not graded")
-    return old
+    old = sorted(p for p, was in before.items()
+                 if now[p] is None or was is not None and now[p][0] <= was[0])
+    for p in old:
+        kept = "; the earlier record is not graded" if now[p] else ""
+        print(f"FAIL  {p.name}: not written by this run{kept}")
+    return [p.name for p in old]
 
 
 def load_json_dir(directory: Path | str, pattern: str = "*.json") -> dict[str, dict]:

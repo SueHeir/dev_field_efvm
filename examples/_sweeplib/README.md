@@ -104,9 +104,10 @@ Each is a mechanic, not a convention, and each is in exactly one place.
    harness exit code and a `stop_reason` that distinguishes
    `killed_by_harness_timeout` (124/137) from `mac_unavailable` (75) from
    `ssh_failed` (255). A hole in `out/json/` is indistinguishable from a case
-   nobody ran; a stub is not. `--run` exits non-zero only when a stub had to be
-   written, because that is a harness fault — a `FAIL` is a deliverable and
-   exits 0.
+   nobody ran; a stub is not. If the case has a record of an earlier run, that
+   record stays, the case is printed as a `FAIL`, and `--plot` in the same call
+   does nothing. `--run` exits non-zero only in these two cases, because that is
+   a harness fault — a `FAIL` that a case wrote itself is a deliverable and exits 0.
 
 Plus one that is about honesty rather than survival:
 

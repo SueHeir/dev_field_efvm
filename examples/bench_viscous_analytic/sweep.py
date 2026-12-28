@@ -176,8 +176,7 @@ def run_one(c: dict, host: str) -> dict:
     jrel = f"examples/bench_viscous_analytic/out/json/{c['id']}.json"
     lrel = f"examples/bench_viscous_analytic/out/log/{c['id']}.log"
     jpath = REPO / jrel
-    if jpath.exists():
-        jpath.unlink()  # a stale JSON must never be mistaken for this run
+    before = sweeplib.record_stamps([jpath])
     argv = [
         str(MAC_RUN), "--host", host, "--no-sync",
         "--pull", jrel, "--pull", lrel,
@@ -189,10 +188,10 @@ def run_one(c: dict, host: str) -> dict:
     with drv.open("w") as fh:
         rc = subprocess.call(argv, stdout=fh, stderr=subprocess.STDOUT)
     dt = time.time() - t0
-    have = jpath.exists()
+    have = not sweeplib.not_rewritten(before)
     print(f"[run ] {c['id']:26} rc={rc} {dt:7.1f}s json={'yes' if have else 'NO'}",
           flush=True)
-    if not have:
+    if not have and not jpath.exists():
         JSON_DIR.mkdir(parents=True, exist_ok=True)
         jpath.parent.mkdir(parents=True, exist_ok=True)
         jpath.write_text(json.dumps({
@@ -229,7 +228,7 @@ def stage_run(hosts: list[str], slots: int) -> int:
         t.start()
     for t in ts:
         t.join()
-    bad = [r for r in results if r["rc"] != 0]
+    bad = [r for r in results if r["rc"] != 0 or not r["json"]]
     print(f"[run ] {len(results) - len(bad)}/{len(results)} cases exited 0")
     for r in bad:
         print(f"[run ] nonzero: {r['id']} rc={r['rc']}")
