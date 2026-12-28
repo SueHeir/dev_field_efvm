@@ -50,8 +50,8 @@ mod diffusive_gate;
 use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
 use field_efvm_eos::{Eos, IdealGas, Prandtl, Viscosity};
 use field_efvm_solver::{
-    diffusive_lambda, inviscid_lambda, CfdStatePlugin, FluxPlugin, IdealGasPlugin,
-    IntegratorPlugin, SolverConfig, SolverPlugin, SolverState,
+    diffusive_lambda, inviscid_lambda, record_unusable_states, CfdStatePlugin, FluxPlugin,
+    IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin, SolverState,
 };
 use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
@@ -176,6 +176,7 @@ fn build_app(ny: usize, pr: Prandtl, dt: f64) -> App {
     app.add_resource(Viscosity::Constant(MU));
     app.add_resource(pr);
     app.prepare();
+    record_unusable_states(&mut app); // `is_stable` looks for a lost flow itself.
     app
 }
 

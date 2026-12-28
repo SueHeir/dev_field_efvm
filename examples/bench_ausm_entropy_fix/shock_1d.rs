@@ -123,8 +123,8 @@ use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, Supersonic
 use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_riemann::{physical_flux_inline, AusmPlusUp, InterfaceSoundSpeed, RiemannFlux};
 use field_efvm_solver::{
-    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
-    SolverState,
+    record_unusable_states, CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin,
+    SolverConfig, SolverPlugin, SolverState,
 };
 use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
@@ -496,6 +496,7 @@ fn main() {
     app.add_resource(gas);
     app.add_resource(field_efvm_eos::EosResource(std::sync::Arc::new(gas)));
     app.prepare();
+    record_unusable_states(&mut app); // The loop below looks for a lost flow itself.
 
     // ── March ───────────────────────────────────────────────────────────────
     let t0 = Instant::now();

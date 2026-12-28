@@ -100,8 +100,9 @@ use field_efvm_eos::gasdynamics::MovingShock;
 use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_riemann::{AusmPlusUp, Hllc, HllcTextbook, RiemannFlux, RotatedFlux, Rusanov};
 use field_efvm_solver::{
-    compute_slopes_system, flux_system, muscl_flux_system, CfdCorePlugin, IdealGasPlugin,
-    IntegratorPlugin, MusclSlopes, RiemannFluxResource, SlopeLimiter, SolverConfig, SolverState,
+    compute_slopes_system, flux_system, muscl_flux_system, record_unusable_states, CfdCorePlugin,
+    IdealGasPlugin, IntegratorPlugin, MusclSlopes, RiemannFluxResource, SlopeLimiter, SolverConfig,
+    SolverState,
 };
 use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
@@ -737,6 +738,7 @@ fn main() {
     // the hand-wired resource + system; declare it so the contract check passes.
     app.add_plugins(HandWiredFluxPlugin);
     app.prepare();
+    record_unusable_states(&mut app); // The loop below looks for a lost flow itself.
 
     // ── March ───────────────────────────────────────────────────────────────
     let mut samples: Vec<Sample> = Vec::new();

@@ -440,7 +440,7 @@ fn stretched_radial_y_edges_preserves_freestream_to_roundoff() {
 }
 
 /// Runs the axisymmetric CFL system once on a uniform state with one cell replaced.
-fn cfl_step_with(bad: ConsVar) -> f64 {
+fn cfl_step_with(bad: ConsVar, fixed_dt: Option<f64>) -> f64 {
     use field_core::{register_field_data, FieldRegistry, FieldRegistryPlugin, MeshScheduleSet};
     use field_efvm_solver::{SolverConfig, SolverState};
     use field_efvm_state::CfdState;
@@ -461,7 +461,7 @@ fn cfl_step_with(bad: ConsVar) -> f64 {
     );
     app.add_resource(mesh);
     app.add_resource(field_efvm_eos::EosResource(std::sync::Arc::new(gas)));
-    app.add_resource(SolverConfig::default());
+    app.add_resource(SolverConfig { fixed_dt, ..SolverConfig::default() });
     app.add_resource(SolverState::default());
     app.add_resource(CommResource(Box::new(SingleProcessComm::new())));
     app.add_update_system(crate::cfl_axisym_system::<AxisymmetricMesh>, MeshScheduleSet::Setup);
@@ -475,14 +475,21 @@ fn cfl_step_with(bad: ConsVar) -> f64 {
 #[test]
 fn cfl_step_is_finite_on_a_physical_state() {
     let u = IdealGas::air().prim_to_cons(&PrimVar::new(1.0, 50.0, 0.0, 0.0, 1.0e5, 0.0));
-    let dt = cfl_step_with(u);
+    let dt = cfl_step_with(u, None);
     assert!(dt.is_finite() && dt > 0.0, "dt = {dt}");
+    assert_eq!(cfl_step_with(u, Some(1.0e-6)), 1.0e-6);
 }
 
 #[test]
 #[should_panic(expected = "CFL time step")]
 fn cfl_step_rejects_a_non_finite_cell() {
-    cfl_step_with(ConsVar::new(1.0, 50.0, 0.0, 0.0, f64::NAN));
+    cfl_step_with(ConsVar::new(1.0, 50.0, 0.0, 0.0, f64::NAN), None);
+}
+
+#[test]
+#[should_panic(expected = "CFL time step")]
+fn a_fixed_step_rejects_a_non_finite_cell() {
+    cfl_step_with(ConsVar::new(1.0, 50.0, 0.0, 0.0, f64::NAN), Some(1.0e-6));
 }
 
 /// Runs a Mach 20 stream onto a dense blob on the axis with the reconstruction
