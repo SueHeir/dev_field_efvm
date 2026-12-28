@@ -26,6 +26,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import not_rewritten, record_stamps  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 OUT = HERE / "out"
@@ -394,10 +397,15 @@ def main():
     rc = 0
     if a.build:
         build()
+    ran = [Path(__file__).with_name("results.json")] if a.run else []
+    ran += [OUT / f"cfd_ny{ny}.csv" for ny in CFD_NYS] if a.run_cfd else []
+    before = record_stamps(ran)
     if a.run:
         rc |= run_cheap()
     if a.run_cfd:
         rc |= run_cfd(a.mac_run, a.mac_host)
+    if not_rewritten(before):
+        sys.exit(rc or 1)
     if a.plot:
         plot()
     sys.exit(rc)

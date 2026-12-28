@@ -81,6 +81,9 @@ import pathlib
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import not_rewritten, record_stamps  # noqa: E402
+
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent  # workspace root
 OUT = HERE / "out"
@@ -459,7 +462,10 @@ def main() -> int:
     if a.build:
         rc |= stage_build()
     if a.run:
+        before = record_stamps([JSON / "results.json"])
         rc |= stage_run(a.max_secs, not a.no_fo_extra)
+        if not_rewritten(before):
+            return rc or 1
     if a.gate:
         rc |= stage_gate()
     if a.plot:

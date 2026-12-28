@@ -23,7 +23,7 @@
 #   ./run_cases.sh -- f_m5_t20     # only the points named
 #
 # Written for bash 3.2 (the macOS system bash): no `wait -n`, no associative
-# arrays, and the concurrency semaphore is a `jobs -p` poll.
+# arrays, and the concurrency semaphore is a `jobs -rp` poll.
 set -uo pipefail
 
 JOBS=6
@@ -71,7 +71,7 @@ while read -r label mach theta; do
   fi
   for opt in $OPTIONS; do
     # Semaphore: never more than $JOBS runs in flight.
-    while [ "$(jobs -p | wc -l | tr -d ' ')" -ge "$JOBS" ]; do sleep 1; done
+    while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$JOBS" ]; do sleep 1; done
     (
       log="$OUT/logs/${label}__${opt}.log"
       "$BIN" --label "$label" --option "$opt" --mach "$mach" --theta-deg "$theta" \

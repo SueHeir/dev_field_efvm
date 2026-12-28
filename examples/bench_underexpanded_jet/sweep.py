@@ -613,7 +613,8 @@ AMR_ARM = "examples/bench_underexpanded_jet/run_amr_arm.sh"
 
 def do_run():
     JSON_DIR.mkdir(parents=True, exist_ok=True)
-    before = record_stamps(JSON_DIR.glob("*_uniform.json"))
+    before = record_stamps(JSON_DIR / f"{label(pr, n, 'uniform')}.json"
+                           for pr, ns in LADDERS.items() for n in ns)
     procs = []
     for host, half in (("mini-1", "a"), ("mini-2", "b")):
         cmd = [str(MAC_RUN), "--host", host, "--wait", "1800",
@@ -629,7 +630,8 @@ def do_run():
         rc = pr.wait()
         print(f"uniform arm {half} on {host} exit {rc}")
         rc_u = rc_u or rc
-    return rc_u or rc_a or int(bool(not_rewritten(before)))
+    crashed = not_rewritten(before)
+    return rc_u or rc_a or int(bool(crashed))
 
 
 def main():

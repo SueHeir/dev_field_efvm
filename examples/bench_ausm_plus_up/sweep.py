@@ -42,6 +42,9 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import not_rewritten, record_stamps  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 REL = "examples/bench_ausm_plus_up"
@@ -340,8 +343,7 @@ def run_one(c: dict, host: str, local: bool) -> dict:
     jrel = f"{REL}/{OUT_JSON_SUB}/{c['id']}.json"
     lrel = f"{REL}/{OUT_LOG_SUB}/{c['id']}.log"
     jpath = REPO / jrel
-    if jpath.exists():
-        jpath.unlink()
+    before = record_stamps([jpath])
     t0 = time.time()
     print(f"[run ] {c['id']:26} -> {host}", flush=True)
     driver_log = LOG_DIR / f"{c['id']}.macrun.log"
@@ -354,6 +356,8 @@ def run_one(c: dict, host: str, local: bool) -> dict:
         rc = subprocess.call(argv, stdout=fh, stderr=subprocess.STDOUT)
     wall = time.time() - t0
 
+    if not_rewritten(before) and jpath.exists():
+        return dict(id=c["id"], rc=rc, ok=False)
     if jpath.exists():
         try:
             rec = json.loads(jpath.read_text())

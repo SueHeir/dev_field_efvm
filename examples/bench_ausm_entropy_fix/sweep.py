@@ -46,6 +46,9 @@ import time
 from pathlib import Path
 from queue import Queue
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import not_rewritten, record_stamps  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 REL = "examples/bench_ausm_entropy_fix"
@@ -248,8 +251,7 @@ def report(c: dict, rc: int) -> bool:
 def run_one_mac(c: dict, host: str) -> int:
     jrel, lrel, crel = paths(c)
     jpath = REPO / jrel
-    if jpath.exists():
-        jpath.unlink()
+    before = record_stamps([jpath])
     pulls = ["--pull", jrel, "--pull", lrel]
     if c["csv"]:
         pulls += ["--pull", crel]
@@ -259,6 +261,8 @@ def run_one_mac(c: dict, host: str) -> int:
     print(f"[run ] {c['id']:32} -> {host}", flush=True)
     with (LOG_DIR / f"{c['id']}.macrun.log").open("w") as fh:
         rc = subprocess.call(argv, stdout=fh, stderr=subprocess.STDOUT)
+    if not_rewritten(before) and jpath.exists():
+        return rc or 1
     if not report(c, rc):
         stub(c, rc, time.time() - t0, host)
     return rc
@@ -270,8 +274,7 @@ def run_one_local(c: dict) -> int:
     jpath.parent.mkdir(parents=True, exist_ok=True)
     lpath.parent.mkdir(parents=True, exist_ok=True)
     (REPO / f"{REL}/out/csv").mkdir(parents=True, exist_ok=True)
-    if jpath.exists():
-        jpath.unlink()
+    before = record_stamps([jpath])
     argv = ["timeout", "-k", "10", str(c["cap"] + 180)] + inner_cmd(c)
     env = dict(os.environ)
     env.pop("MAC_RUN_HOST", None)
@@ -279,6 +282,8 @@ def run_one_local(c: dict) -> int:
     print(f"[run ] {c['id']:32} -> local (elizabeth-hpc)", flush=True)
     with lpath.open("w") as fh:
         rc = subprocess.call(argv, cwd=REPO, stdout=fh, stderr=subprocess.STDOUT, env=env)
+    if not_rewritten(before) and jpath.exists():
+        return rc or 1
     if not report(c, rc):
         stub(c, rc, time.time() - t0, "local")
     return rc

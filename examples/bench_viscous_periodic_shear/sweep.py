@@ -641,7 +641,7 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.run:
-        before = record_stamps(JSON_DIR.glob("*.json"))
+        before = record_stamps(JSON_DIR / f"{c['name']}.json" for c in all_cases())
         bad = dispatch(args.jobs_per_host)
         if bad:
             print(f"[run] {bad} dispatch job(s) reported failure; gating what landed anyway")
