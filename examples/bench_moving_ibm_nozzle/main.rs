@@ -827,7 +827,9 @@ fn run_positivity(args: &Args) -> bool {
     let n_steps = args.steps.unwrap_or(400);
     for _ in 0..n_steps {
         run_one_full_step(&mut app, 3);
-        if t0_wall.elapsed().as_secs_f64() > args.max_secs {
+        if t0_wall.elapsed().as_secs_f64() > args.max_secs
+            || field_efvm_solver::unusable_state(&app).is_some()
+        {
             break;
         }
     }
@@ -854,7 +856,7 @@ fn run_positivity(args: &Args) -> bool {
         scan.min_p(),
         budget.n_covered_total,
         budget.n_fresh_total,
-        budget.nozzle_flux.rho,
+        field_efvm_solver::nan_if_unusable(&app, budget.nozzle_flux.rho),
         t0_wall.elapsed().as_secs_f64(),
         if pass { "PASS" } else { "FAIL" }
     );
@@ -1156,7 +1158,9 @@ fn run_demo(args: &Args) -> bool {
         step = st;
         t_sim = time;
 
-        if step % 10 == 0 || t_sim >= t_end {
+        if (step % 10 == 0 || t_sim >= t_end)
+            && field_efvm_solver::unusable_state(&app).is_none()
+        {
             let bodies = app.get_resource_ref::<MovingBodies>().unwrap();
             let p = bodies.0[0].pose;
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
@@ -1180,7 +1184,10 @@ fn run_demo(args: &Args) -> bool {
             .unwrap();
         }
 
-        if t_sim >= t_end || t0_wall.elapsed().as_secs_f64() > args.max_secs {
+        if t_sim >= t_end
+            || t0_wall.elapsed().as_secs_f64() > args.max_secs
+            || field_efvm_solver::unusable_state(&app).is_some()
+        {
             break;
         }
     }
@@ -1194,6 +1201,7 @@ fn run_demo(args: &Args) -> bool {
     let err = budget.closure_error();
     let closure_max = (err.rho.abs() / budget.initial_fluid.rho.abs().max(1.0))
         .max(err.rho_e.abs() / budget.initial_fluid.rho_e.abs().max(1.0));
+    let closure_max = field_efvm_solver::nan_if_unusable(&app, closure_max);
     let pass = !tripped && closure_max <= 1e-11;
 
     let json = format!(
@@ -1355,12 +1363,17 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
         for _ in 0..n_steps {
             exit_area_err = exit_area_err.max(exit_area_error(&app, exit_area));
             run_one_full_step(&mut app, 3);
-            if t0_wall.elapsed().as_secs_f64() > args.max_secs {
+            if t0_wall.elapsed().as_secs_f64() > args.max_secs
+                || field_efvm_solver::unusable_state(&app).is_some()
+            {
                 break;
             }
         }
 
-        let sim_time = app.get_resource_ref::<SolverState>().unwrap().time;
+        let (steps_taken, sim_time) = {
+            let now = app.get_resource_ref::<SolverState>().unwrap();
+            (now.step, now.time)
+        };
         let scan = app.get_resource_ref::<PositivityTripwire>().unwrap().0;
         let tripped = field_efvm_solver::unusable_state(&app).is_some() || scan.tripped();
         let budget = *app.get_resource_ref::<IbmBudget>().unwrap();
@@ -1370,10 +1383,11 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
         let scale_p = (scale_m * 300.0).max(1.0);
         let scale_e = budget.initial_fluid.rho_e.abs().max(1.0);
 
-        let rel_rho = err.rho.abs() / scale_m;
-        let rel_pz = err.rho_u.abs() / scale_p;
-        let rel_pr = err.rho_v.abs() / scale_p;
-        let rel_e = err.rho_e.abs() / scale_e;
+        let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
+        let rel_rho = measured(err.rho.abs() / scale_m);
+        let rel_pz = measured(err.rho_u.abs() / scale_p);
+        let rel_pr = measured(err.rho_v.abs() / scale_p);
+        let rel_e = measured(err.rho_e.abs() / scale_e);
         let max_closure = rel_rho.max(rel_pz).max(rel_pr).max(rel_e);
 
         // Max swirl across owned fluid cells.
@@ -1388,11 +1402,12 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
                     ms = ms.max(state.u[c].rho_w.abs());
                 }
             }
-            ms
+            measured(ms)
         };
+        let hoop_source_pr = measured(budget.hoop_source.rho_v);
 
-        let mdot_meas = budget.nozzle_flux.rho / sim_time.max(1e-12);
-        let thrust_meas = (-budget.nozzle_flux.rho_u) / sim_time.max(1e-12);
+        let mdot_meas = measured(budget.nozzle_flux.rho / sim_time.max(1e-12));
+        let thrust_meas = measured((-budget.nozzle_flux.rho_u) / sim_time.max(1e-12));
         let mdot_rel_err = (mdot_meas - mdot_analytic).abs() / mdot_analytic;
         let thrust_rel_err = (thrust_meas - thrust_analytic).abs() / thrust_analytic;
 
@@ -1405,7 +1420,7 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
             && exit_area_err <= 1e-9
             && mdot_rel_err <= IMPOSED_FLUX_TOLERANCE
             && thrust_rel_err <= IMPOSED_FLUX_TOLERANCE
-            && budget.hoop_source.rho_v > 0.0
+            && hoop_source_pr > 0.0
             && budget.n_covered_total > 0
             && budget.n_fresh_total > 0;
 
@@ -1414,7 +1429,7 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
             area_rel_err * 100.0,
             mdot_rel_err * 100.0,
             thrust_rel_err * 100.0,
-            budget.hoop_source.rho_v,
+            hoop_source_pr,
             tripped,
             budget.n_covered_total,
             budget.n_fresh_total,
@@ -1435,12 +1450,13 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
             thrust_meas,
             thrust_analytic,
             thrust_rel_err,
-            budget.hoop_source.rho_v,
+            hoop_source_pr,
             max_swirl,
             tripped,
             budget.n_covered_total,
             budget.n_fresh_total,
             exit_area_err,
+            steps_taken,
         )
     };
 
@@ -1451,7 +1467,7 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
     let json = format!(
         "{{\n  \"gate\": \"axisym_rz\",\n  \"arch\": \"{}\",\n  \"steps\": {},\n  \"normal_interp\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_pz\": {:.3e},\n    \"rel_err_pr\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"revolved_area_rel_err\": {:.6},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"exit_area_rel_err\": {:.3e},\n    \"hoop_source_pr\": {:.6e},\n    \"max_swirl\": {:.3e},\n    \"tripped\": {},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"conservative_redist\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_pz\": {:.3e},\n    \"rel_err_pr\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"revolved_area_rel_err\": {:.6},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"exit_area_rel_err\": {:.3e},\n    \"hoop_source_pr\": {:.6e},\n    \"max_swirl\": {:.3e},\n    \"tripped\": {},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
         host_arch(),
-        n_steps,
+        r_norm.19.min(r_cons.19),
         r_norm.1, r_norm.2, r_norm.3, r_norm.4, r_norm.5,
         r_norm.6, r_norm.7, r_norm.8, r_norm.9, r_norm.10, r_norm.11, r_norm.12,
         r_norm.18, r_norm.13, r_norm.14, r_norm.15, r_norm.16, r_norm.17, r_norm.0,

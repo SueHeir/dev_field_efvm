@@ -413,7 +413,9 @@ fn run_piston_normal_shock(m1: f64, p1: f64, t1: f64, n: usize) -> ShockCaptureR
 
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
-    while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
+    while app.get_resource_ref::<SolverState>().unwrap().time < t_end
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         for _ in 0..3 {
             app.run();
         }
@@ -445,13 +447,19 @@ fn run_piston_normal_shock(m1: f64, p1: f64, t1: f64, n: usize) -> ShockCaptureR
     let rho2 = sum_rho / count as f64;
     let p2 = sum_p / count as f64;
     let t2 = sum_t / count as f64;
+    let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
     ShockCaptureResult {
-        rho_ratio: rho2 / rho1,
-        p_ratio: p2 / p1,
-        t_ratio: t2 / t1,
-        t2,
+        rho_ratio: measured(rho2 / rho1),
+        p_ratio: measured(p2 / p1),
+        t_ratio: measured(t2 / t1),
+        t2: measured(t2),
         tripped,
     }
+}
+
+/// The larger value, or NaN if either is NaN: `f64::max` would hide a lost run.
+fn max_or_nan(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }
 }
 
 fn run_gate2(gates: &mut Vec<GateResult>) {
@@ -491,9 +499,9 @@ fn run_gate2(gates: &mut Vec<GateResult>) {
         let err_p = (cfd.p_ratio - ex_eq.p_ratio).abs() / ex_eq.p_ratio;
         let err_t = (cfd.t_ratio - ex_eq.t_ratio).abs() / ex_eq.t_ratio;
 
-        max_err_rho = max_err_rho.max(err_rho);
-        max_err_p = max_err_p.max(err_p);
-        max_err_t = max_err_t.max(err_t);
+        max_err_rho = max_or_nan(max_err_rho, err_rho);
+        max_err_p = max_or_nan(max_err_p, err_p);
+        max_err_t = max_or_nan(max_err_t, err_t);
         any_tripped |= cfd.tripped;
 
         if m1 >= 10.0 {
@@ -681,7 +689,9 @@ fn run_high_temp_shock_tube(n: usize, eos_choice: EosChoice, flux: FluxChoice) -
 
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
-    while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
+    while app.get_resource_ref::<SolverState>().unwrap().time < t_end
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         for _ in 0..3 {
             app.run();
         }
@@ -695,6 +705,7 @@ fn run_high_temp_shock_tube(n: usize, eos_choice: EosChoice, flux: FluxChoice) -
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
 
+    let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
     let mut profile = Vec::with_capacity(n);
     for i in 0..n {
         let c = mesh.idx(i, 0, 0);
@@ -704,7 +715,8 @@ fn run_high_temp_shock_tube(n: usize, eos_choice: EosChoice, flux: FluxChoice) -
             EosChoice::ThermallyPerfect => tp.cons_to_prim(&state.u[c]),
             EosChoice::Ideal => cp.cons_to_prim(&state.u[c]),
         };
-        profile.push((x, prim.rho, prim.u, prim.p, prim.t));
+        let [rho, u, p, t] = [prim.rho, prim.u, prim.p, prim.t].map(measured);
+        profile.push((x, rho, u, p, t));
     }
 
     ShockTubeRun {
@@ -852,7 +864,9 @@ fn run_stagnation_wall_heatflux(eos_choice: EosChoice) -> WallFluxResult {
 
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
-    while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
+    while app.get_resource_ref::<SolverState>().unwrap().time < t_end
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         for _ in 0..3 {
             app.run();
         }
@@ -891,9 +905,10 @@ fn run_stagnation_wall_heatflux(eos_choice: EosChoice) -> WallFluxResult {
         EosChoice::Ideal => cp.cons_to_prim(&state.u[c_stag]).t,
     };
 
+    let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
     WallFluxResult {
-        t_stag,
-        q_wall,
+        t_stag: measured(t_stag),
+        q_wall: measured(q_wall),
         tripped,
     }
 }
@@ -978,7 +993,12 @@ fn run_gate3(gates: &mut Vec<GateResult>) {
 
     let (diff_cp_r, _, diff_cp_t) = l1_rel_diff(&cp_run.profile, &hllc.profile);
     let (diff_tp_r, _, diff_tp_t) = l1_rel_diff(&tp_run.profile, &hllc.profile);
-    let g3c_pass = diff_cp_t > 0.02 && diff_tp_t > 0.02 && diff_cp_r > 0.10;
+    let g3c_pass = !hllc.tripped
+        && !tp_run.tripped
+        && !cp_run.tripped
+        && diff_cp_t > 0.02
+        && diff_tp_t > 0.02
+        && diff_cp_r > 0.10;
     gates.push(GateResult {
         id: "G3c_shock_tube_real_gas_sensitivity".into(),
         passed: g3c_pass,

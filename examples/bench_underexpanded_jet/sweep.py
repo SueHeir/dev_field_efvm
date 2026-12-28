@@ -33,6 +33,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import not_rewritten, record_stamps  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 CASE = ROOT / "examples" / "bench_underexpanded_jet"
 JSON_DIR = CASE / "out" / "json"
@@ -610,6 +613,7 @@ AMR_ARM = "examples/bench_underexpanded_jet/run_amr_arm.sh"
 
 def do_run():
     JSON_DIR.mkdir(parents=True, exist_ok=True)
+    before = record_stamps(JSON_DIR.glob("*_uniform.json"))
     procs = []
     for host, half in (("mini-1", "a"), ("mini-2", "b")):
         cmd = [str(MAC_RUN), "--host", host, "--wait", "1800",
@@ -625,7 +629,7 @@ def do_run():
         rc = pr.wait()
         print(f"uniform arm {half} on {host} exit {rc}")
         rc_u = rc_u or rc
-    return rc_u or rc_a
+    return rc_u or rc_a or int(bool(not_rewritten(before)))
 
 
 def main():
@@ -636,7 +640,9 @@ def main():
     args = ap.parse_args()
 
     if args.run:
-        do_run()
+        rc = do_run()
+        print("The AMR cases are only queued. Run this again without --run to grade them all.")
+        return rc
 
     rows = verdicts()
     gates = gate_table(rows)

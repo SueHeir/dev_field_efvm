@@ -53,6 +53,9 @@ mkdir -p "$OUT" "$OUT/logs"
 
 echo "bench_expansion_positivity: nx=$NX max_ft=$MAX_FT max_secs=$MAX_SECS, $JOBS at a time"
 started=0
+begin="$OUT/logs/.begin"
+touch "$begin"
+sleep 1 # some shells compare file times in whole seconds
 # NOT `echo "$POINTS" | while read`: a pipeline puts the loop in a SUBSHELL, so
 # the background runs are that subshell's children and the `wait` below -- which
 # runs in the parent -- returns without waiting for them. The first run of this
@@ -76,7 +79,14 @@ while read -r label mach theta; do
       printf '%-12s %-22s rc=%s\n' "$label" "$opt" "$?"
     ) &
     started=$((started + 1))
+    launched="${launched:-} ${label}__${opt}"
   done
 done <<< "$POINTS"
 wait
+rc=0
+for c in ${launched:-}; do
+  [ "$OUT/$c.json" -nt "$begin" ] || { echo "FAIL $c: not written by this run"; rc=1; }
+done
+rm -f "$begin"
 echo "done: $(ls -1 "$OUT"/*.json 2>/dev/null | wc -l | tr -d ' ') result files in $OUT"
+exit "$rc"

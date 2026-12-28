@@ -619,6 +619,12 @@ fn main() {
         }
         full_steps = step;
 
+        if let Some(bad) = field_efvm_solver::unusable_state(&app) {
+            stop_reason = "non_finite";
+            eprintln!("[{}] NON-FINITE after step {} (t={:.3e} s)", args.tag, bad.step, bad.time);
+            break;
+        }
+
         if step % args.sample_every == 0 || step == args.max_steps {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -628,9 +634,7 @@ fn main() {
             let ss = app.get_resource_ref::<SolverState>().unwrap();
             let fts = ss.time / t_ft;
 
-            if field_efvm_solver::unusable_state(&app).is_some()
-                || !check_fluid_finite(&mesh, &state, &mask)
-            {
+            if !check_fluid_finite(&mesh, &state, &mask) {
                 stop_reason = "non_finite";
                 eprintln!("[{}] NON-FINITE at step {} (ft={:.2})", args.tag, step, fts);
                 break;
@@ -702,6 +706,9 @@ fn main() {
     let flowthroughs = ss.time / t_ft;
     let eos_ref: &dyn Eos = &*eos_res.0;
 
+    // Nothing measured on a lost flow is a result, though most of its cells are still finite.
+    let flow = |v: f64| if stop_reason == "non_finite" { f64::NAN } else { v };
+
     // 1-degree forebody angular profile over [-100, +100] deg
     let mut profile: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(201);
     for deg_i in -100..=100 {
@@ -709,7 +716,7 @@ fn main() {
         let (p, q, ts) =
             sample_surface_at_angle(&mesh, &state, &mask, eos_ref, visc, pr, th, sample_offset)
                 .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
-        profile.push((th, p, q, ts));
+        profile.push((th, flow(p), flow(q), flow(ts)));
     }
 
     let (p0, q0, t_s0) =
@@ -829,6 +836,7 @@ fn main() {
         let mut f = fs::File::create(csv_path).expect("create stagline csv");
         writeln!(f, "x_over_r,rho_kgm3,rho_over_rho_inf,p_pa,t_k,u_ms,mach").unwrap();
         for (xr, rho, p, t, u, mach) in &stag.line {
+            let [rho, p, t, u, mach] = [rho, p, t, u, mach].map(|v| flow(*v));
             writeln!(
                 f,
                 "{:.6},{:.8e},{:.6},{:.6},{:.4},{:.4},{:.6}",
@@ -936,29 +944,29 @@ fn main() {
         json_num(aref.t0),
         json_num(aref.p02),
         json_num(aref.q0_fay_riddell_2d),
-        json_num(p0),
-        json_num(q0),
-        json_num(t_s0),
-        json_num(stag.t_stag_peak_k),
-        json_num(stag.rho_post_max),
-        json_num(stag.rho_post_max / aref.rho_inf),
-        json_num(p0_1dx),
-        json_num(q0_1dx),
-        json_num(p0_2dx),
-        json_num(q0_2dx),
-        json_num(sym_p_max),
-        json_num(sym_q_max),
-        json_num(ptp_p_final),
-        json_num(ptp_q_final),
-        json_num(stag.standoff_grad_over_r),
-        json_num(stag.standoff_midrho_over_r),
-        json_num(q_total_wall),
+        json_num(flow(p0)),
+        json_num(flow(q0)),
+        json_num(flow(t_s0)),
+        json_num(flow(stag.t_stag_peak_k)),
+        json_num(flow(stag.rho_post_max)),
+        json_num(flow(stag.rho_post_max / aref.rho_inf)),
+        json_num(flow(p0_1dx)),
+        json_num(flow(q0_1dx)),
+        json_num(flow(p0_2dx)),
+        json_num(flow(q0_2dx)),
+        json_num(flow(sym_p_max)),
+        json_num(flow(sym_q_max)),
+        json_num(flow(ptp_p_final)),
+        json_num(flow(ptp_q_final)),
+        json_num(flow(stag.standoff_grad_over_r)),
+        json_num(flow(stag.standoff_midrho_over_r)),
+        json_num(flow(q_total_wall)),
         json_num(area_wall),
-        json_num(q_total_marker),
+        json_num(flow(q_total_marker)),
         json_num(area_marker),
-        n_clamped,
+        if stop_reason == "non_finite" { "null".to_string() } else { n_clamped.to_string() },
         n_ghosts,
-        json_num(clamped_frac),
+        json_num(flow(clamped_frac)),
     );
     fs::write(&args.out_json, json).expect("write out_json");
     println!(
@@ -969,11 +977,11 @@ fn main() {
         full_steps,
         flowthroughs,
         wall_secs,
-        stag.t_stag_peak_k,
-        p0,
-        q0 / 1e3,
-        sym_p_max,
-        stag.standoff_midrho_over_r,
+        flow(stag.t_stag_peak_k),
+        flow(p0),
+        flow(q0) / 1e3,
+        flow(sym_p_max),
+        flow(stag.standoff_midrho_over_r),
         n_clamped,
         n_ghosts
     );

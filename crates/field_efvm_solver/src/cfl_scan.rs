@@ -57,6 +57,12 @@ pub fn unusable_state(app: &App) -> Option<UnusableState> {
     app.get_resource_ref::<SolverState>()?.unusable()
 }
 
+/// `value` measured on the flow of `app`, or NaN if that flow met an unusable state: most
+/// of its cells can still be finite, but nothing measured on them is a result.
+pub fn nan_if_unusable(app: &App, value: f64) -> f64 {
+    if unusable_state(app).is_some() { f64::NAN } else { value }
+}
+
 impl SolverState {
     /// The first unusable state met, if this run records them.
     pub fn unusable(&self) -> Option<UnusableState> {
