@@ -33,6 +33,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import not_rewritten, record_stamps  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 CASE = ROOT / "examples" / "bench_stokes_first"
 JSON_DIR = CASE / "out" / "json"
@@ -706,6 +709,7 @@ def main() -> int:
 
     if args.run and args.run_local:
         raise SystemExit("pick one of --run (Macs) or --run-local")
+    before = record_stamps(JSON_DIR / f"{c['name']}.json" for c in all_cases())
     if args.run:
         bad = dispatch()
         write_provenance()
@@ -718,6 +722,8 @@ def main() -> int:
         if bad:
             print(f"[local] {bad} case(s) failed; re-checking whatever landed",
                   flush=True)
+    if (args.run or args.run_local) and not_rewritten(before):
+        return 1
 
     rep = Report()
     check_provenance(rep)

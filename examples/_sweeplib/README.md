@@ -200,6 +200,9 @@ if __name__ == "__main__":
 never be launched without either. `Sweep.__init__` refuses duplicate case ids,
 because two cases sharing an id silently overwrite each other's evidence.
 
+A script that starts its cases itself and then grades the files on disk takes `record_stamps(files)` before the
+run and stops if `not_rewritten(stamps)` names any file: a crashed case leaves the record of an earlier run in place.
+
 ### Running it
 
 ```bash

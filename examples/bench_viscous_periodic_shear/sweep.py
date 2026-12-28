@@ -34,6 +34,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import not_rewritten, record_stamps  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 CASE = ROOT / "examples" / "bench_viscous_periodic_shear"
 JSON_DIR = CASE / "out" / "json"
@@ -638,9 +641,12 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.run:
+        before = record_stamps(JSON_DIR.glob("*.json"))
         bad = dispatch(args.jobs_per_host)
         if bad:
             print(f"[run] {bad} dispatch job(s) reported failure; gating what landed anyway")
+        if not_rewritten(before):
+            return 1
 
     records = load()
     if not records:

@@ -307,6 +307,7 @@ def load(tag):
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
 from sweeplib import log_log_slope as fitted_order
+from sweeplib import not_rewritten, record_stamps
 
 
 def main():
@@ -318,11 +319,14 @@ def main():
     args = ap.parse_args()
 
     if args.run:
+        before = record_stamps([RESULTS / f"ladder.{args.tag}.csv"])
         subprocess.run(
             ["cargo", "run", "--release", "--example", "bench_mms_viscous_operator", "--",
              "--tag", args.tag],
             cwd=ROOT, check=False,
         )
+        if not_rewritten(before):
+            sys.exit(1)
 
     rows = load(args.tag)
     PLOTS.mkdir(exist_ok=True)

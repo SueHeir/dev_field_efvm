@@ -39,6 +39,9 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "_sweeplib"))
+from sweeplib import not_rewritten, record_stamps  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(HERE, "out")
@@ -560,7 +563,11 @@ def main() -> int:
     if a.build:
         rc |= stage_build()
     if a.run:
+        argvs = [argv for _, argv in _jobs()]
+        before = record_stamps(os.path.join(REPO, v[v.index("--csv") + 1]) for v in argvs)
         rc |= stage_run(a.local)
+        if (a.plot or a.check) and not_rewritten(before):
+            return rc or 1
     if a.plot:
         rc |= stage_plot()
     if a.check:

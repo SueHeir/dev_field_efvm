@@ -182,7 +182,9 @@ fn run_case(c: Case, steps: u64) -> (f64, f64, f64, bool) {
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
-    while app.get_resource_ref::<SolverState>().unwrap().step < steps {
+    while app.get_resource_ref::<SolverState>().unwrap().step < steps
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         app.run();
     }
 
@@ -222,7 +224,8 @@ fn run_case(c: Case, steps: u64) -> (f64, f64, f64, bool) {
             }
         }
     }
-    (e_all, e_axis, d_abs, finite)
+    let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
+    (measured(e_all), measured(e_axis), measured(d_abs), finite)
 }
 
 fn main() {
@@ -251,6 +254,7 @@ fn main() {
         }
     }
 
+    let num = |v: f64| if v.is_finite() { format!("{v:e}") } else { "null".to_string() };
     let mut all_pass = true;
     let mut rows = Vec::new();
     for c in cases {
@@ -271,8 +275,8 @@ fn main() {
         );
         rows.push(format!(
             "{{\"state\":\"{}\",\"scheme\":\"{}\",\"shear_deg\":{},\"nz\":{},\"nr\":{},\
-             \"e_all\":{:e},\"e_axis\":{:e},\"d_abs\":{:e},\"finite\":{},\"pass\":{}}}",
-            c.state, c.scheme, c.shear_deg, c.nz_cells, c.nr_cells, e_all, e_axis, d_abs, finite,
+             \"e_all\":{},\"e_axis\":{},\"d_abs\":{},\"finite\":{},\"pass\":{}}}",
+            c.state, c.scheme, c.shear_deg, c.nz_cells, c.nr_cells, num(e_all), num(e_axis), num(d_abs), finite,
             pass
         ));
     }
