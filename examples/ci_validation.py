@@ -93,7 +93,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
         "python3 examples/bench_curved_ibm_heatflux/sweep.py --plot"
     ),
     "wieting_cylinder_m647": (
-        "14-case M=6.47 cylinder sweep (~30 min on Macs) with honest Arm A heat-flux "
+        "18-case M=6.47 cylinder sweep (about 3.5 core-hours) with honest Arm A heat-flux "
         "FAILs (UniformMesh IBM resolution); re-gate from committed JSONs: "
         "examples/bench_wieting_cylinder/sweep.py --plot"
     ),
@@ -138,7 +138,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
         "run: cargo run --release -p dev_field_efvm --example bench_thermally_perfect_air"
     ),
     "thermally_perfect_cylinder": (
-        "10-case Mac mini hypersonic cylinder sweep (5 PASS, 2 honest FAIL: G1 wall_cap, "
+        "10-case hypersonic cylinder sweep (5 PASS, 2 honest FAIL: G1 wall_cap, "
         "G6 UniformMesh BL resolution); re-gate: python3 examples/bench_thermally_perfect_cylinder/sweep.py --plot"
     ),
     "turbulence_sst": (
