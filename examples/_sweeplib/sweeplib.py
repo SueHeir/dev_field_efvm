@@ -595,9 +595,10 @@ class Sweep:
         _validate_identifier(host, "host")
         jrel, lrel = self.json_rel(c), self.log_rel(c)
         jpath, lpath = self.repo / jrel, self.repo / lrel
-        # The record of an earlier run stays until this one has finished. Use isolated per-attempt paths on the remote host so a stale committed
-        # remote JSON/log can never be pulled if this attempt crashes or fails
-        # to launch before writing a fresh record.
+        # The record of an earlier run stays until this one has finished.
+        # Use isolated per-attempt paths on the remote host so a stale committed remote JSON/log
+        # can never be pulled if this attempt crashes or fails to launch before writing a fresh
+        # record.
         attempt = self._new_attempt_id()
         attempt_jrel, attempt_lrel = self._attempt_paths(c, attempt)
         attempt_jpath = self.repo / attempt_jrel

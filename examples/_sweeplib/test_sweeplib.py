@@ -597,7 +597,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         )
         record = sweep.json_dir / "case_corrupt.json"
         record.parent.mkdir(parents=True)
-        for where in (["--hosts", "mini-1"], ["--local"]):
+        for where in (["--hosts", "remote-1"], ["--local"]):
             record.write_text('{"verdict": "PASS"}')
             with contextlib.redirect_stdout(io.StringIO()) as out, mock.patch.dict(
                 os.environ, {"PATH": f"{self.fake_bin}:{os.environ['PATH']}"}
