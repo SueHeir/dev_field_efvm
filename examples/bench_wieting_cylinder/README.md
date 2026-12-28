@@ -17,6 +17,10 @@ end at a wall-clock limit of 120 to 2400 s, so the verdict of `G1` depended on t
 clock is now only a safety net of 340000 s against a run that hangs, the same for all cases. No band, tolerance
 or `max_steps` changed.
 
+**Some recorded values are not those of the settled flow (checked 2026-12-28):** `iso_ausm_fo_r80` stopped early, the
+10-cell runs stopped on a false plateau, and the stretched runs swing. See [the check](#are-the-recorded-values-those-of-the-settled-flow).
+The verdicts are those of the recorded values.
+
 **Status:** VALIDATION — gated against primary experimental tables (NASA TM-100484) and analytical hypersonic limits
 **Evidence tier:** Experimental (NASA LaRC 8-ft HTT, Run 37 & Run 38 tables) + Analytical cross-checks (Rayleigh–Pitot, 2-D Fay–Riddell Eq. C1, Billig 1967)
 **Platforms:** Arms A and B on `x86_64-linux`, Arm C on `aarch64-macos`
@@ -26,11 +30,11 @@ or `max_steps` changed.
 ## Headline Verdict
 
 - **Arm A (Primary — Cold Isothermal Wall, fixed `cfd_ibm::IsothermalGhostCellIbmPlugin` at $T_w = 530^\circ\text{R} = 294.44\text{ K}$):** **4 PASS, 2 FAIL of 6 pre-declared gates** (improved from **0 PASS, 6 FAIL** before the cold-wall ghost-density fix; **no pass bands relaxed**).
-  Decoupling inviscid ghost reflection (`rho_g = rho_i, T_g = T_i`, zero inviscid wall mass flux) from viscous isothermal face conduction (`T_face = T_w`) in `cfd_ibm` + `cfd_solver` **completely eliminates Blocker 1**: clamped ghost count drops to **`0` across all 7 Arm A cases** (`0/218` to `0/13,836`). `AusmPlusUp` (`R/dx = 10, 20, 40, 80`) and `Rusanov` (`R/dx = 40`) converge cleanly to `stop=steady` with uncollapsed bow shocks ($\Delta/R = 0.5875$ at `R/dx = 40`, vs `0.0375` pre-fix) and carbuncle-free symmetry (`sym_p_max = 4.73e-3` for AUSM+-up, `1.16e-15` for Rusanov). `iso_ausm_fo_r80` is steady after 14,600 steps (`ft = 15.23`, `ptp_p = 2.20e-3`, `ptp_q = 4.45e-3`, `0/13,836` clamped ghosts, `sym_p_max = 5.46e-3`, $\Delta/R = 0.5312$). It **passes `G1`**, **`G2`** (clean pressure profile `RMS = 0.0588 <= 0.08`), **`G3`** (stagnation pressure `p0 = 34.19 kPa`, `-2.97%` vs RP and `-9.85%` vs TM), and **`G4`** (`|p80 - p40|/p80 = 1.91% <= 3%`). The heat-flux gates `G5` (`q/q0 RMS = 0.1706 > 0.12`, improving monotonically `0.2645 -> 0.2602 -> 0.2332 -> 0.1706` with grid refinement) and `G6` (`q0 = 156.80 kW/m²`, `-67.8%` vs 2-D Fay–Riddell, `-76.6%` vs TM-100484, `|q80 - q40|/q80 = 47.2% > 10%`) **fail honestly**, directly confirming **Blocker 2** (uniform-grid thermal boundary-layer under-resolution: $\Delta x / \delta_{\text{stag}} = 2.67$, $\text{Re}_{\text{cell}} = 487 \gg 3$ at `R/dx = 80`).
+  Decoupling inviscid ghost reflection (`rho_g = rho_i, T_g = T_i`, zero inviscid wall mass flux) from viscous isothermal face conduction (`T_face = T_w`) in `cfd_ibm` + `cfd_solver` **completely eliminates Blocker 1**: clamped ghost count drops to **`0` across all 7 Arm A cases** (`0/218` to `0/13,836`). `AusmPlusUp` (`R/dx = 20, 40, 80`) and `Rusanov` (`R/dx = 40`) converge to `stop=steady` (`R/dx = 10` also stops there, but on [a false plateau](#are-the-recorded-values-those-of-the-settled-flow), and `R/dx = 80` a little early) with uncollapsed bow shocks ($\Delta/R = 0.5875$ at `R/dx = 40`, vs `0.0375` pre-fix) and carbuncle-free symmetry (`sym_p_max = 4.73e-3` for AUSM+-up, `1.16e-15` for Rusanov). `iso_ausm_fo_r80` is steady after 14,600 steps (`ft = 15.23`, `ptp_p = 2.20e-3`, `ptp_q = 4.45e-3`, `0/13,836` clamped ghosts, `sym_p_max = 5.46e-3`, $\Delta/R = 0.5312$). It **passes `G1`**, **`G2`** (clean pressure profile `RMS = 0.0588 <= 0.08`), **`G3`** (stagnation pressure `p0 = 34.19 kPa`, `-2.97%` vs RP and `-9.85%` vs TM), and **`G4`** (`|p80 - p40|/p80 = 1.91% <= 3%`). The heat-flux gates `G5` (`q/q0 RMS = 0.1706 > 0.12`, improving monotonically `0.2645 -> 0.2602 -> 0.2332 -> 0.1706` with grid refinement) and `G6` (`q0 = 156.80 kW/m²`, `-67.8%` vs 2-D Fay–Riddell, `-76.6%` vs TM-100484, `|q80 - q40|/q80 = 47.2% > 10%`) **fail honestly**, directly confirming **Blocker 2** (uniform-grid thermal boundary-layer under-resolution: $\Delta x / \delta_{\text{stag}} = 2.67$, $\text{Re}_{\text{cell}} = 487 \gg 3$ at `R/dx = 80`).
 - **Arm B (Diagnostic Control — Adiabatic Viscous Wall, stock `cfd_ibm::GhostCellIbmPlugin`, Sutherland $\mu(T)$, $\text{Pr} = 0.72$):** **4 PASS, 0 FAIL of 4 surface-pressure and numerical-hygiene gates.**
   `adi_ausm_fo_r80` is steady after 15,800 steps: `sym_p_max = 3.39e-4`, `p0 = 34.49 kPa` (`-2.12%` vs Rayleigh–Pitot, `-9.06%` vs TM-100484 $P_0$), clean-tap pressure profile `RMS = 0.0558 <= 0.08`, fine-grid increment `|p80 - p40|/p80 = 2.55% <= 3%`, stagnation temperature `T_s0 = 2265.7 K` vs exact `2263.4 K`.
 - **Arm C (Stretched-Grid Follow-Up — Wall-Clustered `UniformMesh` `x_edges`/`y_edges` around $x = -R$, Cold Isothermal Wall, `Re_cell = 100 -> 30 -> 10 -> 3`):** **0 PASS, 6 FAIL of 6 pre-declared gates** at finest `str_ausm_fo_re3` (`Re_cell = 3.00`, **no pass bands relaxed**).
-  All 4 stretched cases run stably down to the Klopfer & Yee criterion ($\text{Re}_{\text{cell}} = 3.00$, $194 \times 126$, $R/\Delta x_{\text{stag}} = 12{,}983$, $\Delta x_{\text{stag}}/\delta_{\text{stag}} = 0.016$, $\text{AR}_{\text{stag}} = 162.3$) with **`0` clamped ghosts** (`0/144` to `0/206`), carbuncle-free symmetry (`sym_p_max = 7.59e-4` to `1.04e-3 <= 0.02`), and a pressure profile inside the `G2` band (`p/p0` clean-tap RMS `0.0625–0.0769 <= 0.08`). At `str_ausm_fo_re100` (`122 × 126`, `ft = 12.97`, `601.4 s`), stagnation heating breaks completely out of uniform `r80`'s `-67.7%` under-prediction (`157.3 kW/m²`) to **`q0 = 512.01 kW/m²`** (`+5.2%` vs 2-D Fay–Riddell, `-23.6%` vs TM-100484) with `p0 = 35.95 kPa` (`+2.03%` vs RP). Pushing further to `Re_cell = 30 -> 10 -> 3` exposes two concrete remaining bottlenecks: (i) explicit diffusive-CFL stiffness ($\Delta t \propto \Delta x_{\text{stag}}^2$ drops to `2.00e-10 s` at `Re_cell = 3.0`, capping `str_ausm_fo_re3` at `ft = 0.44` / 100,000 steps in `2441.5 s`, failing `G1/G3/G4/G6`), and (ii) rectilinear $x$-clustering anisotropy around a curved shoulder (`G5: q/q0 RMS = 0.5148 > 0.12`, because the cylinder surface exits the $x = -R$ fine band for $|\theta| \gtrsim 20^\circ$) plus first-order `ausm_fo` stagnation-heating overshoot (`947–979 kW/m²` at `Re_cell = 30, 10`).
+  All 4 stretched cases run stably down to the Klopfer & Yee criterion ($\text{Re}_{\text{cell}} = 3.00$, $194 \times 126$, $R/\Delta x_{\text{stag}} = 12{,}983$, $\Delta x_{\text{stag}}/\delta_{\text{stag}} = 0.016$, $\text{AR}_{\text{stag}} = 162.3$) with **`0` clamped ghosts** (`0/144` to `0/206`), carbuncle-free symmetry (`sym_p_max = 7.59e-4` to `1.04e-3 <= 0.02`), and a pressure profile inside the `G2` band (`p/p0` clean-tap RMS `0.0625–0.0769 <= 0.08`). At `str_ausm_fo_re100` (`122 × 126`, `ft = 12.97`, `601.4 s`) the recorded `q0 = 512.01 kW/m²` is **one moment in a large swing, not a result**. **The earlier claim that it agrees with Fay–Riddell is withdrawn.** On this grid the answer depends on the flux: run on, AUSM⁺-up averages about **350 kW/m²** (`-28%` vs 2-D Fay–Riddell, still moving by 1.3%) and Rusanov is steady at **503 kW/m²** (`+3%`). Neither is a validated heating. Both are well above the settled `159.4 kW/m²` of uniform `r80` (`-67.3%`). The other three stretched cases were not run on, so whether their values mean anything is undecided. Pushing further to `Re_cell = 30 -> 10 -> 3` exposes two concrete remaining bottlenecks: (i) explicit diffusive-CFL stiffness ($\Delta t \propto \Delta x_{\text{stag}}^2$ drops to `2.00e-10 s` at `Re_cell = 3.0`, capping `str_ausm_fo_re3` at `ft = 0.44` / 100,000 steps in `2441.5 s`, failing `G1/G2/G3/G4/G6`), and (ii) rectilinear $x$-clustering anisotropy around a curved shoulder (`G5: q/q0 RMS = 0.5148 > 0.12`, because the cylinder surface exits the $x = -R$ fine band for $|\theta| \gtrsim 20^\circ$) plus `947–979 kW/m²` at `Re_cell = 30, 10`, far above Fay–Riddell but from flows that had not settled.
 
 ---
 
@@ -39,7 +43,7 @@ or `max_steps` changed.
 1. **Blocker 1 — RESOLVED (`cfd_ibm::IsothermalGhostCellIbmPlugin` cold-wall ghost-density defect, $T_{\text{stag}} / T_w > 2$):**
    Previously, `apply_ibm_ghost_bc` wrote `T_g = max(2*T_w - T_i, 0.1*T_w)` and `rho_g = rho_i * (T_i / T_g)` into `state.u[solid]`, clamping `T_g` to `29.44 K` and injecting `77x` ghost density into the inviscid Riemann fluxes (`AusmPlusUp` NaN at steps 100–200, `Rusanov` 56.5% clamped ghosts and collapsed shock). `apply_ibm_ghost_bc` now keeps the inviscid ghost reflection density- and temperature-symmetric (`rho_g = rho_i, T_g = T_i, p_g = p_i, u_g = 2*u_w - u_i`, guaranteeing zero inviscid wall mass flux), while `cfd_solver::viscous_neighbour_thermal` / `assemble_viscous_pr_thermal` enforce `T_face = T_w` (`t_visc = 2*T_w - T_asker`, `k_face = 0.5*(k(T_w) + k(T_asker))`) directly in the viscous conduction flux. Result: `0` clamped ghosts across all 7 Arm A runs, clean steady convergence on `r10/r20/r40` + `rusanov_r40`, and `bench_wall_heatflux` still passes 46/46 gates unchanged.
 2. **Blocker 2 — PARTIALLY ADDRESSED BY STRETCHED `UniformMesh` (Arm C), REMAINING STIFFNESS & CURVED-SHOULDER ANISOTROPY QUANTIFIED:**
-   At TM-100484 Run 37 ($\text{Re}_D = 1.0 \times 10^5$), $\delta_{\text{stag}} \sim R / \sqrt{\text{Re}_R} \approx 0.178\text{ mm}$ ($R / \delta_{\text{stag}} \approx 214$). Fixing stretched-grid wall-flux spacing in `cfd_solver` (`viscous_neighbour_thermal_at_stretched`) and `cfd_ibm` (`compute_wall_heat_flux`, `compute_wall_forces`, `marker_force_system`, `refresh_cylinder_mask` ghost-band masking, and surface-adjacent ghost fallback) enables stable wall-clustered Cartesian `UniformMesh` (`x_edges`/`y_edges`) runs down to $\text{Re}_{\text{cell}} = 3.00$ ($\Delta x_{\text{stag}} / \delta_{\text{stag}} = 0.016$, `0` clamped ghosts). Stagnation heating breaks out of the uniform $1/\Delta x$ regime (`512.01 kW/m²` at `Re_cell = 100`, `947.14 -> 979.18 kW/m²` at `Re_cell = 30 -> 10`), but reaching `stop=steady` at $\text{Re}_{\text{cell}} \le 3$ under explicit SSP-RK3 is blocked by the $\Delta t \propto \Delta x_{\text{stag}}^2$ diffusive CFL wall (`ft = 0.44` in `2441.5 s`), and rectilinear $x$-clustering degrades circumferential $q/q_0$ (`RMS = 0.51–0.61`) once the curved cylinder shoulder leaves the $x = -R$ cluster band. Full closure of `G1/G5/G6` requires local time stepping (`cfd_steady`) or implicit time integration together with body-fitted or wall-following anisotropic meshes.
+   At TM-100484 Run 37 ($\text{Re}_D = 1.0 \times 10^5$), $\delta_{\text{stag}} \sim R / \sqrt{\text{Re}_R} \approx 0.178\text{ mm}$ ($R / \delta_{\text{stag}} \approx 214$). Fixing stretched-grid wall-flux spacing in `cfd_solver` (`viscous_neighbour_thermal_at_stretched`) and `cfd_ibm` (`compute_wall_heat_flux`, `compute_wall_forces`, `marker_force_system`, `refresh_cylinder_mask` ghost-band masking, and surface-adjacent ghost fallback) enables stable wall-clustered Cartesian `UniformMesh` (`x_edges`/`y_edges`) runs down to $\text{Re}_{\text{cell}} = 3.00$ ($\Delta x_{\text{stag}} / \delta_{\text{stag}} = 0.016$, `0` clamped ghosts). Stagnation heating leaves the uniform $1/\Delta x$ regime (about 350 with AUSM⁺-up and `503 kW/m²` with Rusanov at `Re_cell = 100`; the recorded values at 30, 10 and 3 are from unsettled flows), but reaching `stop=steady` at $\text{Re}_{\text{cell}} \le 3$ under explicit SSP-RK3 is blocked by the $\Delta t \propto \Delta x_{\text{stag}}^2$ diffusive CFL wall (`ft = 0.44` in `2441.5 s`), and rectilinear $x$-clustering degrades circumferential $q/q_0$ (`RMS = 0.51–0.61`) once the curved cylinder shoulder leaves the $x = -R$ cluster band. Full closure of `G1/G5/G6` requires local time stepping (`cfd_steady`) or implicit time integration together with body-fitted or wall-following anisotropic meshes.
 
 ---
 
@@ -79,16 +83,21 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 | `G3_stagnation_pressure_abs` | **PASS** | `p0=34486.2 Pa` (vs RP `-2.12%`, vs TM `-9.06%`) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
 | `G4_pressure_grid_convergence` | **PASS** | `|p80-p40|/p80=2.55%` | `|p80-p40|/p80 <= 3%` |
 
+**The `G4` numbers of both arms are those of runs that stopped a little early.** With the settled flows
+`|p80-p40|/p80` is 2.46% in Arm A and 2.45% in Arm B, still inside the band. **But `p0` does not converge on these
+grids:** in Arm A it rises by 850 Pa from `R/dx = 20` to 40 and by 848 Pa from 40 to 80 (`p_obs` about 0), so no GCI
+can be given, and the recorded 10.1% means nothing. In Arm B `p_obs` is 0.12.
+
 ### Arm C — Wall-Clustered Stretched `UniformMesh` (`x_edges`/`y_edges` around $x = -R$, Cold Isothermal Wall)
 
 | Gate | Verdict | Measured (`str_ausm_fo_re3`) | Pre-declared Pass Band |
 |---|---|---|---|
 | `G1_steadiness_and_symmetry` | **FAIL** | `stop=wall_cap` (`ft=0.44`, 100,000 steps on 2400 s cap), `sym_p_max=1.042e-03` | `stop=steady` and `sym_p_max <= 0.02` |
 | `G2_pressure_profile_norm` | **FAIL** | `RMS(clean)=0.0769` ($n=39$), `RMS(all)=0.1405`, `stop=wall_cap` | `RMS(clean) <= 0.08` |
-| `G3_stagnation_pressure_abs` | **FAIL** | `p0=40232.4 Pa` (vs RP `+14.19%`, vs TM `+6.09%`; `re100` at `ft=12.97`: `35945.8 Pa`, `+2.03%` vs RP) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
+| `G3_stagnation_pressure_abs` | **FAIL** | `p0=40232.4 Pa` (vs RP `+14.19%`, vs TM `+6.09%`; `re100` at `ft=12.97`: `35945.8 Pa`, `+2.03%` vs RP, not settled) | `|vs RP| <= 5%` and `|vs TM| <= 12%` |
 | `G4_pressure_grid_convergence` | **FAIL** | `|p_re3-p_re10|/p_re3=7.28%` (`re3` still relaxing at `ft=0.44`) | `<= 3%` |
 | `G5_heatflux_profile_norm` | **FAIL** | `RMS=0.5148` ($n=31$; rectilinear $x$-cluster leaves shoulder coarse) | `RMS <= 0.12` |
-| `G6_stagnation_heatflux_abs_and_gci` | **FAIL** | `q0=1133.99 kW/m2` (vs FR `+132.9%`, vs TM `+69.2%`, `|q_re3-q_re10|/q_re3=13.7%`; `re100`: `512.01 kW/m2`, `+5.2%` vs FR) | `inc <= 10%`, `|vs FR| <= 15%`, `|vs TM| <= 30%` |
+| `G6_stagnation_heatflux_abs_and_gci` | **FAIL** | `q0=1133.99 kW/m2` (vs FR `+132.9%`, vs TM `+69.2%`, `|q_re3-q_re10|/q_re3=13.7%`; `re100`: `512.01 kW/m2` recorded in a swing; about 350 on average later, and 503 with Rusanov) | `inc <= 10%`, `|vs FR| <= 15%`, `|vs TM| <= 30%` |
 
 ---
 
@@ -150,6 +159,31 @@ The four cases that reached an old limit; each cell gives the stop reason and st
   Arm C had 600, 1200, 1800 and 2400 s.
 - The four cases above ran with a limit of 14400 s. The others ended inside their old limits, so theirs
   does not matter. Records made from now on hold their limits, sampling interval and tolerance.
+- **HLLC loses its symmetry late**, after `ft = 19.8` in `iso_hllc_fo_r40`, and $p_0$ then falls from 32.1 to 25.7 kPa.
+
+### Are the recorded values those of the settled flow?
+
+These records were made with a test that calls a run steady when `p0` and `q0` vary by at most 0.5% over ten samples. On 2026-12-28 every case
+of Arms A and B except `ausm_muscl`, and `str_ausm_fo_re100`, was run on to 45 to 150 flow-throughs with the same solver.
+All values are in [`settled_flows.csv`](settled_flows.csv).
+
+| case | recorded $p_0$, against settled | recorded $q_0$, against settled | |
+|---|---|---|---|
+| `iso_ausm_fo_r10`, `adi_ausm_fo_r10` | **+6.7%** | −0.3%, −0.4% | false plateau |
+| `iso_ausm_fo_r80` | **−0.6%** | **−1.7%** | stopped early |
+| `adi_hllc_fo_r40` | −0.2% | −0.4% | stopped a little early |
+| all at `R/dx` 20, AUSM⁺-up and Rusanov at 40, `iso_hllc_fo_r40`, `adi_ausm_fo_r80` | within 0.16% | within 0.17% | settled |
+| `str_ausm_fo_re100` | **+5.6%** | **+46%** | in a swing |
+| `str_ausm_fo_re30`, `re10`, `re3` | not run on | not run on | undecided |
+
+- **False plateau:** at `R/dx = 10` the symmetric flow is unstable. It looks constant while its asymmetry grows
+  from round-off, and at 50 flow-throughs it changes to a slightly asymmetric flow with a lower `p0`.
+- **Swing of the stretched case:** [`re100_history.csv`](re100_history.csv). `q0` falls from 653 to 465 kW/m² between
+  8 and 12 flow-throughs, is back at 629 at 15, and from 30 on moves between 346 and 363.
+  The cause is numerical: on the same grid Rusanov does not swing and is steady from 17 flow-throughs on, at 503
+  ([`re100_rusanov_history.csv`](re100_rusanov_history.csv)). That is one grid and a very dissipative flux, so its
+  3% above Fay–Riddell is no validation either.
+- **With the settled flows** no verdict of Arms A and B would change.
 
 ---
 
@@ -162,6 +196,9 @@ The four cases that reached an old limit; each cell gives the stop reason and st
 ![Grid convergence and flux-scheme cross-check](plots/grid_convergence.png)
 
 ![Arm C wall-clustered stretched-grid Re_cell convergence](plots/stretched_recell_convergence.png)
+
+The `re100` point was recorded in a swing and is not a settled value: its closeness to the Fay–Riddell line is not an
+agreement. See [the check](#are-the-recorded-values-those-of-the-settled-flow).
 
 ---
 

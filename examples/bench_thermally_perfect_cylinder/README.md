@@ -18,6 +18,9 @@ end at a wall-clock limit of 120 to 4200 s, so the verdict of `G1` depended on t
 clock is now only a safety net of 340000 s against a run that hangs, the same for all cases. No band, tolerance
 or `max_steps` changed.
 
+**Some recorded values are not those of the settled flow (checked 2026-12-28):** both 80-cell runs stopped early, and the
+10-cell runs stopped on a false plateau. See [the check](#are-the-recorded-values-those-of-the-settled-flow).
+
 ---
 
 ## Headline Verdict
@@ -95,6 +98,23 @@ others ended inside theirs: 180 s at `R/dx` 10, 600 (TP) and 360 (CP) at 20, 180
 
 The nine other cases stop at the same step as before, with $p_0$ within `6e-5` and $q_0$ within `4e-4`. At
 equal steps the present code and that of 2026-12-07 differ by at most `9e-7` in both.
+
+### Are the recorded values those of the settled flow?
+
+The benchmark calls a run steady when `p0` and `q0` vary by at most 0.5% over ten samples. On 2026-12-28 the cases were
+run on to 40 to 100 flow-throughs with the same solver. All values are in [`settled_flows.csv`](settled_flows.csv). The `cp`
+rows come from the same flow in [`bench_wieting_cylinder`](../bench_wieting_cylinder/README.md).
+
+| case | recorded $p_0$, against settled | recorded $q_0$, against settled | |
+|---|---|---|---|
+| `tp_ausm_r80` | **−0.7%** | **−1.9%** | stopped early |
+| `cp_ausm_r80` | **−0.6%** | **−1.7%** | stopped early |
+| `cp_ausm_r10` | **+6.7%** | −0.3% | false plateau |
+| `tp_ausm_r10` | **+0.8%** | 0.0% | false plateau |
+| the other six | within 0.1% | within 0.16% | settled |
+
+With the settled flows $p_0$ of `tp_ausm_r80` is 1.24% above that at `R/dx = 40`, not 0.62%, and $q_{0,\text{TP}}/q_{0,\text{CP}}$ is
+0.992, not 0.990. No verdict would change.
 
 ---
 
