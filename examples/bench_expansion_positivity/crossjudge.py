@@ -83,7 +83,7 @@ def pm_report(pm):
             continue
         per_opt[opt] = pm_verdicts(pm, d)
 
-    print("\ncommitted results/ (today's default scheme, as the repo ships it):")
+    print("\ncommitted results/ (conserved variables without the clip, the default when they were made):")
     for label in PM_MATRIX + [PM_WITHHELD]:
         ok, rows = committed[label]
         n_bad = sum(1 for *_x, o in rows if not o)

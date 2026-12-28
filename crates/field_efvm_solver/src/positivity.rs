@@ -450,7 +450,7 @@ pub fn admissible_theta(u: ConsVar, s: &ConsVar) -> f64 {
 /// use it only with [`ReconstructionConfig::unlimited`](crate::ReconstructionConfig::unlimited).
 ///
 /// # Panics
-/// If the clip limits the slopes already.
+/// If there is no slope buffer: the clip limits the slopes already, or the flux is first order.
 pub fn slope_positivity_guard_system<M: FvMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -459,8 +459,9 @@ pub fn slope_positivity_guard_system<M: FvMesh>(
     mut stats: ResMut<SlopeGuardStats>,
 ) {
     let mut slopes = slopes.expect(
-        "two guards for the same slopes: PositivityClip limits them already. Remove \
-         slope_positivity_guard_system, or select ReconstructionConfig::unlimited()",
+        "slope_positivity_guard_system has no slopes to limit: either PositivityClip limits \
+         them already, or the flux is first order. Remove the system, or select a second-order \
+         flux with ReconstructionConfig::unlimited()",
     );
     let n = mesh.n_cells_total();
     assert_eq!(

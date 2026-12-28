@@ -705,7 +705,7 @@ fn equilibrium_air_viscous_isothermal_wall_app_runs() {
 
 /// Two guards for the same slopes are an error that says what to do.
 #[test]
-#[should_panic(expected = "two guards for the same slopes")]
+#[should_panic(expected = "either PositivityClip limits them already, or the flux is first order")]
 fn the_older_slope_guard_refuses_the_default_clip() {
     let _mpi = cfd_test_harness::serialize_mpi();
     let eos = IdealGas::air();

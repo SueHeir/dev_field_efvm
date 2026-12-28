@@ -418,8 +418,10 @@ fn clip_scale_for_cell(
         return 0.0;
     }
     let cc = [0.0f64; 3];
+    // A face without a slope has the state of the cell, which passes.
+    let sloped = slope.map(|s| s.0 != [0.0; 6]);
     let acceptable = |theta: f64| -> bool {
-        for axis in 0..3 {
+        for axis in (0..3).filter(|&axis| sloped[axis]) {
             for sgn in [1.0f64, -1.0] {
                 let mut fc = [0.0f64; 3];
                 fc[axis] = sgn;
@@ -963,14 +965,14 @@ mod tests {
         );
     }
 
-    /// **The defect, as arithmetic.** Today's default reconstruction, on the
+    /// **The defect, as arithmetic.** The unlimited conserved scheme, on the
     /// measured stencil, hands the Riemann solver a face state with `p < 0`.
     ///
     /// This is a regression test on the *diagnosis*: if a future change to the
     /// conserved path makes this stencil survive, the failure this module exists
     /// to fix has moved and the rest of these tests are measuring the wrong thing.
     #[test]
-    fn the_default_reconstruction_fails_on_the_recorded_stencil() {
+    fn the_unlimited_reconstruction_fails_on_the_recorded_stencil() {
         let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let st = recorded_failing_stencil();
@@ -1016,7 +1018,7 @@ mod tests {
         }
     }
 
-    /// **The fix, as arithmetic.** Every option other than today's default keeps
+    /// **The fix, as arithmetic.** Every option other than the unlimited scheme keeps
     /// *all six* reconstructed face states strictly positive on the measured
     /// failing stencil, at the same monotonized-central limiter that fails.
     #[test]

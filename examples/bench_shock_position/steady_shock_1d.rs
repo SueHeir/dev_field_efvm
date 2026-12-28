@@ -181,8 +181,8 @@ use field_efvm_boundary::{BoundaryCondition, BoundaryPlugin, BoundaryRegistry, S
 use field_efvm_diag::{locate_front, FrontRule, Row, SearchWindow};
 use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_solver::{
-    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
-    SolverConfig, SolverPlugin, SolverState,
+    CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin,
+    ReconstructionConfig, SlopeLimiter, SolverConfig, SolverPlugin, SolverState,
 };
 use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
@@ -417,6 +417,7 @@ fn run_case(
     steps: u64,
     resid_every: u64,
     max_seconds: f64,
+    recon: ReconstructionConfig,
 ) -> Outcome {
     let eos = IdealGas::air();
     let st = shock_states(mach, eps, internal);
@@ -474,10 +475,12 @@ fn run_case(
             app.add_plugins(FluxPlugin::<UniformMesh>::rusanov());
         }
         (Flux::Hllc, Some(sl)) => {
-            app.add_plugins(MusclPlugin::<UniformMesh>::hllc().with_limiter(sl));
+            let muscl = MusclPlugin::<UniformMesh>::hllc();
+            app.add_plugins(muscl.with_limiter(sl).with_reconstruction(recon));
         }
         (Flux::Rusanov, Some(sl)) => {
-            app.add_plugins(MusclPlugin::<UniformMesh>::rusanov().with_limiter(sl));
+            let muscl = MusclPlugin::<UniformMesh>::rusanov();
+            app.add_plugins(muscl.with_limiter(sl).with_reconstruction(recon));
         }
     }
     app.add_plugins(IntegratorPlugin::rk3())
@@ -761,6 +764,7 @@ fn main() {
                     let steps = (cfl_time / cfl).round() as u64;
                     let o = run_case(
                         mach, eps, flux, limiter, internal, steps, resid_every, max_seconds,
+                        ReconstructionConfig::default(),
                     );
                     let (pass, why) = verdict(mach, &o);
                     n_total += 1;
@@ -845,10 +849,10 @@ mod tests {
 
     #[test]
     fn a_blown_up_case_is_recorded_not_a_panic() {
-        // The default positivity clip would keep this case physical.
-        std::env::set_var("CFD_POSITIVITY_CLIP", "off");
         let (flux, limiter) = (Flux::Hllc, Limiter::MonotonizedCentral);
-        let o = run_case(20.0, 0.5, flux, limiter, Internal::Hugoniot, 40_000, 100, 0.0);
+        // The default positivity clip would keep this case physical.
+        let recon = ReconstructionConfig::unlimited();
+        let o = run_case(20.0, 0.5, flux, limiter, Internal::Hugoniot, 40_000, 100, 0.0, recon);
         assert!(o.nonphysical && !o.stable);
         assert_eq!((o.stop_reason, o.steps_done), ("nonphysical", 100));
     }

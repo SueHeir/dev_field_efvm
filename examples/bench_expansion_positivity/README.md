@@ -158,9 +158,9 @@ by this benchmark at full `f64` precision and also committed under
 | test | what it establishes |
 |---|---|
 | `the_recorded_failing_cell_is_itself_physical` | the cell and every neighbour mean are physical, so a bad face state is a reconstruction defect and not a bad input: `M = 10.73`, 3.0 % thermal energy |
-| `the_default_reconstruction_fails_on_the_recorded_stencil` | today's default gives `ρ_face = 0.1469 > 0` and `p_face = −6.193 < 0`, to the digits the benchmark printed |
+| `the_unlimited_reconstruction_fails_on_the_recorded_stencil` | conserved variables without the clip give `ρ_face = 0.1469 > 0` and `p_face = −6.193 < 0`, to the digits the benchmark printed |
 | `minmod_survives_the_recorded_stencil...` | the sibling's controlled two-way diagnosis, reproduced as arithmetic on one stencil instead of a 9612-step march |
-| `every_option_keeps_the_recorded_stencil_positive` | all five non-default options keep **all six** face states positive at the same MC limiter |
+| `every_option_keeps_the_recorded_stencil_positive` | the five other options keep **all six** face states positive at the same MC limiter |
 | `the_clip_holds_its_stated_floors_on_the_recorded_stencil` | the clip's guarantee is quantitative, at floors from 1 % to 50 % |
 | `the_clip_actually_binds_on_the_recorded_stencil` | non-vacuity: `0 < θ < 1`, so the previous test is not passing on a clip that does nothing |
 | `a_linear_field_is_reconstructed_exactly_by_every_option` | **the limiter is unchanged on a smooth field**: a field exactly linear in its own reconstruction variables is reproduced to 1e-12 relative, and `θ = 1` |
@@ -174,6 +174,10 @@ by this benchmark at full `f64` precision and also committed under
 `ReconstructionConfig::unlimited()` is the `conserved` column: it registers `compute_slopes_system` and
 `muscl_flux_system`, which the generalised path reproduces **bitwise** (the test above). Where the clip does not
 act, the two give the same bits.
+
+The default covers `MusclPlugin` and `AxisymFluxPlugin`. It does not reach code that computes its own slopes:
+`bench_underexpanded_jet`, the two duct cases of the carbuncle benchmarks, and second-order plugins that other
+crates define for their own equations, such as porous flow.
 
 `bench_prandtl_meyer`, `bench_riemann_suite` and `bench_carbuncle` were **not
 edited** — they are owned by concurrent work. They were re-run *read-only* under
