@@ -42,20 +42,28 @@ STAG_DIR = OUT_DIR / "stagline"
 LOG_DIR = OUT_DIR / "log"
 PLOTS_DIR = HERE / "plots"
 
+# Seconds. Only a safety net against a run that hangs: a case should end by being steady or
+# at its `max_steps`, so that its verdict does not depend on the speed of the machine.
+MAX_SECS = 340000
+
+# The steadiness test: length of its window, and when a run counts as never settling.
+STEADY_WINDOW_FT = 5.0
+MAX_FLOWTHROUGHS = 100.0
+
 # Pre-declared 10-case matrix (5 TP + 5 CP control).
 CASES = [
     # Thermally-perfect NASA-9 dry air
-    {"tag": "tp_ausm_r10", "eos": "tp", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": 180, "sample_every": 100},
-    {"tag": "tp_ausm_r20", "eos": "tp", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": 600, "sample_every": 150},
-    {"tag": "tp_ausm_r40", "eos": "tp", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 1800, "sample_every": 200},
-    {"tag": "tp_ausm_r80", "eos": "tp", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 4200, "sample_every": 200},
-    {"tag": "tp_rusanov_r40", "eos": "tp", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 1800, "sample_every": 200},
+    {"tag": "tp_ausm_r10", "eos": "tp", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": MAX_SECS, "sample_every": 100},
+    {"tag": "tp_ausm_r20", "eos": "tp", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": MAX_SECS, "sample_every": 150},
+    {"tag": "tp_ausm_r40", "eos": "tp", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "tp_ausm_r80", "eos": "tp", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "tp_rusanov_r40", "eos": "tp", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
     # Calorically-perfect ideal-gas control (gamma = 1.4)
-    {"tag": "cp_ausm_r10", "eos": "cp", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": 180, "sample_every": 100},
-    {"tag": "cp_ausm_r20", "eos": "cp", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": 360, "sample_every": 150},
-    {"tag": "cp_ausm_r40", "eos": "cp", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 1200, "sample_every": 200},
-    {"tag": "cp_ausm_r80", "eos": "cp", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 3000, "sample_every": 200},
-    {"tag": "cp_rusanov_r40", "eos": "cp", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 1200, "sample_every": 200},
+    {"tag": "cp_ausm_r10", "eos": "cp", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": MAX_SECS, "sample_every": 100},
+    {"tag": "cp_ausm_r20", "eos": "cp", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": MAX_SECS, "sample_every": 150},
+    {"tag": "cp_ausm_r40", "eos": "cp", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "cp_ausm_r80", "eos": "cp", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "cp_rusanov_r40", "eos": "cp", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
 ]
 
 # Pre-declared pass bands (fixed before running the solver; never widened).
@@ -141,6 +149,7 @@ def run_one_case(case: dict, host: str = "auto") -> tuple[str, int]:
         f"--min-flowthroughs {case['min_ft']} "
         f"--max-steps {case['max_steps']} "
         f"--max-secs {case['max_secs']} "
+        f"--steady-window-ft {STEADY_WINDOW_FT} --max-flowthroughs {MAX_FLOWTHROUGHS} "
         f"--sample-every {case['sample_every']} "
         f"--tag {tag} "
         f"--out-json {rel_json} "
@@ -435,6 +444,24 @@ def grade_all() -> dict:
             "standoff_ratio": p_rus["standoff_midrho_ratio"],
             "q0_ratio": p_rus["q0_ratio"],
         }
+
+    # A gate that reads a run which did not end as steady fails, and says which.
+    fine, medium = ["tp_ausm_r80", "cp_ausm_r80"], ["tp_ausm_r40", "cp_ausm_r40"]
+    reads = {
+        "G1": fine,
+        "G2": fine,
+        "G3": fine + medium,
+        "G4": fine + ["tp_ausm_r40"],
+        "G5": fine + medium,
+        "G6": ["tp_ausm_r80", "tp_ausm_r40"],
+        "G7": ["tp_rusanov_r40", "cp_rusanov_r40"],
+    }
+    for name, gate in gates.items():
+        stops = {t: records[t]["stop_reason"] for t in reads[name[:2]] if t in records}
+        not_settled = {t: stop for t, stop in stops.items() if stop != "steady"}
+        if not_settled:
+            gate["verdict"] = "FAIL"
+            gate["not_settled"] = not_settled
 
     n_pass = sum(1 for g in gates.values() if g["verdict"] == "PASS")
     n_total = len(gates)

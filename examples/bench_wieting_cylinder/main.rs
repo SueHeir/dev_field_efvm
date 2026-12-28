@@ -26,6 +26,7 @@ use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SlopeLimiter,
     SolverConfig, SolverPlugin, SolverState,
 };
+use field_efvm_steady::{largest, Settled, SettledRule, SettledTest};
 use field_efvm_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
@@ -75,6 +76,8 @@ struct Args {
     max_steps: usize,
     max_secs: f64,
     steady_tol: f64,
+    steady_window_ft: f64,
+    max_flowthroughs: f64,
     sample_every: usize,
     tag: String,
     out_json: PathBuf,
@@ -95,6 +98,8 @@ fn parse_args() -> Args {
     let mut max_steps = 200_000usize;
     let mut max_secs = 600.0f64;
     let mut steady_tol = 5e-3f64;
+    let mut steady_window_ft = 5.0f64;
+    let mut max_flowthroughs = 100.0f64;
     let mut sample_every = 200usize;
     let mut tag = "pilot".to_string();
     let mut out_json = PathBuf::from("out.json");
@@ -152,6 +157,14 @@ fn parse_args() -> Args {
                 i += 1;
                 max_secs = argv[i].parse().expect("bad --max-secs");
             }
+            "--steady-window-ft" => {
+                i += 1;
+                steady_window_ft = argv[i].parse().expect("bad --steady-window-ft");
+            }
+            "--max-flowthroughs" => {
+                i += 1;
+                max_flowthroughs = argv[i].parse().expect("bad --max-flowthroughs");
+            }
             "--steady-tol" => {
                 i += 1;
                 steady_tol = argv[i].parse().expect("bad --steady-tol");
@@ -191,6 +204,8 @@ fn parse_args() -> Args {
         max_steps,
         max_secs,
         steady_tol,
+        steady_window_ft,
+        max_flowthroughs,
         sample_every,
         tag,
         out_json,
@@ -537,9 +552,14 @@ fn main() {
 
     let t0 = Instant::now();
     let mut stop_reason = "max_steps";
-    let mut p0_hist: Vec<f64> = Vec::new();
-    let mut q0_hist: Vec<f64> = Vec::new();
-    let window_len = 10usize;
+    let rule = SettledRule {
+        window: args.steady_window_ft,
+        tolerance: args.steady_tol,
+        earliest: args.min_flowthroughs,
+        latest: args.max_flowthroughs,
+        ..Default::default()
+    };
+    let mut settled = SettledTest::<2>::new(rule);
     let mut full_steps = 0usize;
 
     for step in 1..=args.max_steps {
@@ -581,22 +601,14 @@ fn main() {
             let (p0, q0, t_s0) =
                 sample_surface_at_angle(&sampler_ctx, &cyl, 0.0, 1.5)
                     .unwrap_or((f64::NAN, f64::NAN, f64::NAN));
-            p0_hist.push(p0);
-            q0_hist.push(q0);
-
-            let (ptp_p, ptp_q) = if p0_hist.len() >= window_len {
-                let ps = &p0_hist[p0_hist.len() - window_len..];
-                let qs = &q0_hist[q0_hist.len() - window_len..];
-                let p_min = ps.iter().copied().fold(f64::INFINITY, f64::min);
-                let p_max = ps.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                let p_mean = ps.iter().sum::<f64>() / window_len as f64;
-                let q_min = qs.iter().copied().fold(f64::INFINITY, f64::min);
-                let q_max = qs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                let q_mean = qs.iter().sum::<f64>() / window_len as f64;
-                ((p_max - p_min) / p_mean.abs().max(1e-30), (q_max - q_min) / q_mean.abs().max(1e-30))
-            } else {
-                (f64::INFINITY, f64::INFINITY)
+            let pressure = |th: f64| {
+                sample_surface_at_angle(&sampler_ctx, &cyl, th, 1.5).map_or(f64::NAN, |at| at.0)
             };
+            let asymmetry = largest((1..=90).map(|deg| {
+                (pressure(f64::from(deg)) - pressure(-f64::from(deg))).abs() / p0.abs()
+            }));
+            let verdict = settled.push(fts, [p0, q0], asymmetry);
+            let [ptp_p, ptp_q] = settled.spread();
 
             let wall_s = t0.elapsed().as_secs_f64();
             if step % (args.sample_every * 5) == 0 || step == args.sample_every {
@@ -606,11 +618,8 @@ fn main() {
                 );
             }
 
-            if fts >= args.min_flowthroughs
-                && ptp_p <= args.steady_tol
-                && ptp_q <= args.steady_tol
-            {
-                stop_reason = "steady";
+            if verdict != Settled::NotYet {
+                stop_reason = if verdict == Settled::Yes { "steady" } else { "not_settled" };
                 break;
             }
             if wall_s >= args.max_secs {
@@ -709,19 +718,7 @@ fn main() {
     let (n_clamped, n_ghosts) = ghost_clamp_fraction(&state, &ghosts, &gas);
     let clamped_frac = if n_ghosts > 0 { n_clamped as f64 / n_ghosts as f64 } else { 0.0 };
 
-    let (ptp_p_final, ptp_q_final) = if p0_hist.len() >= window_len {
-        let ps = &p0_hist[p0_hist.len() - window_len..];
-        let qs = &q0_hist[q0_hist.len() - window_len..];
-        let p_min = ps.iter().copied().fold(f64::INFINITY, f64::min);
-        let p_max = ps.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        let p_mean = ps.iter().sum::<f64>() / window_len as f64;
-        let q_min = qs.iter().copied().fold(f64::INFINITY, f64::min);
-        let q_max = qs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        let q_mean = qs.iter().sum::<f64>() / window_len as f64;
-        ((p_max - p_min) / p_mean.abs().max(1e-30), (q_max - q_min) / q_mean.abs().max(1e-30))
-    } else {
-        (f64::NAN, f64::NAN)
-    };
+    let [ptp_p_final, ptp_q_final] = settled.spread();
 
     if let Some(csv_path) = &args.out_profile_csv {
         if let Some(parent) = csv_path.parent() {
@@ -770,6 +767,13 @@ fn main() {
          \x20 \"dy_max_m\": {},\n\
          \x20 \"aspect_ratio_stag\": {},\n\
          \x20 \"cfl\": {},\n\
+         \x20 \"min_flowthroughs\": {},\n\
+         \x20 \"steady_tol\": {},\n\
+         \x20 \"steady_window_ft\": {},\n\
+         \x20 \"max_flowthroughs\": {},\n\
+         \x20 \"sample_every\": {},\n\
+         \x20 \"max_steps\": {},\n\
+         \x20 \"max_secs\": {},\n\
          \x20 \"arch\": {:?},\n\
          \x20 \"stop_reason\": {:?},\n\
          \x20 \"steps\": {},\n\
@@ -811,6 +815,13 @@ fn main() {
         json_num(dy_max),
         json_num(dy_min / dx_stag),
         json_num(args.cfl),
+        json_num(args.min_flowthroughs),
+        json_num(args.steady_tol),
+        json_num(args.steady_window_ft),
+        json_num(args.max_flowthroughs),
+        args.sample_every,
+        args.max_steps,
+        json_num(args.max_secs),
         arch,
         stop_reason,
         full_steps,

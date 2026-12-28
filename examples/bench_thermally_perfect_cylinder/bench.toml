@@ -11,4 +11,4 @@ col2 = '''analytical (NASA-9 thermally-perfect RH / 2-D Fay-Riddell) + experimen
 col3 = '''full (10-case sweep)'''
 evidence = "transcript"
 transcript_note = "Transcribed from examples/bench_thermally_perfect_cylinder/README.md (x86_64-linux, release)."
-result = '''**FAIL recorded (5 PASS, 2 FAIL of 7 gates)** — 0 clamped ghosts across all 10 cases; all 5 physics-coupling gates PASS (T_TP=2023.4 K [+0.28%], T_TP/T_CP=0.8947 vs 0.8914); honest G1 wall_cap and G6 UniformMesh BL-resolution FAILs.'''
+result = '''**FAIL recorded (6 PASS, 1 FAIL of 7 gates)** — 0 clamped ghosts across all 10 cases; all 5 physics-coupling gates PASS (T_TP=2018.9 K [+0.07%], T_TP/T_CP=0.8927 vs 0.8914); G1 PASS with all cases steady; honest G6 UniformMesh BL-resolution FAIL.'''

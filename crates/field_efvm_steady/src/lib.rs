@@ -91,6 +91,9 @@
 //! before touching `CfdState`. `examples/bench_local_time_stepping` gates both
 //! halves of that claim bitwise.
 
+mod settled;
+pub use settled::{largest, Settled, SettledRule, SettledTest};
+
 use std::marker::PhantomData;
 
 use field_efvm_eos::{Eos, EosResource, Prandtl, Viscosity};

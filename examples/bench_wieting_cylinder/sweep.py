@@ -38,30 +38,38 @@ PROF_DIR = OUT_DIR / "profiles"
 LOG_DIR = OUT_DIR / "log"
 PLOTS_DIR = HERE / "plots"
 
+# Seconds. Only a safety net against a run that hangs: a case should end by being steady or
+# at its `max_steps`, so that its verdict does not depend on the speed of the machine.
+MAX_SECS = 340000
+
+# The steadiness test: length of its window, and when a run counts as never settling.
+STEADY_WINDOW_FT = 5.0
+MAX_FLOWTHROUGHS = 100.0
+
 # Pre-declared case matrix (14 cases: 7 Arm A isothermal + 7 Arm B adiabatic).
 CASES = [
     # Arm A: Primary cold isothermal wall (T_w = 530 R = 294.44 K)
-    {"tag": "iso_ausm_fo_r10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": 120, "sample_every": 100},
-    {"tag": "iso_ausm_fo_r20", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": 240, "sample_every": 150},
-    {"tag": "iso_ausm_fo_r40", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "iso_ausm_fo_r80", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 2400, "sample_every": 200},
-    {"tag": "iso_ausm_muscl_r40", "wall": "isothermal", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "iso_rusanov_fo_r40", "wall": "isothermal", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "iso_hllc_fo_r40", "wall": "isothermal", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
+    {"tag": "iso_ausm_fo_r10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": MAX_SECS, "sample_every": 100},
+    {"tag": "iso_ausm_fo_r20", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": MAX_SECS, "sample_every": 150},
+    {"tag": "iso_ausm_fo_r40", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "iso_ausm_fo_r80", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "iso_ausm_muscl_r40", "wall": "isothermal", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "iso_rusanov_fo_r40", "wall": "isothermal", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "iso_hllc_fo_r40", "wall": "isothermal", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
     # Arm B: Diagnostic control (adiabatic viscous wall, Sutherland + Pr=0.72)
-    {"tag": "adi_ausm_fo_r10", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": 120, "sample_every": 100},
-    {"tag": "adi_ausm_fo_r20", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": 240, "sample_every": 150},
-    {"tag": "adi_ausm_fo_r40", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "adi_ausm_fo_r80", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": 1500, "sample_every": 200},
-    {"tag": "adi_ausm_muscl_r40", "wall": "adiabatic", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "adi_rusanov_fo_r40", "wall": "adiabatic", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
-    {"tag": "adi_hllc_fo_r40", "wall": "adiabatic", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": 600, "sample_every": 200},
+    {"tag": "adi_ausm_fo_r10", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 10, "cfl": 0.4, "min_ft": 8.0, "max_steps": 60000, "max_secs": MAX_SECS, "sample_every": 100},
+    {"tag": "adi_ausm_fo_r20", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 20, "cfl": 0.4, "min_ft": 8.0, "max_steps": 100000, "max_secs": MAX_SECS, "sample_every": 150},
+    {"tag": "adi_ausm_fo_r40", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "adi_ausm_fo_r80", "wall": "adiabatic", "scheme": "ausm_fo", "r_cells": 80, "cfl": 0.4, "min_ft": 8.0, "max_steps": 250000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "adi_ausm_muscl_r40", "wall": "adiabatic", "scheme": "ausm_muscl", "r_cells": 40, "cfl": 0.3, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "adi_rusanov_fo_r40", "wall": "adiabatic", "scheme": "rusanov_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
+    {"tag": "adi_hllc_fo_r40", "wall": "adiabatic", "scheme": "hllc_fo", "r_cells": 40, "cfl": 0.4, "min_ft": 8.0, "max_steps": 160000, "max_secs": MAX_SECS, "sample_every": 200},
     # Arm C: Wall-clustered stretched UniformMesh (x_edges/y_edges) cold isothermal wall
     # pushing stagnation Re_cell from 487 (uniform R/dx=80) toward Klopfer & Yee (Re_cell <= 3).
-    {"tag": "str_ausm_fo_re100", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 100.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 300000, "max_secs": 600, "sample_every": 250},
-    {"tag": "str_ausm_fo_re30", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 30.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 600000, "max_secs": 1200, "sample_every": 500},
-    {"tag": "str_ausm_fo_re10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 10.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 1500000, "max_secs": 1800, "sample_every": 1000},
-    {"tag": "str_ausm_fo_re3", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 3.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 3000000, "max_secs": 2400, "sample_every": 2000},
+    {"tag": "str_ausm_fo_re100", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 100.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 300000, "max_secs": MAX_SECS, "sample_every": 250},
+    {"tag": "str_ausm_fo_re30", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 30.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 600000, "max_secs": MAX_SECS, "sample_every": 500},
+    {"tag": "str_ausm_fo_re10", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 10.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 1500000, "max_secs": MAX_SECS, "sample_every": 1000},
+    {"tag": "str_ausm_fo_re3", "wall": "isothermal", "scheme": "ausm_fo", "r_cells": 0, "stretched_re_cell": 3.0, "stretch_ratio": 1.10, "dx_max_r": 40.0, "dy_min_r": 80.0, "dy_max_r": 20.0, "cfl": 0.4, "min_ft": 8.0, "max_steps": 3000000, "max_secs": MAX_SECS, "sample_every": 2000},
 ]
 
 # Pre-declared pass bands (fixed before running the solver; never widened).
@@ -157,6 +165,7 @@ def launch_case(c: dict, host: str = "auto") -> tuple[dict, subprocess.Popen, ob
         f"--min-flowthroughs {c['min_ft']} "
         f"--max-steps {c['max_steps']} "
         f"--max-secs {c['max_secs']} "
+        f"--steady-window-ft {STEADY_WINDOW_FT} --max-flowthroughs {MAX_FLOWTHROUGHS} "
         f"--sample-every {c['sample_every']} "
         f"--out-json {rel_json} "
         f"--out-profile-csv {rel_csv}"
@@ -183,7 +192,7 @@ def launch_case(c: dict, host: str = "auto") -> tuple[dict, subprocess.Popen, ob
 def cmd_run(only_tags: list[str] | None = None) -> None:
     selected = [c for c in CASES if (only_tags is None or c["tag"] in only_tags)]
     # Schedule longest cases first so both Macs finish together.
-    selected.sort(key=lambda c: -c["max_secs"])
+    selected.sort(key=lambda c: -c["max_steps"])
     active = []
     queue = list(selected)
     rc_any = 0
@@ -267,6 +276,15 @@ def richardson_gci(f1: float, f2: float, f3: float, r: float = 2.0) -> tuple[flo
 
 def finite_or_none(v: float) -> float | None:
     return v if (v is not None and math.isfinite(v)) else None
+
+
+def require_settled(gate: dict, runs: list[dict]) -> dict:
+    """Fail `gate` if a run that it reads did not end as steady, and say which."""
+    open_runs = [f"{r['tag']} stop={r['stop_reason']}" for r in runs if r["stop_reason"] != "steady"]
+    if open_runs:
+        gate["verdict"] = "FAIL"
+        gate["measured"] += "; NOT SETTLED: " + ", ".join(open_runs)
+    return gate
 
 
 def grade_arm(prefix: str, records: dict, ref: dict, include_heat: bool) -> tuple[dict, dict]:
@@ -371,6 +389,9 @@ def grade_arm(prefix: str, records: dict, ref: dict, include_heat: bool) -> tupl
             "measured": f"q0={q0_str} (vs FR {q0_fr_err*100:+.1f}%, vs TM {q0_tm_err*100:+.1f}%, |q80-q40|/q80={q0_inc*100:.1f}%)",
             "band": f"|q80-q40|/q80 <= {BANDS['G6_q0_grid_inc']*100:.0f}%, |vs FR| <= {BANDS['G6_q0_rel_fr']*100:.0f}%, |vs TM| <= {BANDS['G6_q0_rel_tm']*100:.0f}%",
         }
+    for name, gate in gates.items():
+        reads = {"G4": [r20, r40, r80], "G6": [r20, r40, r80]}.get(name[:2], [r80])
+        require_settled(gate, reads)
     return (gates, gc)
 
 
@@ -466,6 +487,8 @@ def grade_arm_stretched(records: dict, ref: dict) -> tuple[dict, dict]:
         "measured": f"q0={q0_str} (vs FR {q0_fr_err*100:+.1f}%, vs TM {q0_tm_err*100:+.1f}%, |q_fin-q_prev|/q_fin={q0_inc*100:.1f}%)",
         "band": f"inc <= {BANDS['G6_q0_grid_inc']*100:.0f}%, |vs FR| <= {BANDS['G6_q0_rel_fr']*100:.0f}%, |vs TM| <= {BANDS['G6_q0_rel_tm']*100:.0f}%",
     }
+    for name, gate in gates.items():
+        require_settled(gate, [prev, fin] if name[:2] in ("G4", "G6") else [fin])
     return (gates, gc)
 
 
