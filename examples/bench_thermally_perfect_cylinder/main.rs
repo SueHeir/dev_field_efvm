@@ -36,7 +36,7 @@ use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState, ThermallyPerfectGasPlugin,
 };
-use field_efvm_steady::{Settled, SettledRule, SettledTest};
+use field_efvm_steady::{largest, Settled, SettledRule, SettledTest};
 use field_efvm_state::{CfdState, PrimVar, SolidMask};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
@@ -670,9 +670,9 @@ fn main() {
             let pressure = |th: f64| {
                 sample_surface_at_angle(&mesh, &state, &mask, &*eos_res.0, visc, pr, th, sample_offset).map_or(f64::NAN, |at| at.0)
             };
-            let asymmetry = (1..=90)
-                .map(|deg| (pressure(f64::from(deg)) - pressure(-f64::from(deg))).abs() / p0.abs())
-                .fold(0.0, f64::max);
+            let asymmetry = largest((1..=90).map(|deg| {
+                (pressure(f64::from(deg)) - pressure(-f64::from(deg))).abs() / p0.abs()
+            }));
             let verdict = settled.push(fts, [p0, q0], asymmetry);
             let [ptp_p, ptp_q] = settled.spread();
 

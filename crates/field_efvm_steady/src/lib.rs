@@ -92,7 +92,7 @@
 //! halves of that claim bitwise.
 
 mod settled;
-pub use settled::{Settled, SettledRule, SettledTest};
+pub use settled::{largest, Settled, SettledRule, SettledTest};
 
 use std::marker::PhantomData;
 

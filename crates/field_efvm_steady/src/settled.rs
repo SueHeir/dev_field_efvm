@@ -24,6 +24,11 @@ impl Default for SettledRule {
     }
 }
 
+/// The largest of `values` and zero, or NaN if one of them is missing: `f64::max` would drop it.
+pub fn largest(values: impl IntoIterator<Item = f64>) -> f64 {
+    values.into_iter().fold(0.0, |a: f64, b| if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) })
+}
+
 /// What [`SettledTest::push`] says about the run so far.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Settled {
@@ -43,9 +48,9 @@ struct Sample<const N: usize> {
 /// Decides whether a flow with `N` watched values has settled.
 ///
 /// It has when every value stays within the tolerance over the last window, and the
-/// asymmetry is not growing towards the tolerance. A symmetric flow can look constant for a
-/// long time while an asymmetry grows out of round-off. The growth of the last two windows,
-/// carried on to [`SettledRule::latest`], tells whether that will matter.
+/// asymmetry is known in the last two and not growing towards the tolerance. A symmetric
+/// flow can look constant for a long time while an asymmetry grows out of round-off. Its
+/// growth, carried on to [`SettledRule::latest`], tells whether that will matter.
 #[derive(Clone, Debug)]
 pub struct SettledTest<const N: usize> {
     rule: SettledRule,
@@ -69,12 +74,14 @@ impl<const N: usize> SettledTest<N> {
         }
         let peak = |from: f64, to: f64| {
             let inside = self.samples.iter().filter(|s| s.at > from && s.at <= to);
-            inside.map(|s| s.asymmetry).fold(0.0, f64::max)
+            largest(inside.map(|s| s.asymmetry))
         };
         let (before, now) = (peak(at - 2.0 * window, at - window), peak(at - window, at));
         let factor = now / before;
-        let matters = now > growth * before
-            && !(now * factor.powf((latest - at) / window) <= tolerance);
+        let known = before.is_finite() && now.is_finite();
+        let matters = !known
+            || now > growth * before
+                && !(now * factor.powf((latest - at) / window) <= tolerance);
         let full = at >= earliest.max(2.0 * window);
         if full && !matters && self.spread().iter().all(|s| *s <= tolerance) {
             Settled::Yes
@@ -164,5 +171,22 @@ mod tests {
     #[test]
     fn a_missing_value_is_not_settled() {
         assert_eq!(run(|_| (f64::NAN, 0.0)).0, Settled::Never);
+    }
+
+    #[test]
+    fn a_missing_asymmetry_is_not_settled() {
+        for missing in [f64::NAN, f64::INFINITY] {
+            assert_eq!(run(|_| (1.0, missing)).0, Settled::Never, "always {missing}");
+        }
+        let once = |t: f64| if (4.9..5.1).contains(&t) { f64::NAN } else { 0.0 };
+        assert_eq!(run(|t| (1.0, once(t))).0, Settled::Yes);
+        assert!(run(|t| (1.0, once(t))).1 > 14.0, "the gap must leave both windows first");
+    }
+
+    #[test]
+    fn the_largest_value_does_not_hide_a_missing_one() {
+        assert_eq!(largest([1.0, 3.0, 2.0]), 3.0);
+        assert_eq!(largest([]), 0.0);
+        assert!(largest([1.0, f64::NAN, 2.0]).is_nan());
     }
 }
