@@ -159,6 +159,7 @@ fn restart_continues_the_crater(stop_after: usize) {
             step: s.step,
             rk_stage: s.rk_stage,
             on_unusable: s.on_unusable,
+            fixed_check_every: s.fixed_check_every,
         });
         let from = first.get_resource_ref::<FieldRegistry>().unwrap();
         let from = from.expect::<CfdState>("CfdState");

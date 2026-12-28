@@ -49,8 +49,8 @@
 
 use field_efvm_eos::{Eos, EosResource, Prandtl, Viscosity};
 use field_efvm_solver::{
-    diffusive_lambda, diffusive_lambda_turbulent, directional_cell_sizes, AxisymAxes, CflScan,
-    SolverConfig, SolverState,
+    diffusive_lambda, diffusive_lambda_turbulent, directional_cell_sizes, first_unusable,
+    AxisymAxes, CflScan, SolverConfig, SolverState,
 };
 use field_efvm_state::{CfdState, EddyViscosity, SolidMask, TurbulentPrandtl};
 use field_core::FieldRegistry;
@@ -147,7 +147,14 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
         return; // dt is held constant across a step's substages
     }
     if let Some(dt) = config.fixed_dt {
-        sstate.dt = dt;
+        let eos: &dyn Eos = &*eos.0;
+        sstate.set_fixed_step(dt, eos, &*comm.0, || {
+            let state = reg.expect::<CfdState>("CfdState not registered");
+            let mask = reg.get::<SolidMask>();
+            let owned = |&c: &usize| mesh.is_local_cell(c) && mesh.cell_volume(c) > 0.0;
+            let cells = (0..mesh.n_cells_total()).filter(owned);
+            first_unusable(cells, &*mesh, &state.u, mask.as_deref(), eos)
+        });
         return;
     }
     let state = reg.expect::<CfdState>("CfdState not registered");

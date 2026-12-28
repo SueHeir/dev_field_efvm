@@ -2,9 +2,9 @@
 
 use std::any::TypeId;
 
-use field_core::Vec3;
+use field_core::{FvMesh, Vec3};
 use field_efvm_eos::Eos;
-use field_efvm_state::ConsVar;
+use field_efvm_state::{ConsVar, SolidMask};
 use grass_app::App;
 use grass_mpi::CommBackend;
 
@@ -89,6 +89,27 @@ fn share_cell(
     Some((x.map(sum), u))
 }
 
+/// Whether the CFL systems can use a cell with sound speed `a` and CFL rate `lambda`.
+#[inline]
+fn usable(u: &ConsVar, a: f64, lambda: f64) -> bool {
+    u.rho > 0.0 && a > 0.0 && lambda.is_finite()
+}
+
+/// The first unusable fluid cell in the order of `cells`, judged by its state alone.
+pub fn first_unusable<M: FvMesh>(
+    cells: impl IntoIterator<Item = usize>,
+    mesh: &M,
+    u: &[ConsVar],
+    mask: Option<&SolidMask>,
+    eos: &dyn Eos,
+) -> Option<(Vec3, ConsVar)> {
+    let bad = |&c: &usize| {
+        let (a, [vx, vy, vz]) = (eos.sound_speed(&u[c]), u[c].velocity());
+        !usable(&u[c], a, vx.abs() + vy.abs() + vz.abs() + a) && !mask.is_some_and(|m| m.solid[c])
+    };
+    cells.into_iter().find(bad).map(|c| (mesh.cell_centroid(c), u[c]))
+}
+
 /// The largest CFL rate over owned cells, and the first fluid cell without one.
 #[derive(Default)]
 pub struct CflScan {
@@ -111,7 +132,7 @@ impl CflScan {
         solid: bool,
         at: impl FnOnce() -> Vec3,
     ) {
-        if u.rho > 0.0 && a > 0.0 && lambda.is_finite() {
+        if usable(u, a, lambda) {
             self.lambda_max = self.lambda_max.max(lambda);
         } else if !solid && self.unusable.is_none() {
             self.unusable = Some((at(), *u));
@@ -138,11 +159,53 @@ impl CflScan {
         if dt >= 0.0 && dt.is_finite() {
             return;
         }
-        if let OnUnusableState::Record(first) = &mut now.on_unusable {
+        now.report_unusable(self.unusable, dt < 0.0, eos, comm);
+        now.dt = comm.all_reduce_min_f64(usable);
+    }
+}
+
+impl SolverState {
+    /// Sets `dt`, after `scan` has looked for an unusable fluid cell among the owned ones.
+    ///
+    /// Treats one as a CFL-limited step does; collective. Under
+    /// [`OnUnusableState::Record`] the step stays `dt`, and nothing is scanned once one is
+    /// known.
+    ///
+    /// # Panics
+    /// Under [`OnUnusableState::Stop`], on every rank, if any rank found an unusable fluid
+    /// cell.
+    pub fn set_fixed_step(
+        &mut self,
+        dt: f64,
+        eos: &dyn Eos,
+        comm: &dyn CommBackend,
+        scan: impl FnOnce() -> Option<(Vec3, ConsVar)>,
+    ) {
+        self.dt = dt;
+        let every = self.fixed_check_every;
+        if every == 0 || !self.step.is_multiple_of(every) || self.unusable().is_some() {
+            return;
+        }
+        let bad = scan();
+        if comm.all_reduce_min_f64(if bad.is_some() { -1.0 } else { 1.0 }) < 0.0 {
+            self.report_unusable(bad, true, eos, comm);
+        }
+    }
+
+    /// Records or panics about a step without a usable time step. `mine` is the unusable
+    /// cell of this rank, if it has one, and `any` is whether some rank has one.
+    fn report_unusable(
+        &mut self,
+        mine: Option<(Vec3, ConsVar)>,
+        any: bool,
+        eos: &dyn Eos,
+        comm: &dyn CommBackend,
+    ) {
+        let (step, time) = (self.step, self.time);
+        if let OnUnusableState::Record(first) = &mut self.on_unusable {
             if first.is_none() {
-                let (step, time) = (now.step, now.time);
-                *first = Some(UnusableState { step, time, cell: self.unusable });
-                let cell = share_cell(self.unusable, comm);
+                *first = Some(UnusableState { step, time, cell: mine });
+                let cell = share_cell(mine, comm);
                 if comm.rank() == 0 {
                     let what = cell.map_or("no cell has a wave speed".to_string(), |(x, u)| {
                         let p = eos.pressure(&u);
@@ -154,10 +217,9 @@ impl CflScan {
                     );
                 }
             }
-            now.dt = comm.all_reduce_min_f64(usable);
             return;
         }
-        if let Some((x, u)) = self.unusable {
+        if let Some((x, u)) = mine {
             panic!(
                 "no CFL time step: the fluid cell at x = {x:?} on rank {} has a non-finite or \
                  non-positive state (rho = {:e}, p = {:e}, {u:?})",
@@ -167,7 +229,7 @@ impl CflScan {
             );
         }
         assert!(
-            dt >= 0.0,
+            !any,
             "no CFL time step: another rank owns a fluid cell with a non-finite or non-positive state",
         );
         panic!("no CFL time step: no owned cell on any rank has a wave speed");

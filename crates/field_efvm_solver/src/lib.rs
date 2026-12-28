@@ -55,7 +55,7 @@ pub use reconstruct::{
 
 mod cfl_scan;
 pub use cfl_scan::{
-    record_unusable_states, unusable_state, CflScan, OnUnusableState, UnusableState,
+    first_unusable, record_unusable_states, unusable_state, CflScan, OnUnusableState, UnusableState,
 };
 
 mod seam;
@@ -127,8 +127,8 @@ pub struct SolverConfig {
     /// CFL number (used when `fixed_dt` is `None`). Every fluid cell must then have
     /// positive density and pressure: an exact vacuum is not supported.
     pub cfl: f64,
-    /// Override the CFL-computed timestep with a fixed value. No wave speed is
-    /// computed, so a non-finite or non-positive state does not stop the run.
+    /// Override the CFL-computed timestep with a fixed value. The fluid cells are still
+    /// checked, every [`SolverState::fixed_check_every`] steps.
     pub fixed_dt: Option<f64>,
     /// Add the viscous (Navier–Stokes) terms. Bounds the solver to a
     /// `StructuredMesh` and tightens the CFL with the viscous spectral radius.
@@ -149,6 +149,9 @@ pub struct SolverState {
     pub rk_stage: RkStage,
     /// What the CFL systems do about an unusable fluid state.
     pub on_unusable: OnUnusableState,
+    /// Look for an unusable fluid state every this many steps under
+    /// [`SolverConfig::fixed_dt`]; 0 means never.
+    pub fixed_check_every: u64,
 }
 
 impl Default for SolverState {
@@ -159,6 +162,7 @@ impl Default for SolverState {
             step: 0,
             rk_stage: RkStage::First,
             on_unusable: OnUnusableState::Stop,
+            fixed_check_every: 1,
         }
     }
 }
@@ -1781,7 +1785,13 @@ pub fn cfl_generic_system<M: FvMesh>(
         return;
     }
     if let Some(dt) = config.fixed_dt {
-        sstate.dt = dt;
+        let eos: &dyn Eos = &*eos.0;
+        sstate.set_fixed_step(dt, eos, &*comm.0, || {
+            let state = reg.expect::<CfdState>("CfdState not registered");
+            let mask = reg.get::<SolidMask>();
+            let cells = (0..mesh.n_cells_total()).filter(|&c| mesh.is_local_cell(c));
+            first_unusable(cells, &*mesh, &state.u, mask.as_deref(), eos)
+        });
         return;
     }
     let state = reg.expect::<CfdState>("CfdState not registered");
@@ -1889,7 +1899,20 @@ pub fn cfl_system<M: StructuredMesh>(
         return; // dt is held constant across a step's substages
     }
     if let Some(dt) = config.fixed_dt {
-        sstate.dt = dt;
+        let eos: &dyn Eos = &*eos.0;
+        sstate.set_fixed_step(dt, eos, &*comm.0, || {
+            let state = reg.expect::<CfdState>("CfdState not registered");
+            let mask = reg.get::<SolidMask>();
+            let [ni, nj, nk] = mesh.dims();
+            let (mesh, mask) = (&*mesh, mask.as_deref());
+            // Memory order is faster; the order of the CFL scan below names the same cell.
+            let rows = (0..nk).flat_map(|k| (0..nj).map(move |j| (j, k)));
+            let cells = rows.flat_map(|(j, k)| (0..ni).map(move |i| mesh.idx(i, j, k)));
+            first_unusable(cells, mesh, &state.u, mask, eos)?;
+            let columns = (0..ni).flat_map(|i| (0..nj).map(move |j| (i, j)));
+            let cells = columns.flat_map(|(i, j)| (0..nk).map(move |k| mesh.idx(i, j, k)));
+            first_unusable(cells, mesh, &state.u, mask, eos)
+        });
         return;
     }
 
