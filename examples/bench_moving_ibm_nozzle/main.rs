@@ -1370,7 +1370,10 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
             }
         }
 
-        let sim_time = app.get_resource_ref::<SolverState>().unwrap().time;
+        let (steps_taken, sim_time) = {
+            let now = app.get_resource_ref::<SolverState>().unwrap();
+            (now.step, now.time)
+        };
         let scan = app.get_resource_ref::<PositivityTripwire>().unwrap().0;
         let tripped = field_efvm_solver::unusable_state(&app).is_some() || scan.tripped();
         let budget = *app.get_resource_ref::<IbmBudget>().unwrap();
@@ -1453,6 +1456,7 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
             budget.n_covered_total,
             budget.n_fresh_total,
             exit_area_err,
+            steps_taken,
         )
     };
 
@@ -1463,7 +1467,7 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
     let json = format!(
         "{{\n  \"gate\": \"axisym_rz\",\n  \"arch\": \"{}\",\n  \"steps\": {},\n  \"normal_interp\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_pz\": {:.3e},\n    \"rel_err_pr\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"revolved_area_rel_err\": {:.6},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"exit_area_rel_err\": {:.3e},\n    \"hoop_source_pr\": {:.6e},\n    \"max_swirl\": {:.3e},\n    \"tripped\": {},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"conservative_redist\": {{\n    \"max_closure_err\": {:.3e},\n    \"rel_err_rho\": {:.3e},\n    \"rel_err_pz\": {:.3e},\n    \"rel_err_pr\": {:.3e},\n    \"rel_err_e\": {:.3e},\n    \"revolved_area_rel_err\": {:.6},\n    \"mdot_meas\": {:.6},\n    \"mdot_analytic\": {:.6},\n    \"mdot_rel_err\": {:.6},\n    \"thrust_meas\": {:.6},\n    \"thrust_analytic\": {:.6},\n    \"thrust_rel_err\": {:.6},\n    \"exit_area_rel_err\": {:.3e},\n    \"hoop_source_pr\": {:.6e},\n    \"max_swirl\": {:.3e},\n    \"tripped\": {},\n    \"n_covered\": {},\n    \"n_fresh\": {},\n    \"pass\": {}\n  }},\n  \"wall_secs\": {:.2},\n  \"verdict\": \"{}\"\n}}\n",
         host_arch(),
-        n_steps,
+        r_norm.19.min(r_cons.19),
         r_norm.1, r_norm.2, r_norm.3, r_norm.4, r_norm.5,
         r_norm.6, r_norm.7, r_norm.8, r_norm.9, r_norm.10, r_norm.11, r_norm.12,
         r_norm.18, r_norm.13, r_norm.14, r_norm.15, r_norm.16, r_norm.17, r_norm.0,

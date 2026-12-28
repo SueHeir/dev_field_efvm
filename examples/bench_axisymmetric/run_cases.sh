@@ -9,7 +9,12 @@ mkdir -p examples/bench_axisymmetric/out
 printf '%s\n' "$@" | xargs -P "$jobs" -I{} bash -c '
   IFS=: read -r m t n <<< "{}"
   o=examples/bench_axisymmetric/out/cone_m${m}_t${t}_n${n}
+  rm -f "${o}.json.tmp"
   ./target/release/examples/bench_axisym_cone --mach "$m" --theta-deg "$t" --nr "$n" \
-      --flux muscl_hllc --max-seconds 600 --json "${o}.json" > "${o}.log" 2>&1
-  echo "case {} rc=$?"
+      --flux muscl_hllc --max-seconds 600 --json "${o}.json.tmp" > "${o}.log.tmp" 2>&1
+  rc=$?
+  echo "case {} rc=$rc"
+  # A crash leaves the record of an earlier run as it is.
+  [ "$rc" -le 1 ] && mv "${o}.json.tmp" "${o}.json" && mv "${o}.log.tmp" "${o}.log" && exit "$rc"
+  echo "FAIL case {}: no record" && exit 1
 '

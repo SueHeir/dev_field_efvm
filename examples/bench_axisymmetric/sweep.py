@@ -35,15 +35,39 @@ def sh(cmd, log):
     return rc
 
 
+def run_case(tag, cmd):
+    """Run one case; return its tag, its exit code and whether it left a record.
+
+    The record and the log go to temporary names and replace those of an earlier run only
+    if the case finished (0 = PASS or WITHHELD, 1 = FAIL). A crash changes neither.
+    """
+    new = {ext: os.path.join(OUT, f"{tag}.{ext}.tmp") for ext in ("json", "log")}
+    if os.path.exists(new["json"]):
+        os.remove(new["json"])
+    rc = sh([*cmd, "--json", new["json"]], new["log"])
+    try:
+        with open(new["json"]) as f:
+            json.load(f)
+    except (OSError, ValueError):
+        return tag, rc, False
+    if rc not in (0, 1):
+        return tag, rc, False
+    for ext, path in new.items():
+        os.replace(path, os.path.join(OUT, f"{tag}.{ext}"))
+    return tag, rc, True
+
+
 def run_cone(m, t, nr, jobs_cap):
-    tag = f"cone_m{m}_t{t}_n{nr}"
-    rc = sh(
+    return run_case(
+        f"cone_m{m}_t{t}_n{nr}",
         [CONE, "--mach", str(m), "--theta-deg", str(t), "--nr", str(nr),
-         "--flux", "muscl_hllc", "--max-seconds", str(jobs_cap),
-         "--json", os.path.join(OUT, tag + ".json")],
-        os.path.join(OUT, tag + ".log"),
-    )
-    return tag, rc
+         "--flux", "muscl_hllc", "--max-seconds", str(jobs_cap)])
+
+
+def load_record(path):
+    """A record, with NaN for every value that the case did not measure."""
+    with open(path) as f:
+        return {k: math.nan if v is None else v for k, v in json.load(f).items()}
 
 
 def main():
@@ -62,15 +86,24 @@ def main():
                 sys.exit(f"missing {b}; cargo build --release --example "
                          f"bench_axisym_freestream --example bench_axisym_cone")
         print("# gate 1: free-stream / quiescent preservation")
-        sh([FREE, "--json", os.path.join(OUT, "freestream.json")],
-           os.path.join(OUT, "freestream.log"))
+        crashed = []
+        tag, rc, finished = run_case("freestream", [FREE])
+        if not finished:
+            crashed.append((tag, rc))
         print("# Taylor-Maccoll reference self-check")
         sh([CONE, "--self-check"], os.path.join(OUT, "tm_self_check.log"))
         print(f"# gate 2 ladder: nr = {a.nr}, {a.jobs} concurrent cases")
         work = [(m, t, nr) for nr in a.nr for m in MACHS for t in THETAS]
         with ThreadPoolExecutor(max_workers=a.jobs) as ex:
-            for tag, rc in ex.map(lambda w: run_cone(*w, a.max_seconds), work):
+            for tag, rc, finished in ex.map(lambda w: run_cone(*w, a.max_seconds), work):
                 print(f"  {tag}: rc={rc}")
+                if not finished:
+                    crashed.append((tag, rc))
+        if crashed:
+            for tag, rc in crashed:
+                print(f"FAIL  {tag}: ended with code {rc} and no record, see out/{tag}.log.tmp")
+            print(f"# {len(crashed)} case(s) crashed. Earlier records are kept and not graded.")
+            return 1
 
     # ── collect ─────────────────────────────────────────────────────────────
     with open(os.path.join(OUT, "freestream.json")) as f:
@@ -79,7 +112,7 @@ def main():
     print(f"GATE 1 free-stream/quiescent preservation: "
           f"{'PASS' if fsj['pass'] else 'FAIL'}  "
           f"(band {fsj['band']:.1e}, {len(fsj['cases'])} cases, "
-          f"worst E = {max(c['e_all'] for c in fsj['cases']):.2e})")
+          f"worst E = {max((c['e_all'] for c in fsj['cases'] if c['finite']), default=math.nan):.2e})")
 
     cases = {}
     for nr in a.nr:
@@ -87,8 +120,7 @@ def main():
             for t in THETAS:
                 p = os.path.join(OUT, f"cone_m{m}_t{t}_n{nr}.json")
                 if os.path.exists(p):
-                    with open(p) as f:
-                        cases[(m, t, nr)] = json.load(f)
+                    cases[(m, t, nr)] = load_record(p)
 
     print()
     print("GATE 2 Taylor-Maccoll cone")
@@ -119,7 +151,7 @@ def main():
                         ord_val = math.log2(prev / c["l1_smooth"])
                         order = f"{ord_val:6.2f}"
                         last_order = ord_val
-                    prev = c["l1_smooth"]
+                    prev = c["l1_smooth"]  # NaN for a lost run, so the next rung has no order
                     p1_worst_abs_ep = max(p1_worst_abs_ep, abs(c["e_p"]))
                     if abs(c["e_p"]) <= c["band_p"]:
                         p1_pass += 1
@@ -189,6 +221,8 @@ def main():
         json.dump(summary, f, indent=2)
         f.write("\n")
 
+    lost = int(not fsj["pass"] or any(not c["finite"] for c in cases.values()))
+
     # ── plot ────────────────────────────────────────────────────────────────
     try:
         import matplotlib
@@ -196,7 +230,7 @@ def main():
         import matplotlib.pyplot as plt
     except ImportError:
         print("# matplotlib unavailable; plots skipped")
-        return
+        return lost
 
     # Each (M, theta_c) column is plotted at its OWN finest completed rung, not
     # at the globally finest one: with the M = 4 and M = 8 nr = 160 cases
@@ -303,7 +337,8 @@ def main():
         f2.savefig(os.path.join(PLOTS, "cone_m2_t10_shock_angle_ladder.png"), dpi=130)
         print(f"# wrote {os.path.join(PLOTS, 'cone_m2_t10_shock_angle_ladder.png')}")
     print(f"# wrote {os.path.join(PLOTS, 'cone_taylor_maccoll.png')}")
+    return lost
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

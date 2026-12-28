@@ -120,7 +120,7 @@ use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, Supersonic
 use field_efvm_diag::{detect_features, ScaleJumpRule};
 use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_solver::{IdealGasPlugin, IntegratorPlugin, SlopeLimiter, SolverConfig, SolverState};
-use field_efvm_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_core::{
     BoundarySide, CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, StructuredMesh,
     UniformMeshConfig,
@@ -344,7 +344,52 @@ fn main() {
     let st = reg.get::<CfdState>().unwrap();
     let [ni, nj, _] = mesh.dims();
 
-    let mut finite = field_efvm_solver::unusable_state(&app).is_none();
+    // Writes the record. `null` stands for a value that was not measured.
+    let write_record = |measured: [f64; 7], finite: bool, verdict: &str| {
+        if json_path.is_empty() {
+            return;
+        }
+        let num = |v: f64| if v.is_finite() { format!("{v:e}") } else { "null".to_string() };
+        let [p_surf_mean, e_p, beta_num, beta_spread, l1_all, l1_smooth, resid_orders] = measured;
+        let body = format!(
+            "{{\"gate\":\"axisym_cone\",\"mach\":{mach},\"theta_deg\":{theta_deg},\"nr\":{nr},\
+             \"nx\":{nx},\"n_cells\":{n_cells},\"d\":{d:e},\"flux\":\"{scheme}\",\"hoop\":{hoop},\
+             \"beta_ref_deg\":{:e},\"p_wall_ref\":{:e},\"m_wall_ref\":{:e},\"cp_wall_ref\":{:e},\
+             \"p_surf_num\":{},\"e_p\":{},\"beta_num_deg\":{},\
+             \"beta_spread_deg\":{},\"l1_all\":{},\"l1_smooth\":{},\
+             \"resid_orders\":{},\"steps\":{steps_done},\"t_final\":{t_final:e},\
+             \"wall_s\":{wall_s:e},\"stop_reason\":\"{stop_reason}\",\"finite\":{finite},\
+             \"band_p\":{band_p:e},\"band_beta_deg\":{band_beta_deg:e},\"verdict\":\"{verdict}\"}}\n",
+            tm.beta.to_degrees(),
+            tm.p_wall_over_p1,
+            tm.m_wall,
+            tm.cp_wall,
+            num(p_surf_mean),
+            num(e_p),
+            num(beta_num.to_degrees()),
+            num(beta_spread.to_degrees()),
+            num(l1_all),
+            num(l1_smooth),
+            num(resid_orders),
+        );
+        std::fs::write(&json_path, body).expect("write --json");
+        println!("# wrote {json_path}");
+    };
+    // A lost flow has nothing to measure, and the shock detector needs finite densities.
+    let physical = |u: &ConsVar| {
+        u.rho > 0.0 && u.rho.is_finite() && u.rho_e.is_finite() && eos.pressure(u) > 0.0
+    };
+    let owned = || (0..ni).flat_map(|i| (0..nj).map(move |j| (i, j)));
+    if field_efvm_solver::unusable_state(&app).is_some()
+        || !owned().all(|(i, j)| physical(&st.u[mesh.idx(i, j, 0)]))
+    {
+        let verdict = "FAIL(nonphysical)";
+        write_record([f64::NAN; 7], false, verdict);
+        println!("# VERDICT: {verdict} after {steps_done} steps");
+        std::process::exit(1);
+    }
+
+    let mut finite = true;
     let (z0, z1) = (0.5 * l_axial, 0.9 * l_axial);
 
     // Per-cell physical (z, r) and theta.
@@ -384,8 +429,8 @@ fn main() {
     let mut r_shock_of_col: Vec<(f64, f64)> = Vec::new();
     for i in 0..ni {
         let (z, _, _) = phys(i, 0);
-        if z < z0 || z > z1 || !finite {
-            continue; // the detector needs a finite profile
+        if z < z0 || z > z1 {
+            continue;
         }
         let mut rs = Vec::with_capacity(nj);
         let mut fs_rho = Vec::with_capacity(nj);
@@ -455,10 +500,6 @@ fn main() {
         f64::NAN
     };
 
-    let [p_surf_mean, e_p, beta_num, beta_spread, l1_all, l1_smooth, resid_orders] =
-        [p_surf_mean, e_p, beta_num, beta_spread, l1_all, l1_smooth, resid_orders]
-            .map(|v| field_efvm_solver::nan_if_unusable(&app, v));
-
     let withheld = stop_reason == "wall_clock";
     let p1 = e_p.abs() <= band_p;
     let p2 = (beta_num - tm.beta).to_degrees().abs() <= band_beta_deg;
@@ -491,26 +532,7 @@ fn main() {
     println!("L1(p)/p_inf: all = {l1_all:.6e}  smooth(excl. 3 cells at shock) = {l1_smooth:.6e}");
     println!("# VERDICT: {verdict}");
 
-    if !json_path.is_empty() {
-        let body = format!(
-            "{{\"gate\":\"axisym_cone\",\"mach\":{mach},\"theta_deg\":{theta_deg},\"nr\":{nr},\
-             \"nx\":{nx},\"n_cells\":{n_cells},\"d\":{d:e},\"flux\":\"{scheme}\",\"hoop\":{hoop},\
-             \"beta_ref_deg\":{:e},\"p_wall_ref\":{:e},\"m_wall_ref\":{:e},\"cp_wall_ref\":{:e},\
-             \"p_surf_num\":{p_surf_mean:e},\"e_p\":{e_p:e},\"beta_num_deg\":{:e},\
-             \"beta_spread_deg\":{:e},\"l1_all\":{l1_all:e},\"l1_smooth\":{l1_smooth:e},\
-             \"resid_orders\":{resid_orders:e},\"steps\":{steps_done},\"t_final\":{t_final:e},\
-             \"wall_s\":{wall_s:e},\"stop_reason\":\"{stop_reason}\",\"finite\":{finite},\
-             \"band_p\":{band_p:e},\"band_beta_deg\":{band_beta_deg:e},\"verdict\":\"{verdict}\"}}\n",
-            tm.beta.to_degrees(),
-            tm.p_wall_over_p1,
-            tm.m_wall,
-            tm.cp_wall,
-            beta_num.to_degrees(),
-            beta_spread.to_degrees(),
-        );
-        std::fs::write(&json_path, body).expect("write --json");
-        println!("# wrote {json_path}");
-    }
+    write_record([p_surf_mean, e_p, beta_num, beta_spread, l1_all, l1_smooth, resid_orders], finite, verdict);
     if verdict.starts_with("FAIL") {
         std::process::exit(1);
     }

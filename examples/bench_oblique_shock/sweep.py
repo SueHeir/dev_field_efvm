@@ -43,6 +43,9 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "_sweeplib"))
+from sweeplib import not_rewritten, record_stamps  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 RESULTS = os.path.join(HERE, "results")
@@ -1210,11 +1213,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--run", action="store_true", help="run every case before judging")
     args = ap.parse_args()
+    table = load_table()
     if args.run:
+        before = record_stamps(os.path.join(RESULTS, f"{r['label']}.json") for r in table)
         rc = run_all()
         if rc != 0:
             print(f"run_matrix.sh exited {rc}", file=sys.stderr)
-    table = load_table()
+        if not_rewritten(before):
+            return 1
     found = {}
     for r in table:
         d = load_json(r["label"])

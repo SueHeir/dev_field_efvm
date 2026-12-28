@@ -993,7 +993,12 @@ fn run_gate3(gates: &mut Vec<GateResult>) {
 
     let (diff_cp_r, _, diff_cp_t) = l1_rel_diff(&cp_run.profile, &hllc.profile);
     let (diff_tp_r, _, diff_tp_t) = l1_rel_diff(&tp_run.profile, &hllc.profile);
-    let g3c_pass = diff_cp_t > 0.02 && diff_tp_t > 0.02 && diff_cp_r > 0.10;
+    let g3c_pass = !hllc.tripped
+        && !tp_run.tripped
+        && !cp_run.tripped
+        && diff_cp_t > 0.02
+        && diff_tp_t > 0.02
+        && diff_cp_r > 0.10;
     gates.push(GateResult {
         id: "G3c_shock_tube_real_gas_sensitivity".into(),
         passed: g3c_pass,

@@ -991,6 +991,31 @@ def load_json(path: Path | str) -> dict | None:
         return None
 
 
+def record_stamps(paths) -> dict[Path, tuple[int, int] | None]:
+    """The time and size of each record in *paths* (``None`` if absent), taken before a run."""
+    def stamp(p: Path) -> tuple[int, int] | None:
+        try:
+            st = p.stat()
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size
+    return {Path(p): stamp(Path(p)) for p in paths}
+
+
+def not_rewritten(before: dict[Path, tuple[int, int] | None]) -> list[str]:
+    """Names of the records that the run since :func:`record_stamps` did not write.
+
+    A case that crashed or was killed leaves the record of an earlier run in place. Grading
+    that file would pass an old result off as the new one; the exit code cannot tell, because
+    an honest FAIL exits non-zero too. Prints each such case as a FAIL.
+    """
+    now = record_stamps(before)
+    old = sorted(p.name for p, was in before.items() if now[p] is None or now[p] == was)
+    for name in old:
+        print(f"FAIL  {name}: not written by this run; an earlier record is kept, not graded")
+    return old
+
+
 def load_json_dir(directory: Path | str, pattern: str = "*.json") -> dict[str, dict]:
     """Load every valid JSON file matching *pattern* in *directory*, keyed by stem."""
     d = Path(directory)

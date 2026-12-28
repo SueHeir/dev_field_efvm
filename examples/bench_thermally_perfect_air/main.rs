@@ -770,7 +770,7 @@ fn main() {
         ),
     });
 
-    let g1d_pass = st_cp.l1_t_rel > 0.02;
+    let g1d_pass = !st_cp.tripped && st_cp.l1_t_rel > 0.02;
     gates.push(GateResult {
         id: "G1d_cp_control_sensitivity",
         passed: g1d_pass,
