@@ -46,6 +46,10 @@ PLOTS_DIR = HERE / "plots"
 # at its `max_steps`, so that its verdict does not depend on the speed of the machine.
 MAX_SECS = 340000
 
+# The steadiness test: length of its window, and when a run counts as never settling.
+STEADY_WINDOW_FT = 5.0
+MAX_FLOWTHROUGHS = 100.0
+
 # Pre-declared 10-case matrix (5 TP + 5 CP control).
 CASES = [
     # Thermally-perfect NASA-9 dry air
@@ -145,6 +149,7 @@ def run_one_case(case: dict, host: str = "auto") -> tuple[str, int]:
         f"--min-flowthroughs {case['min_ft']} "
         f"--max-steps {case['max_steps']} "
         f"--max-secs {case['max_secs']} "
+        f"--steady-window-ft {STEADY_WINDOW_FT} --max-flowthroughs {MAX_FLOWTHROUGHS} "
         f"--sample-every {case['sample_every']} "
         f"--tag {tag} "
         f"--out-json {rel_json} "

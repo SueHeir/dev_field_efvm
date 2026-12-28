@@ -7,6 +7,11 @@
 **Record of 2026-12-27:** all ten cases were run again with solver `8dd4c860`. `G1` goes from FAIL to PASS, because
 `tp_ausm_r80` may now run until it is steady. No other verdict changed. See [old and new](#old-and-new-results).
 
+**Proposed steadiness test, records not yet made with it.** The benchmark now calls a run steady when `p0` and `q0`
+each vary by at most 0.5% over the last 5 flow-throughs and the top-to-bottom asymmetry is not growing towards 0.5%
+(`field_efvm_steady::SettledTest`). A run that has not settled after 100 flow-throughs stops as `not_settled`, which
+fails `G1`. The values below come from the old test, ten samples in a row, which stopped some runs too early.
+
 **Limits changed on 2026-12-27.** A case now ends when it is steady or at its `max_steps`. Before, it could also
 end at a wall-clock limit of 120 to 4200 s, so the verdict of `G1` depended on the speed of the machine. The
 clock is now only a safety net of 340000 s against a run that hangs, the same for all cases. No band, tolerance

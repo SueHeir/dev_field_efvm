@@ -42,6 +42,10 @@ PLOTS_DIR = HERE / "plots"
 # at its `max_steps`, so that its verdict does not depend on the speed of the machine.
 MAX_SECS = 340000
 
+# The steadiness test: length of its window, and when a run counts as never settling.
+STEADY_WINDOW_FT = 5.0
+MAX_FLOWTHROUGHS = 100.0
+
 # Pre-declared case matrix (14 cases: 7 Arm A isothermal + 7 Arm B adiabatic).
 CASES = [
     # Arm A: Primary cold isothermal wall (T_w = 530 R = 294.44 K)
@@ -161,6 +165,7 @@ def launch_case(c: dict, host: str = "auto") -> tuple[dict, subprocess.Popen, ob
         f"--min-flowthroughs {c['min_ft']} "
         f"--max-steps {c['max_steps']} "
         f"--max-secs {c['max_secs']} "
+        f"--steady-window-ft {STEADY_WINDOW_FT} --max-flowthroughs {MAX_FLOWTHROUGHS} "
         f"--sample-every {c['sample_every']} "
         f"--out-json {rel_json} "
         f"--out-profile-csv {rel_csv}"
