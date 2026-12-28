@@ -619,6 +619,12 @@ fn main() {
         }
         full_steps = step;
 
+        if let Some(bad) = field_efvm_solver::unusable_state(&app) {
+            stop_reason = "non_finite";
+            eprintln!("[{}] NON-FINITE after step {} (t={:.3e} s)", args.tag, bad.step, bad.time);
+            break;
+        }
+
         if step % args.sample_every == 0 || step == args.max_steps {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -628,9 +634,7 @@ fn main() {
             let ss = app.get_resource_ref::<SolverState>().unwrap();
             let fts = ss.time / t_ft;
 
-            if field_efvm_solver::unusable_state(&app).is_some()
-                || !check_fluid_finite(&mesh, &state, &mask)
-            {
+            if !check_fluid_finite(&mesh, &state, &mask) {
                 stop_reason = "non_finite";
                 eprintln!("[{}] NON-FINITE at step {} (ft={:.2})", args.tag, step, fts);
                 break;
