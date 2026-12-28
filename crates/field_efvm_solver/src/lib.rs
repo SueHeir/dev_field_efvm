@@ -2217,12 +2217,7 @@ impl<M: CartesianMesh> MusclPlugin<M> {
     }
     /// Select the reconstruction **variables** and the positivity slope clip.
     ///
-    /// The default, [`ReconstructionConfig::default`], is conserved variables
-    /// with no clip — today's scheme — and selecting it registers the historical
-    /// [`compute_slopes_system`] / [`muscl_flux_system`] pair verbatim. Anything
-    /// else registers the generalised pass in [`reconstruct`]. See that module
-    /// for why the options exist and what each one does to the measured
-    /// expansion failure.
+    /// The default is conserved variables with the clip. See [`reconstruct`].
     pub fn with_reconstruction(mut self, recon: ReconstructionConfig) -> Self {
         self.recon = recon;
         self
@@ -2239,22 +2234,10 @@ impl<M: CartesianMesh> Plugin for MusclPlugin<M> {
     fn build(&self, app: &mut App) {
         app.add_resource(RiemannFluxResource(self.flux.clone()));
         app.add_resource(self.limiter);
-        // The `CFD_RECONSTRUCTION` / `CFD_POSITIVITY_CLIP` escape hatch is read
-        // here and nowhere else, so that a benchmark this PR must not edit can
-        // still be re-run under an alternative reconstruction. Unset — which is
-        // how every committed script and result in this repo leaves it — this is
-        // the identity function.
-        let recon = self.recon.with_env_override();
-        if recon.is_legacy() && !self.force_general {
-            // Byte-for-byte the historical path: same systems, same resource, so
-            // the default is not a reimplementation of the old scheme but the old
-            // scheme. `reconstruct::conserved_mode_reproduces_the_legacy_rhs_bitwise`
-            // shows the generalised path agrees with it exactly anyway.
-            app.add_resource(MusclSlopes::default());
-            app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::PreFlux);
-            app.add_update_system(muscl_flux_system::<M>, MeshScheduleSet::Flux);
+        if self.force_general {
+            app.add_plugins(reconstruct::ReconPlugin::<M> { cfg: self.recon, _marker: PhantomData });
         } else {
-            app.add_plugins(reconstruct::ReconPlugin::<M> { cfg: recon, _marker: PhantomData });
+            add_muscl_systems::<M>(app, self.recon);
         }
     }
     fn provides(&self) -> Vec<&str> {
@@ -2262,6 +2245,21 @@ impl<M: CartesianMesh> Plugin for MusclPlugin<M> {
     }
     fn requires(&self) -> Vec<&str> {
         vec!["field_efvm_state", "eos", "mesh"]
+    }
+}
+
+/// Adds the slope pass and the MUSCL sweep for `recon`, as every second-order flux plugin does.
+///
+/// The environment variables of [`ReconstructionConfig::with_env_override`] act here.
+/// The caller adds the [`SlopeLimiter`] and the [`RiemannFluxResource`].
+pub fn add_muscl_systems<M: CartesianMesh>(app: &mut App, recon: ReconstructionConfig) {
+    let recon = recon.with_env_override();
+    if recon.is_legacy() {
+        app.add_resource(MusclSlopes::default());
+        app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::PreFlux);
+        app.add_update_system(muscl_flux_system::<M>, MeshScheduleSet::Flux);
+    } else {
+        app.add_plugins(reconstruct::ReconPlugin::<M> { cfg: recon, _marker: PhantomData });
     }
 }
 

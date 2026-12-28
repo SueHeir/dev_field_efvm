@@ -7,7 +7,7 @@
 # three are stronger -- up to p1/p2 = 372.6, 15.6x past it.
 #
 # Six options: {conserved, primitive, characteristic} x {clip off, clip on}.
-# `conserved` with the clip off is today's default scheme and is the baseline.
+# `conserved` with the clip off was the default scheme when the record was made and is the baseline.
 #
 # Every run has a wall-clock cap, so the matrix cannot outrun its budget; a run
 # that hits it is recorded with stop_reason = wall_clock_cap, which is NOT a

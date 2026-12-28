@@ -24,17 +24,16 @@ if [ "${1:-}" = "-j" ]; then JOBS="$2"; shift 2; fi
 ROOT=examples/bench_expansion_positivity/crossruns
 OPTIONS="conserved primitive characteristic conserved_clip primitive_clip characteristic_clip"
 
-# Map an option name onto the two environment variables. `conserved` with the
-# clip off is today's DEFAULT, so it is run with both variables UNSET -- that is
-# what makes it a control for the override machinery itself and not just for
-# the reconstruction: if the banner appears in its log, the hatch leaked.
+# Map an option name onto the two environment variables. `conserved_clip` is the
+# DEFAULT, so it is run with both variables UNSET: if the banner appears in its
+# log, the hatch leaked.
 set_env() {
   unset CFD_RECONSTRUCTION CFD_POSITIVITY_CLIP
   case "$1" in
-    conserved)            : ;;
-    primitive)            export CFD_RECONSTRUCTION=primitive ;;
-    characteristic)       export CFD_RECONSTRUCTION=characteristic ;;
-    conserved_clip)       export CFD_RECONSTRUCTION=conserved      CFD_POSITIVITY_CLIP=on ;;
+    conserved)            export CFD_POSITIVITY_CLIP=off ;;
+    primitive)            export CFD_RECONSTRUCTION=primitive      CFD_POSITIVITY_CLIP=off ;;
+    characteristic)       export CFD_RECONSTRUCTION=characteristic CFD_POSITIVITY_CLIP=off ;;
+    conserved_clip)       : ;;
     primitive_clip)       export CFD_RECONSTRUCTION=primitive      CFD_POSITIVITY_CLIP=on ;;
     characteristic_clip)  export CFD_RECONSTRUCTION=characteristic CFD_POSITIVITY_CLIP=on ;;
     *) echo "crossrun.sh: unknown option '$1'" >&2; return 64 ;;

@@ -270,13 +270,11 @@ impl<M: StructuredMesh> Plugin for PositivityTripwirePlugin<M> {
 /// least `rho_frac` of the cell's density and `p_frac` of its pressure, so it is
 /// strictly positive whenever the cell itself is.
 ///
-/// `enabled: false` is the default and means **the clip is not applied at all** —
-/// not "applied with loose floors". Today's committed numbers are produced with
-/// it off.
+/// The clip is on by default. [`PositivityClip::off`] means that it is not applied at all.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct PositivityClip {
-    /// Apply the clip at all. Default `false`.
+    /// Apply the clip at all. Default `true`.
     pub enabled: bool,
     /// Minimum reconstructed `ρ_face / ρ_cell`. Must be in `(0, 1)`.
     pub rho_frac: f64,
@@ -290,7 +288,7 @@ pub struct PositivityClip {
 
 impl Default for PositivityClip {
     fn default() -> Self {
-        Self { enabled: false, rho_frac: 0.1, p_frac: 0.1, max_halvings: 24 }
+        Self { enabled: true, rho_frac: 0.1, p_frac: 0.1, max_halvings: 24 }
     }
 }
 
@@ -306,7 +304,12 @@ impl PositivityClip {
     /// cell — which, in a smooth fan, it never does: measured on the smooth-field
     /// test below, `θ = 1` in every cell.
     pub fn on() -> Self {
-        Self { enabled: true, ..Self::default() }
+        Self::default()
+    }
+
+    /// No clip. A strong shock or expansion can then reconstruct a negative pressure.
+    pub fn off() -> Self {
+        Self { enabled: false, ..Self::default() }
     }
 
     /// The clip, on, with explicit floors.
@@ -442,13 +445,24 @@ pub fn admissible_theta(u: ConsVar, s: &ConsVar) -> f64 {
 /// axis's slope so the half-cell reconstructions it feeds `muscl_flux_system`
 /// have positive density and positive pressure, and zero slopes inside any
 /// immersed solid cells (`SolidMask`, when registered).
+///
+/// The older of two guards. [`PositivityClip`] is the default and does not need this system;
+/// use it only with [`ReconstructionConfig::unlimited`](crate::ReconstructionConfig::unlimited).
+///
+/// # Panics
+/// If there is no slope buffer: the clip limits the slopes already, or the flux is first order.
 pub fn slope_positivity_guard_system<M: FvMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
-    mut slopes: ResMut<MusclSlopes>,
+    slopes: Option<ResMut<MusclSlopes>>,
     mut stats: ResMut<SlopeGuardStats>,
 ) {
+    let mut slopes = slopes.expect(
+        "slope_positivity_guard_system has no slopes to limit: either PositivityClip limits \
+         them already, or the flux is first order. Remove the system, or select a second-order \
+         flux with ReconstructionConfig::unlimited()",
+    );
     let n = mesh.n_cells_total();
     assert_eq!(
         slopes.0.len(),
@@ -715,13 +729,12 @@ mod tests {
         assert!(!face_state_is_positive(&nanrho, &eos, 0.1, 1.0e4), "NaN density must be rejected");
     }
 
-    /// The default clip is **off**, and `on()` keeps the documented floors. The
-    /// default is what every committed number in this repo was produced with.
+    /// The default clip is on, with the documented floors.
     #[test]
-    fn the_clip_is_off_by_default() {
+    fn the_clip_is_on_by_default() {
         let _mpi = cfd_test_harness::serialize_mpi();
         let d = PositivityClip::default();
-        assert!(!d.enabled);
+        assert!(d.enabled && !PositivityClip::off().enabled);
         assert_eq!(d.rho_frac, 0.1);
         assert_eq!(d.p_frac, 0.1);
         let on = PositivityClip::on();

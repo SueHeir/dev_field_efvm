@@ -265,7 +265,7 @@ fn plenum_sst_system(
 
 // ─── Positivity-admissible slope guard + solid-cell slope zeroing ────────────
 
-use field_efvm_solver::{slope_positivity_guard_system, SlopeGuardStats};
+use field_efvm_solver::{slope_positivity_guard_system, ReconstructionConfig, SlopeGuardStats};
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
 
@@ -788,7 +788,10 @@ fn main() {
         }
     }
 
-    app.add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc().with_muscl(limiter))
+    app.add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc()
+            .with_muscl(limiter)
+            // slope_positivity_guard_system limits these slopes instead of the default clip.
+            .with_reconstruction(ReconstructionConfig::unlimited()))
         .add_plugins(AxisymmetricSolverPlugin::<AxisymmetricMesh>::new(
             SolverConfig {
                 cfl,

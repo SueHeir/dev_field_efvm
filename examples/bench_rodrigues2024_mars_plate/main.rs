@@ -233,7 +233,7 @@ fn nozzle_inflow_ghost_system(
 
 // ─── Positivity-admissible slope guard ───────────────────────────────────────
 
-use field_efvm_solver::{slope_positivity_guard_system, SlopeGuardStats};
+use field_efvm_solver::{slope_positivity_guard_system, ReconstructionConfig, SlopeGuardStats};
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
 
@@ -590,7 +590,10 @@ fn main() {
                 .with(BoundarySide::ZLo, SlipWall)
                 .with(BoundarySide::ZHi, SlipWall),
         ))
-        .add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc().with_muscl(limiter))
+        .add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc()
+            .with_muscl(limiter)
+            // slope_positivity_guard_system limits these slopes instead of the default clip.
+            .with_reconstruction(ReconstructionConfig::unlimited()))
         .add_plugins(AxisymmetricSolverPlugin::<AxisymmetricMesh>::new(
             SolverConfig {
                 cfl,

@@ -401,7 +401,7 @@ def write_results_md(recs, checks):
     L.append("")
     L.append("`PASS (x)` = completed its flow-through budget, with `x` the normalised")
     L.append("`L1(p)` in the measurement annulus. The `conserved` column with the clip")
-    L.append("off **is today's default scheme**.")
+    L.append("off **was the default scheme when this record was made**.")
     L.append("")
     L.append(matrix_table(recs))
     L.append("")

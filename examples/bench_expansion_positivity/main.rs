@@ -80,7 +80,7 @@ fn option_by_name(name: &str) -> Option<ReconstructionConfig> {
     };
     Some(ReconstructionConfig {
         vars,
-        clip: if clip { PositivityClip::on() } else { PositivityClip::default() },
+        clip: if clip { PositivityClip::on() } else { PositivityClip::off() },
     })
 }
 

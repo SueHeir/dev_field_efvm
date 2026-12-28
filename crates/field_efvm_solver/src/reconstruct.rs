@@ -29,7 +29,7 @@
 //! only 4.9 % of its total energy left to lose before `p ≤ 0`, while the slopes
 //! of `ρe` and of `m` are each of order the full cell-to-cell variation.
 //!
-//! Three selectable answers are offered here, all **off by default**:
+//! Three answers are offered here. The last one, the clip, is **on by default**:
 //!
 //! * [`ReconstructVars::Primitive`] — limit and extrapolate `(ρ, u, v, w, p, T)`
 //!   instead. Pressure is then reconstructed *directly* and linearly, so it can
@@ -45,18 +45,13 @@
 //!   the cell's own `ρ` and `p`. This is a **guarantee**, not a heuristic, and it
 //!   composes with any of the three variable sets.
 //!
-//! # What is default, and why nothing moves
+//! # What is default
 //!
-//! [`ReconstructionConfig::default`] is `Conserved` + clip off, and when that is
-//! what is selected [`crate::MusclPlugin`] registers the **pre-existing**
-//! [`crate::compute_slopes_system`] / [`crate::muscl_flux_system`] pair, byte for
-//! byte the code that produced every committed number in this repo. The
-//! generalised systems in this module are registered only when a non-default
-//! option is asked for. The test `conserved_mode_reproduces_the_legacy_rhs_bitwise`
-//! then shows that the generalised path, set to `Conserved` with the clip off,
-//! reproduces the legacy RHS **bitwise** — so the two paths are the same scheme
-//! and not merely similar ones, and the dispatch above is belt and braces rather
-//! than a second scheme hiding behind a default.
+//! [`ReconstructionConfig::default`] is `Conserved` with the clip on. Where the clip does not
+//! act, the result is bitwise that of [`ReconstructionConfig::unlimited`], which selects
+//! [`crate::compute_slopes_system`] / [`crate::muscl_flux_system`]: the test
+//! `conserved_mode_reproduces_the_legacy_rhs_bitwise` shows that the two paths agree.
+//! The clip keeps the **face** states physical. It does not prove that the cells stay so.
 //!
 //! # Component order
 //!
@@ -133,6 +128,11 @@ pub struct ReconstructionConfig {
 }
 
 impl ReconstructionConfig {
+    /// Conserved variables without the clip.
+    pub fn unlimited() -> Self {
+        Self { vars: ReconstructVars::Conserved, clip: PositivityClip::off() }
+    }
+
     /// Is this exactly the historical scheme — conserved variables, no clip?
     ///
     /// [`crate::MusclPlugin`] uses this to decide whether to register the legacy
@@ -180,7 +180,7 @@ impl ReconstructionConfig {
             let v = v.trim().to_ascii_lowercase();
             if !v.is_empty() {
                 self.clip = match v.as_str() {
-                    "off" | "0" | "false" => PositivityClip::default(),
+                    "off" | "0" | "false" => PositivityClip::off(),
                     "on" | "1" | "true" => PositivityClip::on(),
                     other => {
                         let f: f64 = other.parse().unwrap_or_else(|e| {
@@ -418,8 +418,10 @@ fn clip_scale_for_cell(
         return 0.0;
     }
     let cc = [0.0f64; 3];
+    // A face without a slope has the state of the cell, which passes.
+    let sloped = slope.map(|s| s.0 != [0.0; 6]);
     let acceptable = |theta: f64| -> bool {
-        for axis in 0..3 {
+        for axis in (0..3).filter(|&axis| sloped[axis]) {
             for sgn in [1.0f64, -1.0] {
                 let mut fc = [0.0f64; 3];
                 fc[axis] = sgn;
@@ -927,7 +929,7 @@ mod tests {
     fn cfg(vars: ReconstructVars, clip: bool) -> ReconstructionConfig {
         ReconstructionConfig {
             vars,
-            clip: if clip { PositivityClip::on() } else { PositivityClip::default() },
+            clip: if clip { PositivityClip::on() } else { PositivityClip::off() },
         }
     }
 
@@ -963,14 +965,14 @@ mod tests {
         );
     }
 
-    /// **The defect, as arithmetic.** Today's default reconstruction, on the
+    /// **The defect, as arithmetic.** The unlimited conserved scheme, on the
     /// measured stencil, hands the Riemann solver a face state with `p < 0`.
     ///
     /// This is a regression test on the *diagnosis*: if a future change to the
     /// conserved path makes this stencil survive, the failure this module exists
     /// to fix has moved and the rest of these tests are measuring the wrong thing.
     #[test]
-    fn the_default_reconstruction_fails_on_the_recorded_stencil() {
+    fn the_unlimited_reconstruction_fails_on_the_recorded_stencil() {
         let _mpi = cfd_test_harness::serialize_mpi();
         let eos = IdealGas::air();
         let st = recorded_failing_stencil();
@@ -1016,7 +1018,7 @@ mod tests {
         }
     }
 
-    /// **The fix, as arithmetic.** Every option other than today's default keeps
+    /// **The fix, as arithmetic.** Every option other than the unlimited scheme keeps
     /// *all six* reconstructed face states strictly positive on the measured
     /// failing stencil, at the same monotonized-central limiter that fails.
     #[test]
@@ -1276,7 +1278,7 @@ mod tests {
             ReconstructVars::Primitive,
             ReconstructVars::Characteristic,
         ] {
-            let off = ReconstructionConfig { vars, clip: PositivityClip::default() };
+            let off = ReconstructionConfig { vars, clip: PositivityClip::off() };
             let mut disabled = PositivityClip::on();
             disabled.enabled = false;
             let also_off = ReconstructionConfig { vars, clip: disabled };
@@ -1291,14 +1293,13 @@ mod tests {
         }
     }
 
-    /// The default is the historical scheme, and `MusclPlugin` dispatches on
-    /// exactly that fact.
     #[test]
-    fn the_default_is_the_legacy_scheme() {
+    fn the_default_is_conserved_variables_with_the_clip() {
         let _mpi = cfd_test_harness::serialize_mpi();
-        assert!(ReconstructionConfig::default().is_legacy());
+        assert!(!ReconstructionConfig::default().is_legacy());
+        assert!(ReconstructionConfig::unlimited().is_legacy());
         assert_eq!(ReconstructionConfig::default().vars, ReconstructVars::Conserved);
-        assert!(!ReconstructionConfig::default().clip.enabled);
+        assert!(ReconstructionConfig::default().clip.enabled);
         assert!(!cfg(ReconstructVars::Primitive, false).is_legacy());
         assert!(!cfg(ReconstructVars::Conserved, true).is_legacy());
     }

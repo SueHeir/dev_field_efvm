@@ -121,6 +121,10 @@ fn initial_state(x: Vec3, three_d: bool) -> ConsVar {
     IdealGas::air().prim_to_cons(&PrimVar::new(rho, u, v, w, p, 0.0))
 }
 
+fn unlimited(lim: SlopeLimiter) -> MusclPlugin<UniformMesh> {
+    MusclPlugin::hllc().with_limiter(lim).with_reconstruction(ReconstructionConfig::unlimited())
+}
+
 fn build(case: Case, serial: bool) -> App {
     let mut app = App::new();
     if serial {
@@ -159,10 +163,10 @@ fn build(case: Case, serial: bool) -> App {
             app.add_plugins(FastFluxPlugin::new(Hllc));
         }
         Scheme::Muscl(lim) => {
-            app.add_plugins(MusclPlugin::<UniformMesh>::hllc().with_limiter(lim));
+            app.add_plugins(unlimited(lim));
         }
         Scheme::Guarded(lim) => {
-            app.add_plugins(MusclPlugin::<UniformMesh>::hllc().with_limiter(lim));
+            app.add_plugins(unlimited(lim));
             app.add_resource(SlopeGuardStats::default());
             app.add_update_system(
                 slope_positivity_guard_system::<UniformMesh>,
@@ -174,7 +178,7 @@ fn build(case: Case, serial: bool) -> App {
             let clip = if clip {
                 PositivityClip::with_floors(0.97, 0.97)
             } else {
-                PositivityClip::default()
+                PositivityClip::off()
             };
             app.add_plugins(
                 MusclPlugin::<UniformMesh>::hllc()
