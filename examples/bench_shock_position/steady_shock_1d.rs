@@ -845,6 +845,8 @@ mod tests {
 
     #[test]
     fn a_blown_up_case_is_recorded_not_a_panic() {
+        // The default positivity clip would keep this case physical.
+        std::env::set_var("CFD_POSITIVITY_CLIP", "off");
         let (flux, limiter) = (Flux::Hllc, Limiter::MonotonizedCentral);
         let o = run_case(20.0, 0.5, flux, limiter, Internal::Hugoniot, 40_000, 100, 0.0);
         assert!(o.nonphysical && !o.stable);

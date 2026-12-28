@@ -35,7 +35,8 @@ ladder that benchmark does not have.
 ## What is being gated
 
 Three candidate fixes were added to `crates/cfd_solver` as **selectable
-reconstruction options** (`cfd_solver::reconstruct`), all off by default:
+reconstruction options** (`cfd_solver::reconstruct`). They were off by default when this
+record was made; the clip is now on by default:
 
 | option | what it changes | why it should help |
 |---|---|---|
@@ -50,7 +51,7 @@ predicate the tripwire reports on must be the same predicate**, or a run can be
 clipped and still trip.
 
 The matrix is `{conserved, primitive, characteristic} × {clip off, clip on}` —
-six options — and `conserved` with the clip off **is today's default scheme**, so
+six options — and `conserved` with the clip off **was the default scheme then**, so
 it is the baseline rather than a seventh thing to explain.
 
 ### The mechanism, stated before the sweep ran
@@ -167,23 +168,18 @@ by this benchmark at full `f64` precision and also committed under
 | `the_clip_is_bitwise_inert_when_disabled` | `enabled = false` is bit-identical to no clip |
 | `conserved_mode_reproduces_the_legacy_rhs_bitwise` | **the generalised path in conserved mode IS the legacy path** — bitwise over 20 RK3 steps of a transverse-varying Sod tube that the limiter clips in |
 
-## Nothing committed in this repo moves
+## What the default is now
 
-Two independent reasons, and both are checked:
-
-1. `ReconstructionConfig::default()` is conserved variables with the clip off,
-   and when that is selected `MusclPlugin` registers the **pre-existing**
-   `compute_slopes_system` / `muscl_flux_system` pair verbatim. The default path
-   is not a reimplementation of the old scheme; it is the old scheme.
-2. The generalised path, set to the same configuration, reproduces it **bitwise**
-   (the test above). So `conserved` in this matrix is a real baseline to compare
-   the other options against, rather than a second implementation of one.
+`ReconstructionConfig::default()` is conserved variables with the clip on, the `conserved_clip` column here.
+`ReconstructionConfig::unlimited()` is the `conserved` column: it registers `compute_slopes_system` and
+`muscl_flux_system`, which the generalised path reproduces **bitwise** (the test above). Where the clip does not
+act, the two give the same bits.
 
 `bench_prandtl_meyer`, `bench_riemann_suite` and `bench_carbuncle` were **not
 edited** — they are owned by concurrent work. They were re-run *read-only* under
 the new options through a single documented escape hatch,
 `CFD_RECONSTRUCTION` / `CFD_POSITIVITY_CLIP`, read in exactly one place
-(`MusclPlugin::build`) and only when set, which prints a banner to stderr so an
+(`add_muscl_systems`) and only when set, which prints a banner to stderr so an
 overridden run identifies itself in its own log. No committed script, no CI
 invocation and no result file in this repo sets either variable, and
 `env_override_is_the_identity_when_unset` pins that unset is the identity.

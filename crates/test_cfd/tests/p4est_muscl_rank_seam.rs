@@ -186,9 +186,9 @@ fn muscl_conserves_and_matches_one_rank_across_forest_seams() {
         ("first_order", None),
         (
             "muscl_minmod",
-            Some((SlopeLimiter::Minmod, ReconstructionConfig::default())),
+            Some((SlopeLimiter::Minmod, ReconstructionConfig::unlimited())),
         ),
-        ("muscl_mc", Some((mc, ReconstructionConfig::default()))),
+        ("muscl_mc", Some((mc, ReconstructionConfig::unlimited()))),
         ("muscl_mc_primitive_clipped", Some((mc, clipped))),
     ];
     let reference = std::env::var("SEAM_FOREST_REF").ok();

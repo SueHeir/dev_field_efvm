@@ -3,8 +3,8 @@
 
 use field_efvm_riemann::{Hllc, RiemannFlux, Rusanov};
 use field_efvm_solver::{
-    compute_slopes_system, flux_system, halo_system, muscl_flux_system, update_system,
-    zero_rhs_system, MusclSlopes, RiemannFluxResource, SlopeLimiter, SolverConfig,
+    add_muscl_systems, flux_system, halo_system, update_system, zero_rhs_system, ReconstructionConfig,
+    RiemannFluxResource, SlopeLimiter, SolverConfig,
 };
 use field_efvm_state::{CfdState, ConsVar};
 use field_core::{
@@ -193,17 +193,18 @@ impl<M: AxisymmetricMetrics> Plugin for AxisymStatePlugin<M> {
 pub struct AxisymFluxPlugin<M: CartesianMesh> {
     flux: Arc<dyn RiemannFlux>,
     muscl: Option<SlopeLimiter>,
+    recon: ReconstructionConfig,
     _marker: PhantomData<fn() -> M>,
 }
 
 impl<M: CartesianMesh> AxisymFluxPlugin<M> {
     /// Rusanov (local Lax–Friedrichs), 1st order.
     pub fn rusanov() -> Self {
-        Self { flux: Arc::new(RotatedFlux(Rusanov)), muscl: None, _marker: PhantomData }
+        Self { flux: Arc::new(RotatedFlux(Rusanov)), muscl: None, recon: ReconstructionConfig::default(), _marker: PhantomData }
     }
     /// HLLC, 1st order.
     pub fn hllc() -> Self {
-        Self { flux: Arc::new(RotatedFlux(Hllc)), muscl: None, _marker: PhantomData }
+        Self { flux: Arc::new(RotatedFlux(Hllc)), muscl: None, recon: ReconstructionConfig::default(), _marker: PhantomData }
     }
     /// Add 2nd-order MUSCL reconstruction with the given limiter.
     ///
@@ -216,6 +217,13 @@ impl<M: CartesianMesh> AxisymFluxPlugin<M> {
         self.muscl = Some(limiter);
         self
     }
+
+    /// The reconstruction that [`with_muscl`](Self::with_muscl) uses. The default is that of
+    /// `field_efvm_solver::MusclPlugin`.
+    pub fn with_reconstruction(mut self, recon: ReconstructionConfig) -> Self {
+        self.recon = recon;
+        self
+    }
 }
 
 impl<M: CartesianMesh> Plugin for AxisymFluxPlugin<M> {
@@ -223,10 +231,8 @@ impl<M: CartesianMesh> Plugin for AxisymFluxPlugin<M> {
         app.add_resource(RiemannFluxResource(self.flux.clone()));
         match self.muscl {
             Some(limiter) => {
-                app.add_resource(MusclSlopes::default());
                 app.add_resource(limiter);
-                app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::PreFlux);
-                app.add_update_system(muscl_flux_system::<M>, MeshScheduleSet::Flux);
+                add_muscl_systems::<M>(app, self.recon);
             }
             None => {
                 app.add_update_system(flux_system::<M>, MeshScheduleSet::Flux);

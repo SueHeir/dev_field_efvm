@@ -414,7 +414,7 @@ fn muscl_is_a_plugin_choice_not_a_config_field() {
         for _ in 0..20 {
             app.run();
         }
-        let has_slopes = app.get_resource_ref::<MusclSlopes>().is_some();
+        let has_slopes = app.get_resource_ref::<ReconScratch>().is_some();
         let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
         let state = reg.get::<CfdState>().unwrap();
@@ -431,7 +431,7 @@ fn muscl_is_a_plugin_choice_not_a_config_field() {
     assert!(slopes_muscl, "MusclPlugin must register the slope buffer");
     assert!(
         !slopes_first,
-        "FluxPlugin must not register MusclSlopes — if it does, the two paths are \
+        "FluxPlugin must not register a slope buffer — if it does, the two paths are \
          no longer distinguishable by plugin choice",
     );
     assert!(
@@ -701,4 +701,23 @@ fn equilibrium_air_viscous_isothermal_wall_app_runs() {
         t_near_wall < t_init && t_near_wall > 300.0,
         "expected cooling near 300 K isothermal wall, got T={t_near_wall}"
     );
+}
+
+/// Two guards for the same slopes are an error that says what to do.
+#[test]
+#[should_panic(expected = "two guards for the same slopes")]
+fn the_older_slope_guard_refuses_the_default_clip() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let eos = IdealGas::air();
+    let mut app = App::new();
+    app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg() })
+        .add_plugins(CfdStatePlugin::new(move |_| {
+            eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 1.0e5, 0.0))
+        }))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(MusclPlugin::<UniformMesh>::hllc());
+    app.add_resource(SlopeGuardStats::default());
+    app.add_update_system(slope_positivity_guard_system::<UniformMesh>, MeshScheduleSet::PreFlux);
+    app.prepare();
+    app.run();
 }

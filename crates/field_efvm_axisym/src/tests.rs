@@ -484,3 +484,70 @@ fn cfl_step_is_finite_on_a_physical_state() {
 fn cfl_step_rejects_a_non_finite_cell() {
     cfl_step_with(ConsVar::new(1.0, 50.0, 0.0, 0.0, f64::NAN));
 }
+
+/// Runs a Mach 20 stream onto a dense blob on the axis with the reconstruction
+/// `recon`; returns the step of the first unusable state.
+fn first_unusable_step(recon: field_efvm_solver::ReconstructionConfig) -> Option<u64> {
+    use crate::{AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMeshPlugin, AxisymmetricSolverPlugin};
+    use field_core::FieldRegistryPlugin;
+    use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicOutflow};
+    use field_efvm_solver::{
+        record_unusable_states, unusable_state, IdealGasPlugin, IntegratorPlugin, SlopeLimiter, SolverConfig,
+    };
+    use grass_app::prelude::*;
+    use grass_mpi::{CommResource, SingleProcessComm};
+
+    struct OneProcess;
+    impl Plugin for OneProcess {
+        fn build(&self, app: &mut App) {
+            app.add_resource(CommResource(Box::new(SingleProcessComm::new())));
+        }
+        fn provides(&self) -> Vec<&str> {
+            vec!["comm"]
+        }
+    }
+
+    let gas = IdealGas::air();
+    let start = move |x: [f64; 3]| {
+        let blob = (x[0] - 0.6).hypot(x[1]) < 0.2;
+        let (rho, u) = if blob { (20.0, 0.0) } else { (1.0, 7000.0) };
+        gas.prim_to_cons(&PrimVar::new(rho, u, 0.0, 0.0, 1.0e5, 0.0))
+    };
+    let sides = BoundaryRegistry::default()
+        .with(BoundarySide::XLo, SupersonicOutflow)
+        .with(BoundarySide::XHi, SupersonicOutflow)
+        .with(BoundarySide::YLo, AxisSymmetry)
+        .with(BoundarySide::YHi, SupersonicOutflow)
+        .with_axis(2, SlipWall);
+    let mut app = App::new();
+    app.add_plugins(OneProcess)
+        .add_plugins(FieldRegistryPlugin)
+        .add_plugins(AxisymmetricMeshPlugin::rz(cfg(32, 32)))
+        .add_plugins(AxisymStatePlugin::<AxisymmetricMesh>::new(start))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(sides))
+        .add_plugins(IntegratorPlugin::rk3())
+        .add_plugins(
+            AxisymFluxPlugin::<AxisymmetricMesh>::hllc()
+                .with_muscl(SlopeLimiter::MonotonizedCentral)
+                .with_reconstruction(recon),
+        )
+        .add_plugins(AxisymmetricSolverPlugin::<AxisymmetricMesh>::new(SolverConfig {
+            cfl: 0.3,
+            fixed_dt: None,
+            viscous: false,
+        }));
+    record_unusable_states(&mut app);
+    app.prepare();
+    for _ in 0..3 * 100 {
+        app.run();
+    }
+    unusable_state(&app).map(|bad| bad.step)
+}
+
+#[test]
+fn the_default_second_order_flux_survives_a_strong_shock() {
+    use field_efvm_solver::ReconstructionConfig;
+    assert!(first_unusable_step(ReconstructionConfig::unlimited()).is_some(), "the case tests nothing");
+    assert_eq!(first_unusable_step(ReconstructionConfig::default()), None);
+}
