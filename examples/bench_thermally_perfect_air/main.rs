@@ -174,7 +174,9 @@ fn run_shock_tube(
 
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
-    while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
+    while app.get_resource_ref::<SolverState>().unwrap().time < t_end
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         for _ in 0..3 {
             app.run();
         }
@@ -305,7 +307,9 @@ fn run_piston_normal_shock(m1: f64, thermally_perfect: bool) -> NormalShockMetri
 
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
-    while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
+    while app.get_resource_ref::<SolverState>().unwrap().time < t_end
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         for _ in 0..3 {
             app.run();
         }
@@ -471,6 +475,9 @@ fn run_couette(thermally_perfect: bool, t_wall: f64, u_top: f64, h_chan: f64) ->
         for _ in 0..3 {
             app.run();
         }
+        if field_efvm_solver::unusable_state(&app).is_some() {
+            break;
+        }
         if step % 500 == 0 {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
             let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
@@ -612,7 +619,9 @@ fn run_stagnation_end_wall(thermally_perfect: bool) -> StagnationEndWallMetrics 
 
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
-    while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
+    while app.get_resource_ref::<SolverState>().unwrap().time < t_end
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         for _ in 0..3 {
             app.run();
         }

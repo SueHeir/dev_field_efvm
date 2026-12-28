@@ -429,7 +429,7 @@ fn main() {
         }
         steps_done = step;
 
-        if step % args.sample_every == 0 {
+        if step % args.sample_every == 0 || field_efvm_solver::unusable_state(&app).is_some() {
             let wall_s = t0_wall.elapsed().as_secs_f64();
             let (t_now, finite, p0_now, q0_now) = {
                 let ss = app.get_resource_ref::<SolverState>().unwrap();

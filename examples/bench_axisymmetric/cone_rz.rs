@@ -293,6 +293,10 @@ fn main() {
             let s = app.get_resource_ref::<SolverState>().unwrap();
             (s.time, s.step)
         };
+        if field_efvm_solver::unusable_state(&app).is_some() {
+            stop_reason = "nonphysical";
+            break;
+        }
         if t >= t_end {
             break;
         }

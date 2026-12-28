@@ -827,7 +827,9 @@ fn run_positivity(args: &Args) -> bool {
     let n_steps = args.steps.unwrap_or(400);
     for _ in 0..n_steps {
         run_one_full_step(&mut app, 3);
-        if t0_wall.elapsed().as_secs_f64() > args.max_secs {
+        if t0_wall.elapsed().as_secs_f64() > args.max_secs
+            || field_efvm_solver::unusable_state(&app).is_some()
+        {
             break;
         }
     }
@@ -1180,7 +1182,10 @@ fn run_demo(args: &Args) -> bool {
             .unwrap();
         }
 
-        if t_sim >= t_end || t0_wall.elapsed().as_secs_f64() > args.max_secs {
+        if t_sim >= t_end
+            || t0_wall.elapsed().as_secs_f64() > args.max_secs
+            || field_efvm_solver::unusable_state(&app).is_some()
+        {
             break;
         }
     }
@@ -1355,7 +1360,9 @@ fn run_axisym(args: &Args, noz: MovingNozzle) -> bool {
         for _ in 0..n_steps {
             exit_area_err = exit_area_err.max(exit_area_error(&app, exit_area));
             run_one_full_step(&mut app, 3);
-            if t0_wall.elapsed().as_secs_f64() > args.max_secs {
+            if t0_wall.elapsed().as_secs_f64() > args.max_secs
+                || field_efvm_solver::unusable_state(&app).is_some()
+            {
                 break;
             }
         }

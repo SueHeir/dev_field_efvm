@@ -182,7 +182,9 @@ fn run_case(c: Case, steps: u64) -> (f64, f64, f64, bool) {
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
-    while app.get_resource_ref::<SolverState>().unwrap().step < steps {
+    while app.get_resource_ref::<SolverState>().unwrap().step < steps
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         app.run();
     }
 

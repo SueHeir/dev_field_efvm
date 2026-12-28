@@ -413,7 +413,9 @@ fn run_piston_normal_shock(m1: f64, p1: f64, t1: f64, n: usize) -> ShockCaptureR
 
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
-    while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
+    while app.get_resource_ref::<SolverState>().unwrap().time < t_end
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         for _ in 0..3 {
             app.run();
         }
@@ -681,7 +683,9 @@ fn run_high_temp_shock_tube(n: usize, eos_choice: EosChoice, flux: FluxChoice) -
 
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
-    while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
+    while app.get_resource_ref::<SolverState>().unwrap().time < t_end
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         for _ in 0..3 {
             app.run();
         }
@@ -852,7 +856,9 @@ fn run_stagnation_wall_heatflux(eos_choice: EosChoice) -> WallFluxResult {
 
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
-    while app.get_resource_ref::<SolverState>().unwrap().time < t_end {
+    while app.get_resource_ref::<SolverState>().unwrap().time < t_end
+        && field_efvm_solver::unusable_state(&app).is_none()
+    {
         for _ in 0..3 {
             app.run();
         }
