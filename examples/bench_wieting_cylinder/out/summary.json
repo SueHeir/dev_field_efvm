@@ -72,32 +72,32 @@
   "arm_c_stretched_isothermal_gates": {
     "G1_steadiness_and_symmetry": {
       "verdict": "FAIL",
-      "measured": "tag=str_ausm_fo_re3, stop=wall_cap, sym_p_max=1.042e-03",
+      "measured": "tag=str_ausm_fo_re3, stop=wall_cap, sym_p_max=1.042e-03; NOT SETTLED: str_ausm_fo_re3 stop=wall_cap",
       "band": "stop=steady and sym_p_max <= 0.02"
     },
     "G2_pressure_profile_norm": {
-      "verdict": "PASS",
-      "measured": "RMS(clean)=0.0769 (n=39), RMS(all)=0.1405",
+      "verdict": "FAIL",
+      "measured": "RMS(clean)=0.0769 (n=39), RMS(all)=0.1405; NOT SETTLED: str_ausm_fo_re3 stop=wall_cap",
       "band": "RMS(clean) <= 0.08"
     },
     "G3_stagnation_pressure_abs": {
       "verdict": "FAIL",
-      "measured": "p0=40232.4 Pa (vs RP +14.19%, vs TM +6.09%)",
+      "measured": "p0=40232.4 Pa (vs RP +14.19%, vs TM +6.09%); NOT SETTLED: str_ausm_fo_re3 stop=wall_cap",
       "band": "|vs RP| <= 5% and |vs TM| <= 12%"
     },
     "G4_pressure_grid_convergence": {
       "verdict": "FAIL",
-      "measured": "|p_fin-p_prev|/p_fin=7.28% (str_ausm_fo_re10->str_ausm_fo_re3)",
+      "measured": "|p_fin-p_prev|/p_fin=7.28% (str_ausm_fo_re10->str_ausm_fo_re3); NOT SETTLED: str_ausm_fo_re10 stop=wall_cap, str_ausm_fo_re3 stop=wall_cap",
       "band": "<= 3%"
     },
     "G5_heatflux_profile_norm": {
       "verdict": "FAIL",
-      "measured": "RMS=0.5148 (n=31)",
+      "measured": "RMS=0.5148 (n=31); NOT SETTLED: str_ausm_fo_re3 stop=wall_cap",
       "band": "RMS <= 0.12"
     },
     "G6_stagnation_heatflux_abs_and_gci": {
       "verdict": "FAIL",
-      "measured": "q0=1133.99 kW/m2 (vs FR +132.9%, vs TM +69.2%, |q_fin-q_prev|/q_fin=13.7%)",
+      "measured": "q0=1133.99 kW/m2 (vs FR +132.9%, vs TM +69.2%, |q_fin-q_prev|/q_fin=13.7%); NOT SETTLED: str_ausm_fo_re10 stop=wall_cap, str_ausm_fo_re3 stop=wall_cap",
       "band": "inc <= 10%, |vs FR| <= 15%, |vs TM| <= 30%"
     }
   },

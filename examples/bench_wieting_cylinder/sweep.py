@@ -278,6 +278,15 @@ def finite_or_none(v: float) -> float | None:
     return v if (v is not None and math.isfinite(v)) else None
 
 
+def require_settled(gate: dict, runs: list[dict]) -> dict:
+    """Fail `gate` if a run that it reads did not end as steady, and say which."""
+    open_runs = [f"{r['tag']} stop={r['stop_reason']}" for r in runs if r["stop_reason"] != "steady"]
+    if open_runs:
+        gate["verdict"] = "FAIL"
+        gate["measured"] += "; NOT SETTLED: " + ", ".join(open_runs)
+    return gate
+
+
 def grade_arm(prefix: str, records: dict, ref: dict, include_heat: bool) -> tuple[dict, dict]:
     p0_tm = ref["normalization_tm"]["p0_pa"]
     q0_tm = ref["normalization_tm"]["q0_wm2"]
@@ -379,6 +388,9 @@ def grade_arm(prefix: str, records: dict, ref: dict, include_heat: bool) -> tupl
             "measured": f"q0={q0_str} (vs FR {q0_fr_err*100:+.1f}%, vs TM {q0_tm_err*100:+.1f}%, |q80-q40|/q80={q0_inc*100:.1f}%)",
             "band": f"|q80-q40|/q80 <= {BANDS['G6_q0_grid_inc']*100:.0f}%, |vs FR| <= {BANDS['G6_q0_rel_fr']*100:.0f}%, |vs TM| <= {BANDS['G6_q0_rel_tm']*100:.0f}%",
         }
+    for name, gate in gates.items():
+        reads = {"G4": [r20, r40, r80], "G6": [r20, r40, r80]}.get(name[:2], [r80])
+        require_settled(gate, reads)
     return (gates, gc)
 
 
@@ -474,6 +486,8 @@ def grade_arm_stretched(records: dict, ref: dict) -> tuple[dict, dict]:
         "measured": f"q0={q0_str} (vs FR {q0_fr_err*100:+.1f}%, vs TM {q0_tm_err*100:+.1f}%, |q_fin-q_prev|/q_fin={q0_inc*100:.1f}%)",
         "band": f"inc <= {BANDS['G6_q0_grid_inc']*100:.0f}%, |vs FR| <= {BANDS['G6_q0_rel_fr']*100:.0f}%, |vs TM| <= {BANDS['G6_q0_rel_tm']*100:.0f}%",
     }
+    for name, gate in gates.items():
+        require_settled(gate, [prev, fin] if name[:2] in ("G4", "G6") else [fin])
     return (gates, gc)
 
 

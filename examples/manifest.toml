@@ -136,7 +136,7 @@
 #                           --plot --check`.
 #   wieting_cylinder_m647 — Wieting (1987, NASA TM-100484) Mach 6.47 cold-wall
 #                           hypersonic cylinder (18 cases, 3 arms; Arm A 4/6 PASS,
-#                           Arm B 4/4 PASS, Arm C 1/6 PASS). Re-gate from committed JSONs:
+#                           Arm B 4/4 PASS, Arm C 0/6 PASS). Re-gate from committed JSONs:
 #                           `uv run --with matplotlib --with numpy python3
 #                           examples/bench_wieting_cylinder/sweep.py --plot`.
 # run.sh records the same eleven absences from the other side. The count is now

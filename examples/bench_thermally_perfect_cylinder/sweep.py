@@ -442,6 +442,24 @@ def grade_all() -> dict:
             "q0_ratio": p_rus["q0_ratio"],
         }
 
+    # A gate that reads a run which did not end as steady fails, and says which.
+    fine, medium = ["tp_ausm_r80", "cp_ausm_r80"], ["tp_ausm_r40", "cp_ausm_r40"]
+    reads = {
+        "G1": fine,
+        "G2": fine,
+        "G3": fine + medium,
+        "G4": fine + ["tp_ausm_r40"],
+        "G5": fine + medium,
+        "G6": ["tp_ausm_r80", "tp_ausm_r40"],
+        "G7": ["tp_rusanov_r40", "cp_rusanov_r40"],
+    }
+    for name, gate in gates.items():
+        stops = {t: records[t]["stop_reason"] for t in reads[name[:2]] if t in records}
+        not_settled = {t: stop for t, stop in stops.items() if stop != "steady"}
+        if not_settled:
+            gate["verdict"] = "FAIL"
+            gate["not_settled"] = not_settled
+
     n_pass = sum(1 for g in gates.values() if g["verdict"] == "PASS")
     n_total = len(gates)
     summary = {

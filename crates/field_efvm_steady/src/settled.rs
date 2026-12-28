@@ -1,6 +1,9 @@
 //! A steadiness test on scalar histories, measured in flow-throughs instead of samples.
 
 /// The rule of [`SettledTest`].
+///
+/// It cannot see a drift slower than the tolerance per window: with the defaults, a value
+/// that keeps moving by 0.09 % per flow-through passes.
 #[derive(Clone, Copy, Debug)]
 pub struct SettledRule {
     /// Length of the window, in flow-throughs.
@@ -9,7 +12,7 @@ pub struct SettledRule {
     pub tolerance: f64,
     /// Growth of the asymmetry from one window to the next that counts as growing.
     pub growth: f64,
-    /// No verdict before this many flow-throughs.
+    /// No verdict before this many flow-throughs, nor before two windows.
     pub earliest: f64,
     /// A run that has not settled by then never will.
     pub latest: f64,
@@ -17,7 +20,7 @@ pub struct SettledRule {
 
 impl Default for SettledRule {
     fn default() -> Self {
-        Self { window: 5.0, tolerance: 5.0e-3, growth: 1.5, earliest: 8.0, latest: 100.0 }
+        Self { window: 5.0, tolerance: 5.0e-3, growth: 1.05, earliest: 8.0, latest: 100.0 }
     }
 }
 
@@ -140,6 +143,16 @@ mod tests {
         let (verdict, t) = run(|t| (value(t), asymmetry(t)));
         assert_eq!(verdict, Settled::Yes);
         assert!(t > 56.0, "stopped on the plateau at {t}");
+    }
+
+    /// The same with an asymmetry that grows only 1.4-fold per window.
+    #[test]
+    fn a_slowly_growing_asymmetry_is_not_settled() {
+        let asymmetry = |t: f64| (2.0e-4 * 1.4f64.powf(t / 5.0)).min(0.02);
+        let value = |t: f64| if asymmetry(t) < 0.02 { 1.06 } else { 1.0 };
+        let (verdict, t) = run(|t| (value(t), asymmetry(t)));
+        assert_eq!(verdict, Settled::Yes);
+        assert!(t > 68.0, "stopped on the plateau at {t}");
     }
 
     #[test]
