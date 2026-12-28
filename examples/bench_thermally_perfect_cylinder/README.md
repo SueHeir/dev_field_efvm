@@ -7,6 +7,9 @@
 **Record of 2026-12-27:** all ten cases were run again with solver `8dd4c860`, with the recorded set-ups and
 wall-clock limits. **No verdict changed.** See [old and new](#old-and-new-results).
 
+**Some recorded values are not those of the settled flow (checked 2026-12-28):** both 80-cell runs stopped early, and the
+10-cell runs stopped on a false plateau. See [the check](#are-the-recorded-values-those-of-the-settled-flow).
+
 ---
 
 ## Headline Verdict
@@ -21,7 +24,7 @@ Across a 10-case sweep (paired 4-level Cartesian grid ladders $R/\Delta x \in \{
   - **Enthalpy-driven stagnation heat-flux invariance (`G5` PASS):** Despite the `-10.5%` to `-10.9%` drop in stagnation temperature, cold-wall stagnation heat flux stays nearly invariant ($q_{0,\text{TP}}/q_{0,\text{CP}} = 0.9892$ at `R/dx = 80` and `0.9948` at `R/dx = 40`), reproducing 2-D Fay–Riddell enthalpy-driven invariance (`q0_FR,TP / q0_FR,CP = 0.9988`) through `k(T) = mu(T) * eos.cp(T) / Pr`.
   - **Flux-scheme cross-check (`G7` PASS):** `Rusanov` at `R/dx = 40` reproduces all three TP-vs-CP shifts cleanly (`T_ratio = 0.8902`, `Delta_ratio = 0.8781`, `q0_ratio = 0.9904`, `0/3458` clamped ghosts).
 - **Two honest FAILs recorded (`G1`, `G6`; no pass bands widened):**
-  - **`G1` FAIL (`wall_cap` on `tp_ausm_r80`):** 9 of 10 cases reach `stop=steady` (including `cp_ausm_r80` in `2763.6 s`), while `tp_ausm_r80` hits its `4200 s` wall cap at `12,400` steps (`ft = 13.29`, `sym_p_max = 3.81e-3 <= 0.02`, `0/13,836` clamped ghosts, `ptp_p = 3.88e-3`, `ptp_q = 2.26e-2` against `5e-3`). With a longer limit it is steady at 13,200 steps, and `G1` would pass.
+  - **`G1` FAIL (`wall_cap` on `tp_ausm_r80`):** 9 of 10 cases reach `stop=steady` (including `cp_ausm_r80` in `2763.6 s`), while `tp_ausm_r80` hits its `4200 s` wall cap at `12,400` steps (`ft = 13.29`, `sym_p_max = 3.81e-3 <= 0.02`, `0/13,836` clamped ghosts, `ptp_p = 3.88e-3`, `ptp_q = 2.26e-2` against `5e-3`). With a longer limit it passes the steadiness test at 13,200 steps, and `G1` would pass.
   - **`G6` FAIL (Blocker 2 — uniform-grid thermal-BL under-resolution):** At Wieting Run 37 ($\text{Re}_D = 1.0\times 10^5$), `R/dx = 80` still has $\Delta x / \delta_{\text{stag}} = 2.67$ and $\text{Re}_{\text{cell}} = 487 \gg 3$, so absolute `tp_ausm_r80` $q_0 = 155.11\text{ kW/m}^2$ sits `-68.1%` below 2-D Fay–Riddell (`486.33 kW/m²`) and `-76.9%` below Wieting TM-100484 (`670.04 kW/m²`) with `|q80 - q40|/q80 = 46.9%` and `q/q0 RMS = 0.1851`. Thermally-perfect air accurately fixes shock-layer thermodynamics, while resolving absolute hypersonic wall heating requires stretched body-fitted or near-wall anisotropic AMR grids.
 
 ---
@@ -68,7 +71,7 @@ All pass bands were fixed in [`sweep.py`](sweep.py) before running the solver an
 
 ### Old and new results
 
-`tp_ausm_r80` is the only case that reaches its limit. With 14400 s instead of 4200 s it is steady, and `G1`
+`tp_ausm_r80` is the only case that reaches its limit. With 14400 s instead of 4200 s it passes the steadiness test, and `G1`
 would pass; that run is in `out/long_limit/` and no gate reads it.
 
 | `tp_ausm_r80` | 2026-12-07, `aarch64-macos` | 2026-12-27, same limit (recorded) | 2026-12-27, long limit (not gated) |
@@ -82,6 +85,23 @@ would pass; that run is in `out/long_limit/` and no gate reads it.
 
 The nine other cases stop at the same step as before, with $p_0$ within `6e-5` and $q_0$ within `4e-4`. At
 equal steps the present code and that of 2026-12-07 differ by at most `9e-7` in both.
+
+### Are the recorded values those of the settled flow?
+
+The benchmark calls a run steady when `p0` and `q0` vary by at most 0.5% over ten samples. On 2026-12-28 the cases were
+run on to 40 to 100 flow-throughs with the same solver. All values are in [`settled_flows.csv`](settled_flows.csv). The `cp`
+rows come from the same flow in [`bench_wieting_cylinder`](../bench_wieting_cylinder/README.md).
+
+| case | recorded $p_0$, against settled | recorded $q_0$, against settled | |
+|---|---|---|---|
+| `tp_ausm_r80` | **−0.7%** (long limit −0.7%) | **−1.9%** (long limit −1.9%) | stopped early |
+| `cp_ausm_r80` | **−0.6%** | **−1.7%** | stopped early |
+| `cp_ausm_r10` | **+6.7%** | −0.3% | false plateau |
+| `tp_ausm_r10` | **+0.8%** | 0.0% | false plateau |
+| the other six | within 0.1% | within 0.16% | settled |
+
+With the settled flows $p_0$ of `tp_ausm_r80` is 1.24% above that at `R/dx = 40`, not 0.56%, and $q_{0,\text{TP}}/q_{0,\text{CP}}$ is
+0.992, not 0.989. `G1` would pass, and no other verdict would change.
 
 ---
 
