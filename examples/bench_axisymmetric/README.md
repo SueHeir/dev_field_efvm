@@ -337,7 +337,7 @@ quantitative `E_p` shift is the part of this check that is load-bearing at every
 pair, and a reviewer should not rely on non-convergence as the tell.
 
 **P1 surface pressure: PASS in all 25 completed cone cases, and converging.** `E_p`
-is negative in every completed cone case — the direction a captured shock's
+is negative in every completed cone case of the record (not in the 80-cell repeats of 2026-12-31, see below) — the direction a captured shock's
 smearing pushes it — ranging from 1.39 % (`M = 2`, `θ_c = 10°`,
 `nr = 40`) down to 0.09 % at the finest grids, and it falls monotonically
 at roughly first order on every column, against the 2 % band.
@@ -392,6 +392,8 @@ also doing other work, with a 7200 s limit for every case. The table above and t
 
 - The four 40- and 80-cell cases pass both gates, with shock angles within 0.003° of the record. Only 30° at 40 cells
   finished inside the limit stated above.
+- The surface-pressure error `E_p` changes sign at 80 cells: −0.32 % becomes **+0.29 %** at 20°, and −0.28 % becomes
+  **+0.04 %** at 30° (band 2 %). At 40 cells it stays negative: −0.60 % becomes −0.83 %, and −0.50 % becomes −0.59 %.
 - Both 160-cell cases were stopped at 7200 s and have no verdict, including 30°, which is recorded as PASS.
 - **So of the five recorded PASS cases repeated here, only 30° at 40 cells is confirmed on the current scheme at the
   stated limits.** The other cases in the table above were not repeated.

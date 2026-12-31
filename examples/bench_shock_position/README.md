@@ -11,7 +11,8 @@
 > **Changed 2026-12-31:** all second-order cases were run again (solver `43f9dd18`, `linux-x86_64`), because
 > second-order slopes are now limited so that face states stay positive. **283 of 318 checks pass, before 219.**
 > No run goes non-physical any more (before 54 of 300 in part (a), 9 of 12 in part (b)), and no check that passed
-> before fails now. [§3.3](#33-with-limited-slopes-mc-survives-but-it-is-still-unstable) and
+> before fails now. But four 1-D cells that were stable are now unstable ([§3.1](#31-the-papers-central-claim-is-reproduced)).
+> [§3.3](#33-with-limited-slopes-mc-survives-but-it-is-still-unstable) and
 > [§4.2](#42-second-order-mostly-reduces-the-peak-error) say what the new passes do not show.
 
 This extends the merged [`bench_carbuncle`](../bench_carbuncle/README.md) gate.
@@ -199,6 +200,17 @@ at every `M₀` above 1.5:
 orders further. At `M₀ = 3` the post-shock perturbation is 1e-06 and 2e-06 in the stable
 cells either side, and 2e-03 inside the band. Before the slopes were limited the band was exactly
 ε = 0.4 and 0.5 at `M₀ = 3, 6, 10`, and all ten cells at `M₀ = 20` blew up.
+
+**Four cells that were stable are unstable since the slopes are limited.** They still pass, because above `M₀ = 1.5`
+stability is not gated, and the rise of the stable count from 177 to 184 hides them: 11 cells became stable, 10 of
+which blew up before.
+
+| cell | `res_orders` before | now |
+|---|---|---|
+| Rusanov + minmod, `M₀ = 6`, `ε = 0.3` | 5.35 | 1.46 |
+| Rusanov + minmod, `M₀ = 10`, `ε = 0.2` | 8.20 | 2.24 |
+| Rusanov + minmod, `M₀ = 10`, `ε = 0.3` | 4.92 | 1.49 |
+| HLLC + MC, `M₀ = 3`, `ε = 0.2` | 4.23 | 0.01 |
 
 HLLC + minmod shows the mirror image: the unstable cells are at **low** `ε`
 (0.0–0.2 at `M₀ = 6, 10`), not in the middle. So the location of the unstable
