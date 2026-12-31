@@ -413,11 +413,12 @@ def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
 def gate_verdict(gate: subprocess.CompletedProcess) -> tuple[str, str]:
     """The verdict of the Rust gate, and its text for the README.
 
-    Any other exit code than the gate's own means that it crashed or that mac-run
-    or ssh failed. Part of a transcript is then not shown as if it were one.
+    The gate ends with a RESULT line that agrees with its exit code. Anything else
+    means that it did not finish: it crashed, or mac-run or ssh failed, which can also
+    exit 1. Part of a transcript is then not shown as if it were one.
     """
     verdict = {0: "PASS", 1: "FAIL", 3: "WITHHELD"}.get(gate.returncode)
-    if verdict:
+    if verdict and re.search(rf"^RESULT: {verdict}\b", gate.stdout, re.M):
         return verdict, gate.stdout
     said = f"gate did not run, exit {gate.returncode}"
     return said, said

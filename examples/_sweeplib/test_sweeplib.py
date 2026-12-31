@@ -1066,12 +1066,16 @@ class TestPrivateOutput(unittest.TestCase):
             gate = sweep.run_gate(["macos-arm64-a"])
         self.assertEqual((gate.returncode, gate.stdout), (1, "gate line\n"))
 
-        self.assertEqual(sweep.gate_verdict(gate), ("FAIL", "gate line\n"))
+        for rc, verdict in ((0, "PASS"), (1, "FAIL"), (3, "WITHHELD")):
+            text = f"gate line\nRESULT: {verdict} — why\n"
+            self.assertEqual(sweep.gate_verdict(subprocess.CompletedProcess([], rc, text)), (verdict, text))
 
     def test_a_gate_of_riemann_suite_that_did_not_run_says_so(self):
         plot = {n: mock.MagicMock() for n in ("numpy", "matplotlib", "matplotlib.pyplot")}
         sweep = self.load("bench_riemann_suite", **plot)
-        for rc, stdout in ((255, ""), (255, "half a table"), (101, "")):
+        for rc, stdout in ((255, ""), (255, "half a table"), (101, ""), (1, ""), (1, "half a table"),
+                           (0, "half a table"), (1, "RESULT: INCOMPLETE — run the matrix first"),
+                           (1, "RESULT: PASS — every declared band held.")):
             said = f"gate did not run, exit {rc}"
             self.assertEqual(sweep.gate_verdict(subprocess.CompletedProcess([], rc, stdout)),
                              (said, said))
@@ -1326,6 +1330,14 @@ class TestValidationReadmes(unittest.TestCase):
     def test_a_log_without_a_verdict_stops_the_script(self):
         with self.assertRaises(SystemExit):
             self.generate(lambda text: text.replace("VALIDATION: ", "nothing: "))
+
+    def test_the_index_says_which_results_were_recorded_by_hand(self):
+        index = (self.EXAMPLES / "VALIDATION.md").read_text()
+        script = _load_script(self.EXAMPLES / "make_validation_plots.py", "make_validation_plots")
+        self.assertEqual(sorted(script.BY_HAND), sorted(self.BY_HAND))
+        for case, date in script.BY_HAND.items():
+            row = next(l for l in index.splitlines() if l.startswith(f"| [{case}]("))
+            self.assertIn(f"recorded by hand, {date}", row)
 
     def test_a_result_without_a_record_carries_no_verdict(self):
         made = self.generate()
