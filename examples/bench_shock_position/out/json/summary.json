@@ -2,7 +2,7 @@
   "part_a": {
     "columns": {
       "hllc_mc": {
-        "drift_abs_max": 8.0,
+        "drift_abs_max": 1.0,
         "drift_abs_max_stable": 1.0,
         "map": {
           "1.5": [
@@ -24,27 +24,27 @@
             "S",
             "S",
             "S",
-            "NP",
-            "NP",
-            "NP",
-            "NP"
+            "U",
+            "U",
+            "U",
+            "U"
           ],
           "20.0": [
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP"
+            "U",
+            "U",
+            "U",
+            "S",
+            "S",
+            "S",
+            "U",
+            "U",
+            "U",
+            "U"
           ],
           "3.0": [
             "U",
             "U",
-            "S",
+            "U",
             "S",
             "S",
             "S",
@@ -67,12 +67,12 @@
           ]
         },
         "n_cells": 50,
-        "n_nonphysical": 14,
-        "n_pass": 28,
-        "n_stable": 12,
-        "pert_growth_max": 2.659083,
-        "res_orders_min": -0.3358,
-        "secs_total": 280.43,
+        "n_nonphysical": 0,
+        "n_pass": 42,
+        "n_stable": 14,
+        "pert_growth_max": 2.42065,
+        "res_orders_min": -0.3356,
+        "secs_total": 472.51,
         "unstable_eps_by_mach": {
           "1.5": [
             0.0,
@@ -97,9 +97,6 @@
             0.0,
             0.1,
             0.2,
-            0.3,
-            0.4,
-            0.5,
             0.6,
             0.7,
             0.8,
@@ -108,6 +105,7 @@
           "3.0": [
             0.0,
             0.1,
+            0.2,
             0.6,
             0.7,
             0.8,
@@ -193,9 +191,9 @@
         "n_nonphysical": 0,
         "n_pass": 50,
         "n_stable": 41,
-        "pert_growth_max": 0.6987125,
-        "res_orders_min": 0.429,
-        "secs_total": 553.51,
+        "pert_growth_max": 0.6932147,
+        "res_orders_min": 0.4353,
+        "secs_total": 456.58,
         "unstable_eps_by_mach": {
           "1.5": [],
           "10.0": [
@@ -298,7 +296,7 @@
         }
       },
       "rusanov_mc": {
-        "drift_abs_max": 17.0,
+        "drift_abs_max": 1.0,
         "drift_abs_max_stable": NaN,
         "map": {
           "1.5": [
@@ -314,28 +312,28 @@
             "U"
           ],
           "10.0": [
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP"
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U"
           ],
           "20.0": [
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP"
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U"
           ],
           "3.0": [
             "U",
@@ -350,25 +348,25 @@
             "U"
           ],
           "6.0": [
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP"
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U",
+            "U"
           ]
         },
         "n_cells": 50,
-        "n_nonphysical": 30,
-        "n_pass": 10,
+        "n_nonphysical": 0,
+        "n_pass": 40,
         "n_stable": 0,
-        "pert_growth_max": 5.483655,
-        "res_orders_min": -0.4071,
-        "secs_total": 72.12,
+        "pert_growth_max": 3.502249,
+        "res_orders_min": -0.4096,
+        "secs_total": 351.19,
         "unstable_eps_by_mach": {
           "1.5": [
             0.0,
@@ -433,7 +431,7 @@
         }
       },
       "rusanov_minmod": {
-        "drift_abs_max": 18.0,
+        "drift_abs_max": 1.0,
         "drift_abs_max_stable": 0.0,
         "map": {
           "1.5": [
@@ -451,9 +449,9 @@
           "10.0": [
             "S",
             "S",
-            "S",
-            "S",
             "U",
+            "U",
+            "S",
             "U",
             "S",
             "S",
@@ -461,16 +459,16 @@
             "S"
           ],
           "20.0": [
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP",
-            "NP"
+            "S",
+            "S",
+            "U",
+            "U",
+            "S",
+            "U",
+            "S",
+            "S",
+            "S",
+            "S"
           ],
           "3.0": [
             "S",
@@ -488,7 +486,7 @@
             "S",
             "S",
             "S",
-            "S",
+            "U",
             "U",
             "U",
             "S",
@@ -498,35 +496,30 @@
           ]
         },
         "n_cells": 50,
-        "n_nonphysical": 10,
-        "n_pass": 40,
-        "n_stable": 34,
-        "pert_growth_max": 0.1687981,
-        "res_orders_min": 0.604,
-        "secs_total": 264.37,
+        "n_nonphysical": 0,
+        "n_pass": 50,
+        "n_stable": 39,
+        "pert_growth_max": 0.183808,
+        "res_orders_min": 0.9658,
+        "secs_total": 346.64,
         "unstable_eps_by_mach": {
           "1.5": [],
           "10.0": [
-            0.4,
+            0.2,
+            0.3,
             0.5
           ],
           "20.0": [
-            0.0,
-            0.1,
             0.2,
             0.3,
-            0.4,
-            0.5,
-            0.6,
-            0.7,
-            0.8,
-            0.9
+            0.5
           ],
           "3.0": [
             0.4,
             0.5
           ],
           "6.0": [
+            0.3,
             0.4,
             0.5
           ]
@@ -711,7 +704,7 @@
         "states": [
           "U",
           "U",
-          "S",
+          "U",
           "S",
           "S",
           "S",
@@ -747,10 +740,26 @@
           "S",
           "S",
           "S",
-          "NP",
-          "NP",
-          "NP",
-          "NP"
+          "U",
+          "U",
+          "U",
+          "U"
+        ]
+      },
+      {
+        "column": "hllc_mc",
+        "mach": 20.0,
+        "states": [
+          "U",
+          "U",
+          "U",
+          "S",
+          "S",
+          "S",
+          "U",
+          "U",
+          "U",
+          "U"
         ]
       },
       {
@@ -776,7 +785,7 @@
           "S",
           "S",
           "S",
-          "S",
+          "U",
           "U",
           "U",
           "S",
@@ -791,9 +800,25 @@
         "states": [
           "S",
           "S",
+          "U",
+          "U",
+          "S",
+          "U",
+          "S",
+          "S",
+          "S",
+          "S"
+        ]
+      },
+      {
+        "column": "rusanov_minmod",
+        "mach": 20.0,
+        "states": [
           "S",
           "S",
           "U",
+          "U",
+          "S",
           "U",
           "S",
           "S",
@@ -803,11 +828,11 @@
       }
     ],
     "n_cells": 300,
-    "n_eps_dependent_rows": 11,
-    "n_fail": 82,
-    "n_nonphysical": 54,
-    "n_pass": 218,
-    "n_stable": 177,
+    "n_eps_dependent_rows": 13,
+    "n_fail": 28,
+    "n_nonphysical": 0,
+    "n_pass": 272,
+    "n_stable": 184,
     "res_orders_stable_threshold": 3.0
   },
   "part_a_longrun": {
@@ -838,30 +863,30 @@
           "dev_shock": 0.2027774,
           "i_front": 20,
           "res_orders": 8.7113,
-          "secs": 57.56
+          "secs": 74.99
         },
         "flux": "hllc",
         "mach": 10,
         "second_order": {
           "muscl_mc": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.36,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.04550317,
+            "dev_down": 0.003930685,
+            "dev_shock": 0.04550317,
+            "ratio": 0.22439961258010016,
+            "secs": 166.18,
+            "stop_reason": "steps_complete"
           },
           "muscl_minmod": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 5.2,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.04130418,
+            "dev_down": 0.01109615,
+            "dev_shock": 0.04130418,
+            "ratio": 0.20369222605674994,
+            "secs": 115.89,
+            "stop_reason": "steps_complete"
           }
         }
       },
@@ -874,30 +899,30 @@
           "dev_shock": 0.2143541,
           "i_front": 20,
           "res_orders": 11.4293,
-          "secs": 58.04
+          "secs": 76.28
         },
         "flux": "hllc",
         "mach": 20,
         "second_order": {
           "muscl_mc": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.33,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.159998,
+            "dev_down": 0.03317514,
+            "dev_shock": 0.159998,
+            "ratio": 0.7464191261095543,
+            "secs": 155.88,
+            "stop_reason": "steps_complete"
           },
           "muscl_minmod": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.32,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.09891613,
+            "dev_down": 0.01460017,
+            "dev_shock": 0.09891613,
+            "ratio": 0.4614613389713563,
+            "secs": 127.2,
+            "stop_reason": "steps_complete"
           }
         }
       },
@@ -910,29 +935,29 @@
           "dev_shock": 0.174275,
           "i_front": 19,
           "res_orders": 7.548,
-          "secs": 57.47
+          "secs": 63.2
         },
         "flux": "hllc",
         "mach": 6,
         "second_order": {
           "muscl_mc": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 2.13,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.05196781,
+            "dev_down": 0.007655744,
+            "dev_shock": 0.05196781,
+            "ratio": 0.2981942906326209,
+            "secs": 143.19,
+            "stop_reason": "steps_complete"
           },
           "muscl_minmod": {
             "K_B2_pass": true,
             "clean": true,
-            "dev_all": 0.03770613,
-            "dev_down": 0.007800921,
-            "dev_shock": 0.03770613,
-            "ratio": 0.21635994835748096,
-            "secs": 83.96,
+            "dev_all": 0.02726026,
+            "dev_down": 0.01274319,
+            "dev_shock": 0.02726026,
+            "ratio": 0.1564209439104863,
+            "secs": 116.7,
             "stop_reason": "steps_complete"
           }
         }
@@ -946,29 +971,29 @@
           "dev_shock": 0.1226697,
           "i_front": 21,
           "res_orders": 11.4165,
-          "secs": 43.43
+          "secs": 67.63
         },
         "flux": "rusanov",
         "mach": 10,
         "second_order": {
           "muscl_mc": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.26,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.1109976,
+            "dev_down": 0.02373077,
+            "dev_shock": 0.1109976,
+            "ratio": 0.9048493637793196,
+            "secs": 124.02,
+            "stop_reason": "steps_complete"
           },
           "muscl_minmod": {
             "K_B2_pass": false,
             "clean": true,
-            "dev_all": 0.1396024,
-            "dev_down": 0.01850429,
-            "dev_shock": 0.1396024,
-            "ratio": 1.138034901854329,
-            "secs": 63.78,
+            "dev_all": 0.1257124,
+            "dev_down": 0.01772102,
+            "dev_shock": 0.1257124,
+            "ratio": 1.0248040062052812,
+            "secs": 107.66,
             "stop_reason": "steps_complete"
           }
         }
@@ -982,30 +1007,30 @@
           "dev_shock": 0.1143635,
           "i_front": 22,
           "res_orders": 11.831,
-          "secs": 41.98
+          "secs": 68.75
         },
         "flux": "rusanov",
         "mach": 20,
         "second_order": {
           "muscl_mc": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.26,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.09324844,
+            "dev_down": 0.008822948,
+            "dev_shock": 0.09324844,
+            "ratio": 0.7398086382533084,
+            "secs": 104.27,
+            "stop_reason": "steps_complete"
           },
           "muscl_minmod": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 4.2,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.08086015,
+            "dev_down": 0.01817102,
+            "dev_shock": 0.08086015,
+            "ratio": 0.6415231982482309,
+            "secs": 118.71,
+            "stop_reason": "steps_complete"
           }
         }
       },
@@ -1018,29 +1043,29 @@
           "dev_shock": 0.1135425,
           "i_front": 20,
           "res_orders": 10.5147,
-          "secs": 43.29
+          "secs": 80.57
         },
         "flux": "rusanov",
         "mach": 6,
         "second_order": {
           "muscl_mc": {
-            "K_B2_pass": false,
-            "clean": false,
-            "dev_all": 0.0,
-            "dev_down": NaN,
-            "dev_shock": NaN,
-            "secs": 0.27,
-            "stop_reason": "nonphysical",
-            "why": "run went non-physical; K-B2 not evaluable"
+            "K_B2_pass": true,
+            "clean": true,
+            "dev_all": 0.09936908,
+            "dev_down": 0.01269829,
+            "dev_shock": 0.09936908,
+            "ratio": 0.8751707950767333,
+            "secs": 113.32,
+            "stop_reason": "steps_complete"
           },
           "muscl_minmod": {
-            "K_B2_pass": false,
+            "K_B2_pass": true,
             "clean": true,
-            "dev_all": 0.1178729,
-            "dev_down": 0.01574654,
-            "dev_shock": 0.1178729,
-            "ratio": 1.03813902283286,
-            "secs": 65.38,
+            "dev_all": 0.1124953,
+            "dev_down": 0.01546676,
+            "dev_shock": 0.1124953,
+            "ratio": 0.9907770218200234,
+            "secs": 109.13,
             "stop_reason": "steps_complete"
           }
         }
@@ -1053,8 +1078,8 @@
     "n_K_B1": 6,
     "n_K_B1_pass": 0,
     "n_K_B2": 12,
-    "n_K_B2_pass": 1,
-    "n_K_B2_unevaluable": 9,
+    "n_K_B2_pass": 11,
+    "n_K_B2_unevaluable": 0,
     "n_runs": 18,
     "paper_deviation": 0.03
   },
@@ -1064,7 +1089,7 @@
   },
   "totals": {
     "n_gated": 318,
-    "n_not_pass": 99,
-    "n_pass": 219
+    "n_not_pass": 35,
+    "n_pass": 283
   }
 }

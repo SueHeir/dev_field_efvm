@@ -1,4 +1,4 @@
 flux,recon,order,mach,cells_per_d,steps,steps_done,n_fluid,i_front,dev_all,dev_shock,dev_down,res_orders,nonphysical,stop_reason,secs
-rusanov,first_order,1,6,40,12000,12000,30,20,1.135425e-1,1.135425e-1,4.100854e-2,10.5147,false,steps_complete,43.29
-rusanov,muscl_minmod,2,6,40,12000,12000,30,20,1.178729e-1,1.178729e-1,1.574654e-2,11.7180,false,steps_complete,65.38
-rusanov,muscl_mc,2,6,40,12000,50,30,-1,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.27
+rusanov,first_order,1,6,40,12000,12000,30,20,1.135425e-1,1.135425e-1,4.100854e-2,10.5147,false,steps_complete,80.57
+rusanov,muscl_minmod,2,6,40,12000,12000,30,20,1.124953e-1,1.124953e-1,1.546676e-2,2.8298,false,steps_complete,109.13
+rusanov,muscl_mc,2,6,40,12000,12000,30,21,9.936908e-2,9.936908e-2,1.269829e-2,2.5335,false,steps_complete,113.32

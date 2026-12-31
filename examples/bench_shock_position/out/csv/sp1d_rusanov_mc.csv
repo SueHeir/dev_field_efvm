@@ -1,51 +1,51 @@
 flux,limiter,internal,mach,eps,cfl,steps,steps_done,res0,res_tail,res_orders,stable,pert_early,pert_max,pert_final,pert_growth,drift_cells,rho_out_ratio,nonphysical,stop_reason,secs,pass,fail_reason
-rusanov,mc,hugoniot,1.5,0,0.5,40000,40000,5.339794e-2,2.157997e-2,0.3935,false,1.005300e-2,1.887867e-2,1.117107e-2,1.111218e0,0.0000,1.005908,false,steps_complete,4.90,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.39 < 3)
-rusanov,mc,hugoniot,1.5,0.1,0.5,40000,40000,4.798335e-2,1.746872e-2,0.4388,false,6.672437e-3,1.365861e-2,7.841422e-3,1.175196e0,0.0000,1.000841,false,steps_complete,3.48,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.44 < 3)
-rusanov,mc,hugoniot,1.5,0.2,0.5,40000,40000,4.146609e-2,1.629726e-2,0.4056,false,1.251393e-2,1.782109e-2,7.180774e-3,5.738226e-1,0.0000,0.994102,false,steps_complete,3.33,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.41 < 3)
-rusanov,mc,hugoniot,1.5,0.3,0.5,40000,40000,3.456643e-2,7.431414e-3,0.6676,false,1.510577e-2,2.185455e-2,3.637950e-3,2.408319e-1,0.0000,1.000366,false,steps_complete,3.10,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.67 < 3)
-rusanov,mc,hugoniot,1.5,0.4,0.5,40000,40000,3.259988e-2,6.917303e-3,0.6733,false,1.773095e-2,2.528905e-2,3.830016e-3,2.160074e-1,0.0000,0.997491,false,steps_complete,3.12,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.67 < 3)
-rusanov,mc,hugoniot,1.5,0.5,0.5,40000,40000,3.377628e-2,2.303681e-3,1.1662,false,2.012026e-2,2.940273e-2,1.215635e-3,6.041847e-2,0.0000,1.000409,false,steps_complete,3.11,false,K-A1 M0 < 2 must be STABLE (res_orders = 1.17 < 3)
-rusanov,mc,hugoniot,1.5,0.6,0.5,40000,40000,3.753982e-2,1.109001e-3,1.5296,false,2.239304e-2,3.337359e-2,4.392791e-4,1.961677e-2,-1.0000,0.999943,false,steps_complete,3.14,false,K-A1 M0 < 2 must be STABLE (res_orders = 1.53 < 3)
-rusanov,mc,hugoniot,1.5,0.7,0.5,40000,40000,4.347199e-2,1.662267e-2,0.4175,false,2.384884e-2,3.724123e-2,3.633588e-3,1.523591e-1,0.0000,0.996366,false,steps_complete,3.13,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.42 < 3)
-rusanov,mc,hugoniot,1.5,0.8,0.5,40000,40000,5.095670e-2,1.881402e-2,0.4327,false,2.507575e-2,4.106950e-2,6.584980e-3,2.626035e-1,0.0000,0.999700,false,steps_complete,3.13,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.43 < 3)
-rusanov,mc,hugoniot,1.5,0.9,0.5,40000,40000,6.020493e-2,2.743817e-2,0.3413,false,2.652161e-2,4.478886e-2,1.277735e-2,4.817713e-1,0.0000,0.987223,false,steps_complete,4.87,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.34 < 3)
-rusanov,mc,hugoniot,3,0,0.5,40000,40000,1.679929e-1,2.155235e-2,0.8918,false,2.679412e-2,2.679412e-2,1.980728e-3,7.392400e-2,0.0000,0.999425,false,steps_complete,3.16,true,
-rusanov,mc,hugoniot,3,0.1,0.5,40000,40000,1.330993e-1,2.675137e-1,-0.3032,false,2.029157e-2,9.919931e-2,8.536852e-2,4.207094e0,0.0000,0.921854,false,steps_complete,3.11,true,
-rusanov,mc,hugoniot,3,0.2,0.5,40000,40000,1.139391e-1,2.717636e-1,-0.3775,false,1.285897e-2,1.059439e-1,7.051415e-2,5.483655e0,0.0000,1.070514,false,steps_complete,3.46,true,
-rusanov,mc,hugoniot,3,0.3,0.5,40000,40000,1.002969e-1,2.561121e-1,-0.4071,false,1.866122e-2,9.453616e-2,7.574875e-2,4.059154e0,0.0000,1.047682,false,steps_complete,4.51,true,
-rusanov,mc,hugoniot,3,0.4,0.5,40000,40000,9.574490e-2,1.922362e-1,-0.3027,false,2.402020e-2,8.740738e-2,3.123956e-2,1.300554e0,0.0000,1.017252,false,steps_complete,3.57,true,
-rusanov,mc,hugoniot,3,0.5,0.5,40000,40000,1.031055e-1,9.184186e-2,0.0502,false,3.321449e-2,7.811812e-2,2.999979e-2,9.032139e-1,0.0000,1.030000,false,steps_complete,3.88,true,
-rusanov,mc,hugoniot,3,0.6,0.5,40000,40000,1.193825e-1,6.709262e-2,0.2503,false,3.172629e-2,5.741017e-2,6.176605e-3,1.946841e-1,-1.0000,0.995460,false,steps_complete,3.74,true,
-rusanov,mc,hugoniot,3,0.7,0.5,40000,40000,1.376831e-1,2.637299e-1,-0.2823,false,3.619249e-2,6.684484e-2,4.835585e-2,1.336074e0,0.0000,1.048356,false,steps_complete,3.97,true,
-rusanov,mc,hugoniot,3,0.8,0.5,40000,40000,1.591578e-1,3.683085e-3,1.6356,false,3.843243e-2,7.470030e-2,4.390144e-4,1.142302e-2,0.0000,0.999921,false,steps_complete,3.40,true,
-rusanov,mc,hugoniot,3,0.9,0.5,40000,40000,1.869818e-1,5.499944e-3,1.5314,false,3.826627e-2,8.241787e-2,2.454356e-3,6.413887e-2,0.0000,0.997546,false,steps_complete,3.11,true,
-rusanov,mc,hugoniot,6,0,0.5,40000,1200,2.766046e-1,0.000000e0,inf,false,4.038177e-2,4.038177e-2,1.046599e-2,2.591761e-1,17.0000,1.007204,true,nonphysical,0.09,false,K-A4 non-physical state
-rusanov,mc,hugoniot,6,0.1,0.5,40000,700,2.188486e-1,0.000000e0,inf,false,2.441924e-2,9.078146e-2,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.05,false,K-A4 non-physical state
-rusanov,mc,hugoniot,6,0.2,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,6,0.3,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,6,0.4,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,6,0.5,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,6,0.6,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,6,0.7,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,6,0.8,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,6,0.9,0.5,40000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,10,0,0.2,100000,3000,2.783126e-1,6.401647e-2,0.6382,false,4.235465e-2,4.474909e-2,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.23,false,K-A4 non-physical state
-rusanov,mc,hugoniot,10,0.1,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,10,0.2,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,10,0.3,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,10,0.4,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,10,0.5,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,10,0.6,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,10,0.7,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,10,0.8,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,10,0.9,0.2,100000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,20,0,0.1,200000,3500,2.905323e-1,4.157667e-2,0.8443,false,4.298781e-2,4.549148e-2,0.000000e0,0.000000e0,NaN,NaN,true,nonphysical,0.27,false,K-A4 non-physical state
-rusanov,mc,hugoniot,20,0.1,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,20,0.2,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,20,0.3,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,20,0.4,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,20,0.5,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,20,0.6,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,20,0.7,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,20,0.8,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
-rusanov,mc,hugoniot,20,0.9,0.1,200000,100,NaN,0.000000e0,NaN,false,0.000000e0,0.000000e0,0.000000e0,NaN,NaN,NaN,true,nonphysical,0.01,false,K-A4 non-physical state
+rusanov,mc,hugoniot,1.5,0,0.5,40000,40000,5.339794e-2,2.157997e-2,0.3935,false,1.005300e-2,1.887867e-2,1.117107e-2,1.111218e0,0.0000,1.005908,false,steps_complete,3.25,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.39 < 3)
+rusanov,mc,hugoniot,1.5,0.1,0.5,40000,40000,4.798335e-2,1.746872e-2,0.4388,false,6.672437e-3,1.365861e-2,7.841422e-3,1.175196e0,0.0000,1.000841,false,steps_complete,3.28,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.44 < 3)
+rusanov,mc,hugoniot,1.5,0.2,0.5,40000,40000,4.146609e-2,1.629726e-2,0.4056,false,1.251393e-2,1.782109e-2,7.180774e-3,5.738226e-1,0.0000,0.994102,false,steps_complete,3.39,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.41 < 3)
+rusanov,mc,hugoniot,1.5,0.3,0.5,40000,40000,3.456643e-2,7.431414e-3,0.6676,false,1.510577e-2,2.185455e-2,3.637950e-3,2.408319e-1,0.0000,1.000366,false,steps_complete,3.30,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.67 < 3)
+rusanov,mc,hugoniot,1.5,0.4,0.5,40000,40000,3.259988e-2,6.917303e-3,0.6733,false,1.773095e-2,2.528905e-2,3.830016e-3,2.160074e-1,0.0000,0.997491,false,steps_complete,3.25,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.67 < 3)
+rusanov,mc,hugoniot,1.5,0.5,0.5,40000,40000,3.377628e-2,2.303681e-3,1.1662,false,2.012026e-2,2.940273e-2,1.215635e-3,6.041847e-2,0.0000,1.000409,false,steps_complete,3.20,false,K-A1 M0 < 2 must be STABLE (res_orders = 1.17 < 3)
+rusanov,mc,hugoniot,1.5,0.6,0.5,40000,40000,3.753982e-2,1.109001e-3,1.5296,false,2.239304e-2,3.337359e-2,4.392791e-4,1.961677e-2,-1.0000,0.999943,false,steps_complete,3.16,false,K-A1 M0 < 2 must be STABLE (res_orders = 1.53 < 3)
+rusanov,mc,hugoniot,1.5,0.7,0.5,40000,40000,4.347199e-2,1.662267e-2,0.4175,false,2.384884e-2,3.724123e-2,3.633588e-3,1.523591e-1,0.0000,0.996366,false,steps_complete,3.15,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.42 < 3)
+rusanov,mc,hugoniot,1.5,0.8,0.5,40000,40000,5.095670e-2,1.881402e-2,0.4327,false,2.507575e-2,4.106950e-2,6.584980e-3,2.626035e-1,0.0000,0.999700,false,steps_complete,3.12,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.43 < 3)
+rusanov,mc,hugoniot,1.5,0.9,0.5,40000,40000,6.020493e-2,2.743817e-2,0.3413,false,2.652161e-2,4.478886e-2,1.277735e-2,4.817713e-1,0.0000,0.987223,false,steps_complete,3.21,false,K-A1 M0 < 2 must be STABLE (res_orders = 0.34 < 3)
+rusanov,mc,hugoniot,3,0,0.5,40000,40000,1.679929e-1,5.896857e-3,1.4547,false,2.679412e-2,2.679412e-2,8.023219e-4,2.994396e-2,0.0000,1.000791,false,steps_complete,3.67,true,
+rusanov,mc,hugoniot,3,0.1,0.5,40000,40000,1.330993e-1,3.879845e-2,0.5354,false,2.029157e-2,4.851603e-2,9.523294e-3,4.693228e-1,0.0000,1.009523,false,steps_complete,3.31,true,
+rusanov,mc,hugoniot,3,0.2,0.5,40000,40000,1.139542e-1,9.943345e-2,0.0592,false,1.351702e-2,6.652769e-2,7.923369e-3,5.861771e-1,0.0000,0.998703,false,steps_complete,3.31,true,
+rusanov,mc,hugoniot,3,0.3,0.5,40000,40000,1.074084e-1,2.636314e-1,-0.3900,false,1.795049e-2,8.357802e-2,6.286708e-2,3.502249e0,1.0000,1.055962,false,steps_complete,3.86,true,
+rusanov,mc,hugoniot,3,0.4,0.5,40000,40000,1.097015e-1,2.800462e-1,-0.4070,false,2.443423e-2,9.756378e-2,5.697110e-2,2.331610e0,0.0000,0.950017,false,steps_complete,3.38,true,
+rusanov,mc,hugoniot,3,0.5,0.5,40000,40000,1.162610e-1,2.985464e-1,-0.4096,false,2.617339e-2,1.051128e-1,4.442159e-2,1.697204e0,1.0000,0.955578,false,steps_complete,3.35,true,
+rusanov,mc,hugoniot,3,0.6,0.5,40000,40000,1.282042e-1,2.046373e-1,-0.2031,false,2.886914e-2,1.120396e-1,2.338716e-2,8.101091e-1,0.0000,1.023387,false,steps_complete,3.57,true,
+rusanov,mc,hugoniot,3,0.7,0.5,40000,40000,1.505346e-1,3.555513e-3,1.6267,false,3.432504e-2,1.172124e-1,4.666308e-4,1.359447e-2,0.0000,1.000240,false,steps_complete,3.57,true,
+rusanov,mc,hugoniot,3,0.8,0.5,40000,40000,1.767607e-1,1.926776e-1,-0.0374,false,4.512340e-2,1.207041e-1,3.278525e-2,7.265687e-1,0.0000,1.006156,false,steps_complete,3.32,true,
+rusanov,mc,hugoniot,3,0.9,0.5,40000,40000,2.063924e-1,7.218812e-3,1.4562,false,5.549930e-2,1.214220e-1,1.076046e-3,1.938847e-2,0.0000,1.000882,false,steps_complete,3.55,true,
+rusanov,mc,hugoniot,6,0,0.5,40000,40000,2.842376e-1,6.958527e-3,1.6112,false,4.506999e-2,4.506999e-2,9.847949e-4,2.185035e-2,0.0000,1.000146,false,steps_complete,3.34,true,
+rusanov,mc,hugoniot,6,0.1,0.5,40000,40000,2.284403e-1,3.954615e-2,0.7617,false,2.144948e-2,9.694236e-2,7.439562e-3,3.468412e-1,0.0000,0.993172,false,steps_complete,3.40,true,
+rusanov,mc,hugoniot,6,0.2,0.5,40000,40000,2.351977e-1,2.358257e-1,-0.0012,false,3.461336e-2,1.248987e-1,3.696337e-2,1.067893e0,1.0000,0.963037,false,steps_complete,3.59,true,
+rusanov,mc,hugoniot,6,0.3,0.5,40000,40000,2.217769e-1,4.059638e-1,-0.2626,false,3.574030e-2,1.370915e-1,5.799559e-2,1.622695e0,1.0000,0.958294,false,steps_complete,3.36,true,
+rusanov,mc,hugoniot,6,0.4,0.5,40000,40000,2.090558e-1,4.335220e-1,-0.3167,false,3.479552e-2,1.424788e-1,9.549930e-2,2.744586e0,1.0000,1.066175,false,steps_complete,3.26,true,
+rusanov,mc,hugoniot,6,0.5,0.5,40000,40000,2.030516e-1,4.237900e-1,-0.3195,false,3.611946e-2,1.442504e-1,8.799100e-2,2.436111e0,0.0000,1.087549,false,steps_complete,3.24,true,
+rusanov,mc,hugoniot,6,0.6,0.5,40000,40000,2.101877e-1,4.481827e-1,-0.3288,false,4.196169e-2,1.436845e-1,8.025262e-2,1.912521e0,-1.0000,1.008395,false,steps_complete,3.24,true,
+rusanov,mc,hugoniot,6,0.7,0.5,40000,40000,2.383322e-1,5.178820e-1,-0.3370,false,4.513308e-2,1.417895e-1,1.025822e-1,2.272882e0,-1.0000,0.909698,false,steps_complete,3.20,true,
+rusanov,mc,hugoniot,6,0.8,0.5,40000,40000,2.790903e-1,5.502959e-1,-0.2949,false,5.410837e-2,1.412374e-1,9.897862e-2,1.829266e0,0.0000,1.083772,false,steps_complete,3.23,true,
+rusanov,mc,hugoniot,6,0.9,0.5,40000,40000,3.172397e-1,1.907032e-2,1.2210,false,5.938325e-2,1.364978e-1,9.067759e-4,1.526989e-2,0.0000,0.999365,false,steps_complete,3.23,true,
+rusanov,mc,hugoniot,10,0,0.2,100000,100000,2.885218e-1,3.966865e-2,0.8617,false,5.069981e-2,5.274264e-2,4.125984e-3,8.138066e-2,0.0000,0.997972,false,steps_complete,8.07,true,
+rusanov,mc,hugoniot,10,0.1,0.2,100000,100000,2.936333e-1,1.669327e-2,1.2453,false,3.216270e-2,1.315886e-1,1.114670e-3,3.465724e-2,0.0000,0.999951,false,steps_complete,8.41,true,
+rusanov,mc,hugoniot,10,0.2,0.2,100000,100000,2.889433e-1,9.083655e-2,0.5026,false,3.924987e-2,1.474263e-1,4.408488e-2,1.123185e0,0.0000,1.038793,false,steps_complete,8.51,true,
+rusanov,mc,hugoniot,10,0.3,0.2,100000,100000,2.782705e-1,1.887947e-1,0.1685,false,4.042488e-2,1.521507e-1,7.896298e-2,1.953326e0,0.0000,0.934563,false,steps_complete,9.45,true,
+rusanov,mc,hugoniot,10,0.4,0.2,100000,100000,2.710559e-1,1.971963e-1,0.1382,false,4.040323e-2,1.530005e-1,8.061354e-2,1.995225e0,1.0000,1.040978,false,steps_complete,9.58,true,
+rusanov,mc,hugoniot,10,0.5,0.2,100000,100000,2.722997e-1,2.107822e-1,0.1112,false,4.038911e-2,1.515744e-1,9.050821e-2,2.240906e0,1.0000,1.054911,false,steps_complete,9.18,true,
+rusanov,mc,hugoniot,10,0.6,0.2,100000,100000,2.844986e-1,2.208846e-1,0.1099,false,4.273248e-2,1.488160e-1,8.783515e-2,2.055465e0,-1.0000,1.006876,false,steps_complete,8.15,true,
+rusanov,mc,hugoniot,10,0.7,0.2,100000,100000,3.054696e-1,2.548783e-1,0.0786,false,5.353829e-2,1.465763e-1,1.010718e-1,1.887842e0,0.0000,1.017124,false,steps_complete,8.27,true,
+rusanov,mc,hugoniot,10,0.8,0.2,100000,100000,3.315009e-1,2.574092e-1,0.1099,false,6.237149e-2,1.463209e-1,1.247206e-1,1.999642e0,0.0000,1.124721,false,steps_complete,8.32,true,
+rusanov,mc,hugoniot,10,0.9,0.2,100000,100000,3.596756e-1,2.156069e-2,1.2222,false,6.725881e-2,1.421587e-1,5.244550e-3,7.797567e-2,0.0000,0.996538,false,steps_complete,8.18,true,
+rusanov,mc,hugoniot,20,0,0.1,200000,200000,2.979208e-1,2.891078e-2,1.0130,false,5.247187e-2,7.659756e-2,3.717855e-3,7.085425e-2,0.0000,1.001093,false,steps_complete,16.30,true,
+rusanov,mc,hugoniot,20,0.1,0.1,200000,200000,3.195126e-1,7.983026e-4,2.6023,false,4.815587e-2,1.699270e-1,2.018899e-4,4.192425e-3,0.0000,0.999798,false,steps_complete,16.14,true,
+rusanov,mc,hugoniot,20,0.2,0.1,200000,200000,3.106340e-1,5.248899e-2,0.7722,false,4.385318e-2,1.781486e-1,7.485627e-3,1.706975e-1,0.0000,1.005690,false,steps_complete,16.26,true,
+rusanov,mc,hugoniot,20,0.3,0.1,200000,200000,3.004421e-1,9.861165e-2,0.4838,false,4.147028e-2,1.762429e-1,7.285098e-2,1.756704e0,1.0000,1.020530,false,steps_complete,16.41,true,
+rusanov,mc,hugoniot,20,0.4,0.1,200000,200000,2.957912e-1,1.053784e-1,0.4482,false,4.059113e-2,1.712634e-1,4.925982e-2,1.213561e0,1.0000,0.966815,false,steps_complete,16.46,true,
+rusanov,mc,hugoniot,20,0.5,0.1,200000,200000,3.011526e-1,1.312098e-1,0.3608,false,3.889815e-2,1.652969e-1,8.097550e-2,2.081731e0,1.0000,1.074056,false,steps_complete,16.47,true,
+rusanov,mc,hugoniot,20,0.6,0.1,200000,200000,3.144243e-1,1.463976e-1,0.3320,false,4.881409e-2,1.605224e-1,9.781680e-2,2.003864e0,0.0000,1.078098,false,steps_complete,16.55,true,
+rusanov,mc,hugoniot,20,0.7,0.1,200000,200000,3.341724e-1,1.497221e-1,0.3487,false,5.972918e-2,1.542934e-1,1.041014e-1,1.742890e0,-1.0000,0.962304,false,steps_complete,16.63,true,
+rusanov,mc,hugoniot,20,0.8,0.1,200000,200000,3.572771e-1,2.275137e-3,2.1960,false,6.729604e-2,1.510833e-1,4.339152e-4,6.447856e-3,0.0000,0.999580,false,steps_complete,16.77,true,
+rusanov,mc,hugoniot,20,0.9,0.1,200000,200000,3.845017e-1,2.857597e-2,1.1289,false,7.459318e-2,1.476962e-1,8.752044e-3,1.173303e-1,0.0000,1.008752,false,steps_complete,16.79,true,

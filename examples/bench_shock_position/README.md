@@ -8,6 +8,12 @@
 > HLLC and Rusanov (non-`H`-preserving fluxes), and the whole point of part (b)
 > is to measure how much that costs.
 
+> **Changed 2026-12-31:** all second-order cases were run again (solver `43f9dd18`, `linux-x86_64`), because
+> second-order slopes are now limited so that face states stay positive. **283 of 318 checks pass, before 219.**
+> No run goes non-physical any more (before 54 of 300 in part (a), 9 of 12 in part (b)), and no check that passed
+> before fails now. [§3.3](#33-with-limited-slopes-mc-survives-but-it-is-still-unstable) and
+> [§4.2](#42-second-order-mostly-reduces-the-peak-error) say what the new passes do not show.
+
 This extends the merged [`bench_carbuncle`](../bench_carbuncle/README.md) gate.
 That gate covers the **multidimensional** shock instability (Quirk's odd–even
 duct, the 2-D bow-shock carbuncle). Kitamura's two papers show that is only half
@@ -15,8 +21,8 @@ the problem, so this benchmark adds the two families it does not cover:
 
 | part | what it measures | status |
 |---|---|---|
-| **(a)** | 1-D steady-shock stability vs the shock's position *inside a cell* (`ε = 0.0 … 0.9`), `M₀ ∈ {1.5, 3, 6, 10, 20}`, 2 fluxes × 3 limiters | **ran: 218 / 300 matrix cells PASS** |
-| **(b)** | total-enthalpy preservation `H/H₀` along the inviscid cylinder's stagnation line, first and second order | **ran: 1 / 18 gated checks PASS** |
+| **(a)** | 1-D steady-shock stability vs the shock's position *inside a cell* (`ε = 0.0 … 0.9`), `M₀ ∈ {1.5, 3, 6, 10, 20}`, 2 fluxes × 3 limiters | **ran: 272 / 300 matrix cells PASS** |
+| **(b)** | total-enthalpy preservation `H/H₀` along the inviscid cylinder's stagnation line, first and second order | **ran: 11 / 18 gated checks PASS** |
 | **(c)** | viscous stagnation heat flux vs Fay–Riddell as a function of wall cell Reynolds number | **WITHHELD** — see [§5](#5-part-c-withheld) |
 
 Evidence tier: **analytical + qualitative-structure** for part (a) (the exact
@@ -161,34 +167,38 @@ SSP-RK3 in time, Kitamura's Eq. (6) fixed-mass-flux outflow.
 | flux + limiter | PASS | STABLE | non-physical | min `res_orders` | worst `pert` growth |
 |---|---|---|---|---|---|
 | HLLC + none | **50 / 50** | 50 | 0 | 6.30 | 8.5e-5 |
-| HLLC + minmod | **50 / 50** | 41 | 0 | 0.43 | 0.70 |
-| HLLC + MC | 28 / 50 | 12 | 14 | −0.34 | 2.7 |
+| HLLC + minmod | **50 / 50** | 41 | 0 | 0.44 | 0.69 |
+| HLLC + MC | 42 / 50 | 14 | 0 | −0.34 | 2.4 |
 | Rusanov + none | 40 / 50 | 40 | 0 | 2.76 | 4.4 |
-| Rusanov + minmod | 40 / 50 | 34 | 10 | 0.60 | 0.17 |
-| Rusanov + MC | 10 / 50 | 0 | 30 | −0.41 | 5.5 |
-| **total** | **218 / 300** | **177** | **54** | | |
+| Rusanov + minmod | **50 / 50** | 39 | 0 | 0.97 | 0.18 |
+| Rusanov + MC | 40 / 50 | 0 | 0 | −0.41 | 3.5 |
+| **total** | **272 / 300** | **184** | **0** | | |
+
+A PASS above `M₀ = 1.5` does not mean STABLE: there the gate asks only that the run stays physical and that a
+stable cell still holds its shock. Of the 272 passes, 184 are stable.
 
 `S` = stable, `U` = unstable (converged less than 3 orders), `NP` = non-physical.
 
 ### 3.1 The paper's central claim is reproduced
 
-**11 of the 30 `(flux+limiter, M₀)` rows have stability that depends on `ε`** —
+**13 of the 30 `(flux+limiter, M₀)` rows have stability that depends on `ε`** —
 some `ε` stable and some not, at one fixed Mach number. That is exactly source
 (A)'s "or for particular shock positions, depending on the schemes", and it is
 the thing no single-`ε` gate in this repo can see. The cleanest example is
-Rusanov + minmod, whose unstable band is **ε = 0.4 and 0.5 only**, at every one
-of `M₀ = 3, 6, 10`:
+Rusanov + minmod, whose unstable cells lie in **the middle, between ε = 0.2 and 0.5**,
+at every `M₀` above 1.5:
 
-| `M₀` | ε=0.3 | ε=0.4 | ε=0.5 | ε=0.6 |
-|---|---|---|---|---|
-| 3 | 8.27 (S) | **1.27 (U)** | **1.82 (U)** | 9.34 (S) |
-| 6 | 5.35 (S) | **0.97 (U)** | **1.91 (U)** | 12.07 (S) |
-| 10 | 4.92 (S) | **1.31 (U)** | **2.20 (U)** | 12.48 (S) |
+| `M₀` | ε=0.2 | ε=0.3 | ε=0.4 | ε=0.5 | ε=0.6 |
+|---|---|---|---|---|---|
+| 3 | 9.26 (S) | 8.27 (S) | **1.27 (U)** | **1.82 (U)** | 9.34 (S) |
+| 6 | 8.32 (S) | **1.46 (U)** | **0.97 (U)** | **1.20 (U)** | 12.24 (S) |
+| 10 | **2.24 (U)** | **1.49 (U)** | 3.19 (S) | **1.01 (U)** | 12.36 (S) |
+| 20 | **2.52 (U)** | **1.75 (U)** | 9.78 (S) | **1.11 (U)** | 12.23 (S) |
 
-(`res_orders`, with the recorded state.) The jump is not marginal: a neighbouring
-`ε` converges 7–11 orders further. The post-shock perturbation behaves the same
-way — `pert_final` is `≈ 3e-7` in the stable cells either side and `5e-3` inside
-the band, a factor of ~10⁴.
+(`res_orders`, with the recorded state.) The jump is not marginal: a neighbouring `ε` often converges 3 to 11
+orders further. At `M₀ = 3` the post-shock perturbation is 1e-06 and 2e-06 in the stable
+cells either side, and 2e-03 inside the band. Before the slopes were limited the band was exactly
+ε = 0.4 and 0.5 at `M₀ = 3, 6, 10`, and all ten cells at `M₀ = 20` blew up.
 
 HLLC + minmod shows the mirror image: the unstable cells are at **low** `ε`
 (0.0–0.2 at `M₀ = 6, 10`), not in the middle. So the location of the unstable
@@ -213,22 +223,15 @@ added, **does** go 1-D unstable in 9 of its 50 cells — so the test is not simp
 blind to the mode. The honest summary is that the 1-D anomaly in this tier is
 introduced by the **reconstruction**, not by the first-order flux.
 
-### 3.3 The MonotonizedCentral limiter is not usable at hypersonic Mach number
+### 3.3 With limited slopes MC survives, but it is still unstable
 
-MC accounts for **44 of the 54 non-physical cells** in the whole matrix:
-Rusanov + MC dies at every `ε` for `M₀ ≥ 6` (30 cells), and HLLC + MC at every
-`ε` for `M₀ = 20` plus `ε ≥ 0.6` at `M₀ = 10` (14 cells). MC is also the only
-limiter that breaks **K-A1**, the one row the paper says must work — at
-`M₀ = 1.5` it is unstable for 8 of 10 `ε` with HLLC and for **all 10** with
-Rusanov, which is the only `M₀ = 1.5` row in the entire matrix with no stable
-cell at all.
+Until 2026-12-31 the MonotonizedCentral limiter accounted for **44 of the 54 non-physical cells**: Rusanov + MC
+died at every `ε` for `M₀ ≥ 6`, and HLLC + MC at every `ε` for `M₀ = 20` and at `ε ≥ 0.6` for `M₀ = 10`. Since
+second-order slopes are limited so that face states stay positive, **none does**, and those 44 cells now pass.
 
-This is a **new** finding relative to the merged gate: `bench_carbuncle` runs
-MUSCL only at its default limiter and never tested MC on a hypersonic shock. It
-is recorded, not fixed: MC's compression factor is twice minmod's, and making a
-limiter positivity-preserving at `M₀ = 20` is a change to this tier's
-reconstruction, which is out of this benchmark's scope. See
-[§6 Followups](#6-followups).
+**That is survival, not stability.** Only 14 of the 50 HLLC + MC cells converge by 3 orders, and **none** of the 50
+Rusanov + MC cells does. MC is still the only limiter that breaks **K-A1**, the one row the paper says must work:
+at `M₀ = 1.5` it is unstable for 8 of 10 `ε` with HLLC and for **all 10** with Rusanov, exactly as before.
 
 ### 3.4 Rusanov's `M₀ = 1.5` failure is a creeping shock, not the paper's instability
 
@@ -276,12 +279,10 @@ recorded state (`S`/`U`/`NP`). The footnote holds here.
 ### 3.6 Reproduced on a second architecture
 
 The Rusanov + minmod column — the one carrying §3.1's headline `ε`-dependence —
-was rerun on **mini-2** (`Elizabeths-Mac-Mini-2`, aarch64-apple-darwin, Apple
-M6) via `mac-run`, committed as `out/csv_mac/sp1d_rusanov_minmod_mac.csv`. All
-50 cells agree with the elizabeth-hpc (x86_64-linux) run **byte for byte in
-every recorded field except wall time** — same `res_orders` to 4 decimals, same
-40/50 PASS, same 34 STABLE, same `ε = 0.4, 0.5` unstable band. So §3.1 is not
-one machine's floating point.
+was rerun on `macos-arm64-b`, committed as `out/csv_mac/sp1d_rusanov_minmod_mac.csv`. All
+50 cells agreed with the `linux-x86_64` run of 2026-12-05 **byte for byte in
+every recorded field except wall time**. That was before the slopes were limited;
+the runs of 2026-12-31 were made on `linux-x86_64` only.
 
 ### 3.7 Where part (a) is weak
 
@@ -314,14 +315,14 @@ on the same flow.
 
 | flux | `M∞` | 1st order `dev_all` | 1st order `dev_down` | K-B1 | minmod `dev_all` | K-B2 | MC | K-B2 |
 |---|---|---|---|---|---|---|---|---|
-| HLLC | 6 | 1.743e-1 | 4.24e-2 | **FAIL** | 3.771e-2 (0.22×) | **PASS** | non-physical | FAIL |
-| HLLC | 10 | 2.028e-1 | 4.80e-2 | **FAIL** | non-physical | FAIL | non-physical | FAIL |
-| HLLC | 20 | 2.144e-1 | 5.47e-2 | **FAIL** | non-physical | FAIL | non-physical | FAIL |
-| Rusanov | 6 | 1.135e-1 | 4.10e-2 | **FAIL** | 1.179e-1 (1.04×) | **FAIL** | non-physical | FAIL |
-| Rusanov | 10 | 1.227e-1 | 4.37e-2 | **FAIL** | 1.396e-1 (1.14×) | **FAIL** | non-physical | FAIL |
-| Rusanov | 20 | 1.260e-1 | 4.50e-2 | **FAIL** | non-physical | FAIL | non-physical | FAIL |
+| HLLC | 6 | 1.743e-1 | 4.24e-2 | **FAIL** | 2.726e-2 (0.16×) | **PASS** | 5.197e-2 (0.30×) | **PASS** |
+| HLLC | 10 | 2.028e-1 | 4.80e-2 | **FAIL** | 4.130e-2 (0.20×) | **PASS** | 4.550e-2 (0.22×) | **PASS** |
+| HLLC | 20 | 2.144e-1 | 5.47e-2 | **FAIL** | 9.892e-2 (0.46×) | **PASS** | 1.600e-1 (0.75×) | **PASS** |
+| Rusanov | 6 | 1.135e-1 | 4.10e-2 | **FAIL** | 1.125e-1 (0.991×) | **PASS**, marginal | 9.937e-2 (0.88×) | **PASS** |
+| Rusanov | 10 | 1.227e-1 | 4.37e-2 | **FAIL** | 1.257e-1 (1.02×) | **FAIL** | 1.110e-1 (0.90×) | **PASS** |
+| Rusanov | 20 | 1.260e-1 | 4.50e-2 | **FAIL** | 8.086e-2 (0.64×) | **PASS** | 9.325e-2 (0.74×) | **PASS** |
 
-**K-B1: 0 of 6 PASS. K-B2: 1 of 12 PASS, 2 FAIL, 9 not evaluable.** `dev_all` is
+**K-B1: 0 of 6 PASS. K-B2: 11 of 12 PASS, 1 FAIL** (before: 1 PASS, 2 FAIL, 9 not evaluable). `dev_all` is
 `max |H/H₀ − 1|` over all fluid cells of the stagnation line; `dev_down` is the
 same restricted to cells **downstream of** the captured front (more than 2 cells
 behind it). All six first-order runs converged cleanly (`res_orders` 7.5–11.8) and
@@ -349,17 +350,17 @@ split is not a re-gate: `dev_all` is what K-B1 is declared on and it fails
 2.3–4.3× over. The split is reported because the paper distinguishes the two
 regions and because it localises the defect for whoever fixes it.
 
-### 4.2 Second order does not reliably reduce the peak error
+### 4.2 Second order mostly reduces the peak error
 
-| run | in the shock, 2nd / 1st order | downstream, 2nd / 1st order |
-|---|---|---|
-| HLLC, `M∞ = 6` | 3.77e-2 / 1.74e-1 (0.22×) | 7.80e-3 / 4.24e-2 (0.18×) |
-| Rusanov, `M∞ = 6` | 1.18e-1 / 1.14e-1 (**1.04×**) | 1.57e-2 / 4.10e-2 (0.38×) |
-| Rusanov, `M∞ = 10` | 1.40e-1 / 1.23e-1 (**1.14×**) | 1.85e-2 / 4.37e-2 (0.42×) |
+K-B2 asks that the largest deviation at second order is smaller than at first order. It is in 11 of 12 cases, by
+4.9 to 6.4 times for HLLC at `M∞ = 6, 10` with minmod, and by much less for Rusanov. Read these passes with care:
 
-K-B2 is declared on the maximum over the whole line, so it passes for HLLC only. The
-maximum sits inside the captured shock in all three runs. Downstream of it, second order
-is better in all three. The HLLC run converged by only 1.1 orders.
+- **None of the second-order runs has settled.** Their residual falls by 0.9 to 2.9 orders, against 7.5 to 11.8 at
+  first order. The deviation is that of a flow still moving.
+- **Rusanov + minmod at `M∞ = 6` passes by 1%** (1.125e-1 against 1.135e-1), after a FAIL by 4% before. It never
+  went non-physical, so this is not a rescue: the limit changed the run a little, and its residual now stalls at 2.8
+  orders where it fell by 11.7. Do not read it as an improvement.
+- **Rusanov + minmod at `M∞ = 10` still fails**, by 2% (before 14%).
 
 #### What changed on 2026-12-27
 
@@ -377,21 +378,17 @@ Two faults were corrected, one after the other. No band changed.
 - The second-order flux let gas cross the cylinder faces.
 - The cylinder had a no-slip wall, which has no meaning in inviscid flow.
 
-### 4.3 Nine K-B2 checks are not evaluable because MUSCL dies on the cylinder
+### 4.3 What changed on 2026-12-31
 
-Every MC run and the three high-Mach minmod runs go non-physical. **This is
-consistent with the merged gate, not a new defect**:
-[`bench_carbuncle`](../bench_carbuncle/README.md) already records that
-MUSCL-HLLC "goes non-physical on all 4 cylinder points". Part (b) reproduces
-that on the same geometry and adds that Rusanov + minmod survives at
-`M∞ = 6, 10` but not 20, and that MC survives nowhere — consistent with
-[§3.3](#33-the-monotonizedcentral-limiter-is-not-usable-at-hypersonic-mach-number),
-which found the same limiter ordering in the pure 1-D problem with no immersed
-boundary anywhere. That the 1-D case agrees matters: it means MC's failure is
-**not** attributable to the staircased IBM.
+| K-B2 check | before | now | why |
+|---|---|---|---|
+| nine checks: all six with MC, minmod with HLLC at `M∞ = 10, 20` and Rusanov at 20 | FAIL, non-physical | PASS, 0.20× to 0.90× | limited slopes keep the run physical |
+| Rusanov 6, minmod | FAIL, 1.04× | PASS, 0.991× | marginal, see §4.2 |
+| Rusanov 10, minmod | FAIL, 1.14× | FAIL, 1.02× | |
+| HLLC 6, minmod | PASS, 0.22× | PASS, 0.16× | |
 
-These are counted as FAIL, not skipped. A check that cannot be evaluated because
-the run died is not a pass.
+The six first-order runs were repeated in the same jobs and give the same numbers. The four second-order HLLC cases
+of [`bench_carbuncle`](../bench_carbuncle/README.md) changed in the same way.
 
 ### 4.4 What part (b) does not prove
 
@@ -480,9 +477,9 @@ shown, not assumed."*
 Recorded here and emitted as proposed goals; **none of them is fixed in this
 PR**, which stays inside this directory.
 
-1. **MC limiter positivity at hypersonic Mach number** (§3.3). 44 of 54
-   non-physical cells in part (a) are MC, and MC is the only column that breaks
-   K-A1. A change to this tier's reconstruction, not to a benchmark.
+1. **MC limiter at low supersonic Mach number** (§3.3). It stays physical since
+   2026-12-31, but it is the only limiter that breaks K-A1, and few of its cells
+   converge. A change to this tier's reconstruction, not to a benchmark.
 2. **Rusanov's low-Mach stationary-shock drift** (§3.4). `M₀ = 1.5`, drift
    growing to +10 cells of 50 at 6× the run-length budget, `ε`-independent.
 3. **Part (c)**, once an isothermal wall BC exists (§5), with §5.1 as its spec.
