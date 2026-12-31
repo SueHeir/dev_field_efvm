@@ -252,6 +252,29 @@ impl CfdState {
     }
 }
 
+/// Rank-local wall temperatures (K) keyed by the boundary face's owner and ghost cells.
+#[derive(Debug, Default)]
+pub struct WallFaceTemperatures {
+    values: std::collections::HashMap<(usize, usize), f64>,
+}
+
+impl WallFaceTemperatures {
+    /// Return the prescribed or solved temperature, or None for all other faces.
+    pub fn get(&self, owner: usize, other: usize) -> Option<f64> {
+        self.values.get(&(owner, other)).copied()
+    }
+
+    /// Discard the previous fill, including faces removed by mesh changes.
+    pub fn clear(&mut self) {
+        self.values.clear();
+    }
+
+    /// Record a wall temperature before ghost reflection and clamping.
+    pub fn insert(&mut self, owner: usize, other: usize, temperature: f64) {
+        self.values.insert((owner, other), temperature);
+    }
+}
+
 /// Per-cell solid flag for immersed boundaries. `#[forward]` so a rank's halo
 /// learns which neighbor-rank cells are solid (image-point samples must skip
 /// another rank's solids). Lives here, with the other registered per-cell state,

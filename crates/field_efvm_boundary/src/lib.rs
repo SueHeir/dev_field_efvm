@@ -35,10 +35,10 @@ pub use field_efvm_eos::{
     solve_radiative_equilibrium_detailed, solve_radiative_equilibrium_from_guess,
     solve_radiative_equilibrium_temperature, RadiativeEqSolveResult, STEFAN_BOLTZMANN,
 };
-use field_efvm_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar, WallFaceTemperatures};
 use field_core::{BoundarySide, FieldRegistry, FvMesh, StructuredMesh};
 use grass_app::prelude::*;
-use grass_scheduler::Res;
+use grass_scheduler::{Res, ResMut};
 use std::sync::Arc;
 
 // ─── BoundaryCondition trait ─────────────────────────────────────────────────
@@ -132,6 +132,20 @@ pub trait BoundaryCondition: Send + Sync {
         _ctx: &BoundaryFaceContext,
     ) -> ConsVar {
         self.ghost(interior, side, eos)
+    }
+    /// Fill the ghost and return any prescribed or solved face temperature in kelvin.
+    fn ghost_and_wall_temperature(
+        &self,
+        interior: &ConsVar,
+        side: BoundarySide,
+        eos: &dyn Eos,
+        ctx: Option<&BoundaryFaceContext>,
+    ) -> (ConsVar, Option<f64>) {
+        let ghost = match ctx {
+            Some(ctx) => self.ghost_with_context(interior, side, eos, ctx),
+            None => self.ghost(interior, side, eos),
+        };
+        (ghost, None)
     }
     /// Whether this BC needs [`BoundaryFaceContext`] computed by [`boundary_system`].
     fn needs_face_context(&self) -> bool {
@@ -297,6 +311,15 @@ impl BoundaryCondition for IsothermalWall {
         );
         eos.prim_to_cons(&mirrored)
     }
+    fn ghost_and_wall_temperature(
+        &self,
+        interior: &ConsVar,
+        side: BoundarySide,
+        eos: &dyn Eos,
+        _ctx: Option<&BoundaryFaceContext>,
+    ) -> (ConsVar, Option<f64>) {
+        (self.ghost(interior, side, eos), Some(self.t_wall))
+    }
     fn name(&self) -> &'static str {
         "IsothermalWall"
     }
@@ -418,34 +441,38 @@ impl RadiativeEquilibriumWall {
 }
 
 impl BoundaryCondition for RadiativeEquilibriumWall {
-    fn ghost(&self, interior: &ConsVar, _side: BoundarySide, eos: &dyn Eos) -> ConsVar {
-        let prim = eos.cons_to_prim(interior);
-        let t_wall = match (self.fallback_kappa, self.fallback_dn_wall) {
-            (Some(k), Some(dn)) => self.surface_temperature(prim.t, k, dn),
-            _ => prim.t, // adiabatic fallback when no geometry/transport context is given
-        };
-        self.reflect_for_wall_temp(&prim, t_wall, eos)
+    fn ghost(&self, interior: &ConsVar, side: BoundarySide, eos: &dyn Eos) -> ConsVar {
+        self.ghost_and_wall_temperature(interior, side, eos, None).0
     }
 
     fn ghost_with_context(
         &self,
         interior: &ConsVar,
-        _side: BoundarySide,
+        side: BoundarySide,
         eos: &dyn Eos,
         ctx: &BoundaryFaceContext,
     ) -> ConsVar {
+        self.ghost_and_wall_temperature(interior, side, eos, Some(ctx)).0
+    }
+
+    fn ghost_and_wall_temperature(
+        &self,
+        interior: &ConsVar,
+        _side: BoundarySide,
+        eos: &dyn Eos,
+        ctx: Option<&BoundaryFaceContext>,
+    ) -> (ConsVar, Option<f64>) {
         let prim = eos.cons_to_prim(interior);
-        let kappa = ctx.kappa.or(self.fallback_kappa);
-        let dn_wall = if ctx.dn_wall > 0.0 && ctx.dn_wall.is_finite() {
-            Some(ctx.dn_wall)
-        } else {
-            self.fallback_dn_wall
-        };
+        let kappa = ctx.and_then(|c| c.kappa).or(self.fallback_kappa);
+        let dn_wall = ctx
+            .map(|c| c.dn_wall)
+            .filter(|dn| *dn > 0.0 && dn.is_finite())
+            .or(self.fallback_dn_wall);
         let t_wall = match (kappa, dn_wall) {
-            (Some(k), Some(dn)) => self.surface_temperature(prim.t, k, dn),
-            _ => prim.t,
+            (Some(k), Some(dn)) => Some(self.surface_temperature(prim.t, k, dn)),
+            _ => None,
         };
-        self.reflect_for_wall_temp(&prim, t_wall, eos)
+        (self.reflect_for_wall_temp(&prim, t_wall.unwrap_or(prim.t), eos), t_wall)
     }
 
     fn needs_face_context(&self) -> bool {
@@ -598,6 +625,7 @@ impl<M: field_core::FvMesh> BoundaryPlugin<M> {
 impl<M: field_core::FvMesh> Plugin for BoundaryPlugin<M> {
     fn build(&self, app: &mut App) {
         app.add_resource(self.registry.clone());
+        app.add_resource(WallFaceTemperatures::default());
         app.add_update_system(boundary_system::<M>, field_core::MeshScheduleSet::Boundary);
     }
 
@@ -643,6 +671,7 @@ impl<M: field_core::StructuredMesh> Plugin for StructuredBoundaryPlugin<M> {
             .validate_periodic_pairs()
             .unwrap_or_else(|message| panic!("invalid periodic boundary configuration: {message}"));
         app.add_resource(self.registry.clone());
+        app.add_resource(WallFaceTemperatures::default());
         app.add_update_system(periodic_wrap_system::<M>, field_core::MeshScheduleSet::Boundary);
         app.add_update_system(boundary_system::<M>, field_core::MeshScheduleSet::Boundary);
     }
@@ -793,8 +822,7 @@ fn wrap_side<M: StructuredMesh>(
     }
 }
 
-/// `Boundary`: fill each physical-boundary face's ghost from its BC. Faces with
-/// an MPI neighbor carry `patch == None` (filled by halo), so they are skipped.
+/// Fill physical ghosts and refresh [`WallFaceTemperatures`] when registered by a plugin or caller.
 #[allow(clippy::too_many_arguments)]
 pub fn boundary_system<M: FvMesh>(
     mesh: Res<M>,
@@ -805,7 +833,11 @@ pub fn boundary_system<M: FvMesh>(
     visc: Option<Res<Viscosity>>,
     pr: Option<Res<Prandtl>>,
     btime: Option<Res<BoundaryTime>>,
+    mut walls: Option<ResMut<WallFaceTemperatures>>,
 ) {
+    if let Some(field) = walls.as_deref_mut() {
+        field.clear();
+    }
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
     let transport_ref = transport.as_deref().copied();
@@ -820,7 +852,7 @@ pub fn boundary_system<M: FvMesh>(
             }
             let bc = bcs.get(side);
             let interior = state.u[f.owner];
-            if bc.needs_face_context() {
+            let ctx = if bc.needs_face_context() {
                 let cc = mesh.cell_centroid(f.owner);
                 let fc = f.centroid;
                 let an = f.area_normal;
@@ -842,15 +874,19 @@ pub fn boundary_system<M: FvMesh>(
                 } else {
                     None
                 };
-                let ctx = BoundaryFaceContext {
+                Some(BoundaryFaceContext {
                     dn_wall,
                     kappa,
                     face_centroid: fc,
                     time,
-                };
-                state.u[f.other] = bc.ghost_with_context(&interior, side, eos, &ctx);
+                })
             } else {
-                state.u[f.other] = bc.ghost(&interior, side, eos);
+                None
+            };
+            let (ghost, temperature) = bc.ghost_and_wall_temperature(&interior, side, eos, ctx.as_ref());
+            state.u[f.other] = ghost;
+            if let (Some(field), Some(t)) = (walls.as_deref_mut(), temperature) {
+                field.insert(f.owner, f.other, t);
             }
         }
     });
@@ -860,6 +896,94 @@ pub fn boundary_system<M: FvMesh>(
 mod tests {
     use super::*;
     use field_efvm_eos::{thermal_conductivity_pr, IdealGas};
+
+    #[test]
+    fn wall_temperatures_survive_ghost_clamping() {
+        use field_core::{FieldDefaultPlugins, UniformMesh, UniformMeshConfig};
+
+        let _mpi = cfd_test_harness::serialize_mpi();
+        let gas = IdealGas::air();
+        let iso = IsothermalWall::stationary(300.0);
+        let rad = RadiativeEquilibriumWall::new(0.85);
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins {
+            mesh: UniformMeshConfig {
+                nx: 4,
+                ny: 2,
+                nz: 1,
+                ng: 1,
+                bounds_lo: [0.0; 3],
+                bounds_hi: [1.0, 0.5, 0.25],
+                x_edges: None,
+                y_edges: None,
+                z_edges: None,
+            },
+        });
+        app.add_resource(EosResource(Arc::new(gas)));
+        app.add_resource(Viscosity::Constant(1e-5));
+        app.add_resource(BoundaryRegistry::default().with(BoundarySide::XLo, iso));
+        app.add_resource(WallFaceTemperatures::default());
+        app.add_update_system(boundary_system::<UniformMesh>, field_core::MeshScheduleSet::Boundary);
+        field_core::register_field_data!(&mut app, CfdState::default());
+        app.prepare();
+        {
+            let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let mut st = reg.expect_mut::<CfdState>("CfdState");
+            for (i, t) in [500.0, 900.0, 1500.0, 3000.0].into_iter().enumerate() {
+                for j in 0..2 {
+                    st.u[mesh.idx(i, j, 0)] = gas.prim_to_cons(&PrimVar::new(
+                        1.0, 1.0, 2.0, 3.0, gas.r_gas * t, t,
+                    ));
+                }
+            }
+        }
+        app.run();
+        // A face that becomes outflow must lose its previous wall temperature.
+        {
+            let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+            let walls = app.get_resource_ref::<WallFaceTemperatures>().unwrap();
+            mesh.for_each_face(&mut |f| {
+                if f.patch == Some(BoundarySide::XLo as u32) {
+                    assert_eq!(walls.get(f.owner, f.other), Some(300.0));
+                }
+            });
+        }
+        app.add_resource(
+            BoundaryRegistry::default()
+                .with(BoundarySide::YLo, iso)
+                .with(BoundarySide::YHi, rad),
+        );
+        app.run();
+        let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let st = reg.expect::<CfdState>("CfdState");
+        let walls = app.get_resource_ref::<WallFaceTemperatures>().unwrap();
+        let mut counts = [0; 2];
+        mesh.for_each_face(&mut |f| {
+            let interior = st.u[f.owner];
+            let (expected, ghost) = match f.patch.map(|p| BoundarySide::from_index(p).unwrap()) {
+                Some(BoundarySide::YLo) => {
+                    counts[0] += 1;
+                    (Some(300.0), iso.ghost(&interior, BoundarySide::YLo, &gas))
+                }
+                Some(BoundarySide::YHi) => {
+                    counts[1] += 1;
+                    let prim = gas.cons_to_prim(&interior);
+                    let k = thermal_conductivity_cp(1e-5, gas.cp(prim.t), Prandtl::AIR);
+                    let tw = solve_radiative_equilibrium_temperature(prim.t, k, 0.125, 0.85, 0.0);
+                    (Some(tw), rad.reflect_for_wall_temp(&prim, tw, &gas))
+                }
+                _ => (None, interior),
+            };
+            assert_eq!(walls.get(f.owner, f.other), expected);
+            if f.patch.is_some() {
+                let bits = |u: ConsVar| [u.rho, u.rho_u, u.rho_v, u.rho_w, u.rho_e].map(f64::to_bits);
+                assert_eq!(bits(st.u[f.other]), bits(ghost));
+            }
+        });
+        assert_eq!(counts, [4, 4]);
+    }
 
     #[test]
     fn outflow_copies_interior() {
