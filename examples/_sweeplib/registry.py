@@ -96,13 +96,12 @@ which are not generated at all.
 
 What is NOT fixed here, on the record
 -------------------------------------
-Seventeen rows still carry their result text verbatim, `evidence =
+Thirteen rows still carry their result text verbatim, `evidence =
 "transcript"`, because the gate prints its numbers to stdout and the repo
 stores nothing: every `cargo test` gate (the five under `validation/rows/`),
 the IBM cases `cylinder_drag_validation`, `sphere_drag_validation`,
-`sphere_drag_resolved`, `dkt_sedimentation`, `isentropic_vortex`,
-`periodic_advected_pulse`, `poisson_mms`, `restart_determinism`,
-`p4est_multirank`, `bench_blast_waves`, `bench_billig_standoff` and
+`sphere_drag_resolved`, `dkt_sedimentation`, `periodic_advected_pulse`,
+`bench_blast_waves`, `bench_billig_standoff` and
 `bench_verification`. Each names, in `manifest_id`, the `validation/manifest.toml`
 entry whose `measured` line records the host and date of the run it came from,
 and each must carry a `transcript_note` saying so -- so they are transcribed,

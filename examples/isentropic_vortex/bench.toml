@@ -13,6 +13,18 @@ table = "validations"
 label = '''[isentropic_vortex](isentropic_vortex/README.md)'''
 col2 = '''analytical (Shu vortex, declarative path)'''
 col3 = '''full'''
-evidence = "transcript"
-result = '''PASS — fitted order 0.910 (**number moved** 2026-12-05 by the exact-time landing; was 0.911, no band touched); recorded by hand, 2026-12-05'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+# Every number in the row is read out of the committed run log.
+evidence = "json"
+result = '''{verdict} — fitted order {order:.3f} (**number moved** 2026-12-05 by the exact-time landing; was 0.911, no band touched)'''
+
+[row.verdict]
+kind = "log"
+log = "runs/2026-12-31.log"
+re = '''(?m)^fitted order = .*→ (PASS|FAIL)$'''
+equals = "PASS"
+
+[row.value.order]
+log = "runs/2026-12-31.log"
+re = '''(?m)^fitted order = ([0-9.]+)'''
+band_re = '''(?m)^fitted order = .*± ([0-9.]+)\)'''
+center = 1.0

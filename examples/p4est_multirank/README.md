@@ -5,7 +5,7 @@
 
 ![validation comparison](plots/validation.png)
 
-Exercises the real p4est partition, ghost layer and halo exchange on two MPI ranks. Measured at np = 2: **40 cross-rank ghost cells exchanged, 64 cross-rank coarse/fine faces, uniform flow preserved exactly, closed-box global mass conserved, coarse/fine seam geometrically closed** (recorded by hand from the run of 2026-12-05; no result file is committed). The two counts are the non-vacuity gate: a multi-rank run that exchanged nothing would make the other checks meaningless, so zero exits non-zero.
+Exercises the real p4est partition, ghost layer and halo exchange on two MPI ranks. Measured at np = 2: **40 cross-rank ghost cells exchanged, 64 cross-rank coarse/fine faces, uniform flow preserved exactly, closed-box global mass conserved, coarse/fine seam geometrically closed — PASS** (run on 2026-12-31, [`2026-12-31.log`](runs/2026-12-31.log); same digits as recorded by hand on 2026-12-05). The two counts are the non-vacuity gate: a multi-rank run that exchanged nothing would make the other checks meaningless, so zero exits non-zero.
 
 This binary does NOT measure order of accuracy. The AMR order-of-accuracy gate on a p4est forest is a separate cargo test, `crates/test_cfd/tests/p4est_isentropic_vortex_order.rs`; its result is in [`examples/VALIDATION.md`](../VALIDATION.md). An earlier version of this README carried that test's numbers, which was wrong.
 

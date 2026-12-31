@@ -13,6 +13,34 @@ table = "verifications"
 label = '''[p4est_multirank](p4est_multirank/README.md)'''
 col2 = '''cross-rank ghost exchange, uniform-flow preservation, global mass, closed coarse/fine seam'''
 col3 = '''full, needs MPI + p4est'''
-evidence = "transcript"
-result = '''PASS — 40 ghost cells, 64 C/F faces; recorded by hand, 2026-12-05'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+# Every number in the row is read out of the committed run log.
+evidence = "json"
+result = '''{verdict} — {ghosts:.0f} ghost cells, {faces:.0f} C/F faces'''
+
+[row.verdict]
+kind = "bands"
+
+[row.value.ghosts]
+log = "runs/2026-12-31.log"
+re = '''(?m)^ +cross-rank ghost cells exchanged +: ([1-9][0-9]*)$'''
+gated = false
+
+[row.value.faces]
+log = "runs/2026-12-31.log"
+re = '''(?m)^ +cross-rank coarse/fine faces +: ([1-9][0-9]*)$'''
+gated = false
+
+[row.check.uniform]
+log = "runs/2026-12-31.log"
+re = '''(?m)^ +uniform flow preserved across partition +: (PASS|FAIL)$'''
+equals = "PASS"
+
+[row.check.mass]
+log = "runs/2026-12-31.log"
+re = '''(?m)^ +closed-box mass conserved globally +: (PASS|FAIL)$'''
+equals = "PASS"
+
+[row.check.seam]
+log = "runs/2026-12-31.log"
+re = '''(?m)^ +coarse/fine seam geometrically closed +: (PASS|FAIL)$'''
+equals = "PASS"

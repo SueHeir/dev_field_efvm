@@ -1,0 +1,15 @@
+# host = linux-x86_64
+# ranks = 1
+# date = 2026-12-31
+# solver commit = cf4a7cdb03bc948fce2760c0c99d1ece3d71edb8 (main, clean checkout; release build with --locked, rustc 1.96.1)
+# command = mpirun -np 1 target/release/examples/restart_determinism
+# exit code = 0
+# note = same digits as recorded by hand on 2026-12-25; below is the program's stdout, unchanged
+#
+------------------------------------------------
+CFD restart/determinism validation on 1 rank(s)
+  restart checkpoint bitwise replay : PASS
+  fixed-problem rank-count digest   : (21696989373, 21159939328)
+  undecomposed digest, this process : (21696989373, 21159939328)
+  rank-count invariant digest       : PASS
+------------------------------------------------

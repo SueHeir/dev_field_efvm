@@ -26,6 +26,7 @@ import tempfile
 import textwrap
 import threading
 import time
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1306,8 +1307,8 @@ class TestValidationReadmes(unittest.TestCase):
 
     EXAMPLES = Path(__file__).resolve().parents[1]
     LOGGED = ("cylinder_drag_validation", "sphere_drag_resolved", "sphere_drag_validation",
-              "dkt_sedimentation")
-    BY_HAND = ("isentropic_vortex", "poisson_mms", "p4est_multirank", "restart_determinism")
+              "dkt_sedimentation", "isentropic_vortex", "poisson_mms", "p4est_multirank",
+              "restart_determinism")
 
     def generate(self, change=lambda text: text):
         """Run the script in a copy with changed logs; return each README."""
@@ -1331,7 +1332,7 @@ class TestValidationReadmes(unittest.TestCase):
             self.assertEqual((self.EXAMPLES / case / "README.md").read_text(), text, case)
 
     def test_a_failed_run_is_shown_as_fail(self):
-        made = self.generate(lambda text: text.replace("VALIDATION: PASS", "VALIDATION: FAIL"))
+        made = self.generate(lambda text: text.replace("PASS", "FAIL"))
         for case in self.LOGGED:
             said = self.result(made[case])
             self.assertRegex(said, "FAIL", case)
@@ -1340,25 +1341,32 @@ class TestValidationReadmes(unittest.TestCase):
     def test_the_numbers_come_from_the_log(self):
         made = self.generate(lambda text: text.replace("5.6564", "5.7000").replace("1.38%", "2.16%"))
         self.assertIn("Cd 5.7000 vs reference 5.5795, 2.16% error", made["cylinder_drag_validation"])
+        made = self.generate(lambda text: text.replace("1.466025e-3", "1.700000e-3")
+                             .replace("faces            : 64", "faces            : 65"))
+        self.assertIn("2.766e-3 / 1.700e-3 / 7.574e-4", made["isentropic_vortex"])
+        self.assertIn("65 cross-rank coarse/fine faces", made["p4est_multirank"])
+
+    def test_one_failed_check_or_rank_count_is_a_fail(self):
+        for old, case in (("closed-box mass conserved globally      : PASS", "p4est_multirank"),
+                          ("4 rank(s)\n  restart checkpoint bitwise replay : PASS", "restart_determinism")):
+            made = self.generate(lambda text: text.replace(old, old.replace("PASS", "FAIL")))
+            self.assertRegex(self.result(made[case]), "FAIL", case)
+
+    def test_digests_that_differ_between_rank_counts_are_a_fail(self):
+        made = self.generate(lambda text: text.replace("(21696989373,", "(1,") if "4 rank(s)" in text else text)
+        self.assertRegex(self.result(made["restart_determinism"]), "FAIL")
 
     def test_a_log_without_a_verdict_stops_the_script(self):
         with self.assertRaises(SystemExit):
-            self.generate(lambda text: text.replace("VALIDATION: ", "nothing: "))
+            self.generate(lambda text: text.replace("PASS", ""))
 
-    def test_the_index_says_which_results_were_recorded_by_hand(self):
-        index = (self.EXAMPLES / "VALIDATION.md").read_text()
-        script = _load_script(self.EXAMPLES / "make_validation_plots.py", "make_validation_plots")
-        self.assertEqual(sorted(script.BY_HAND), sorted(self.BY_HAND))
-        for case, date in script.BY_HAND.items():
-            row = next(l for l in index.splitlines() if l.startswith(f"| [{case}]("))
-            self.assertIn(f"recorded by hand, {date}", row)
-
-    def test_a_result_without_a_record_carries_no_verdict(self):
-        made = self.generate()
-        for case in self.BY_HAND:
-            said = self.result(made[case])
-            self.assertRegex(said, r"[Rr]ecorded by hand from the run of 2026-\d\d-\d\d", case)
-            self.assertNotRegex(said, "PASS|FAIL", case)
+    def test_the_index_reads_the_same_logs(self):
+        for case in ("isentropic_vortex", "poisson_mms", "p4est_multirank", "restart_determinism"):
+            row = tomllib.loads((self.EXAMPLES / case / "bench.toml").read_text())["row"][0]
+            self.assertEqual(row["evidence"], "json", case)
+            read = {spec["log"] for group in ("value", "check") for spec in row.get(group, {}).values()}
+            runs = {f"runs/{p.name}" for p in (self.EXAMPLES / case / "runs").iterdir()}
+            self.assertEqual(read, runs, case)
 
 
 class TestNoMachineName(unittest.TestCase):
@@ -1413,6 +1421,10 @@ class TestRecordedHosts(unittest.TestCase):
         text = path.read_text(errors="replace")
         if path.suffix == ".json":
             return list(self.hosts(json.loads(text)))
+        if path.suffix == ".log":  # `host=x`, a line `host = x`, and OpenMPI's `[name][[1,1],0]`
+            return re.findall(r"\bhost=([^\s,]+)", text) \
+                + re.findall(r"^#?\s*host\s*[=:]\s*(?!an )([^\s,]+)", text, re.M | re.I) \
+                + re.findall(r"^\[([^\]\s]+)\]\[\[\d+,", text, re.M)
         found = re.findall(r"^#.*?\bhost\s*[=:]\s*([^\s,]+)", text, re.M)
         rows = csv.DictReader(line for line in text.splitlines() if not line.startswith("#"))
         return found + [row["host"] for row in rows if row.get("host")]
@@ -1420,7 +1432,7 @@ class TestRecordedHosts(unittest.TestCase):
     @needs_git
     def test_every_recorded_host_is_a_label(self):
         root = Path(__file__).resolve().parents[2]
-        listed = subprocess.run(["git", "ls-files", "-z", "*.json", "*.csv"], cwd=root,
+        listed = subprocess.run(["git", "ls-files", "-z", "*.json", "*.csv", "*.log"], cwd=root,
                                 capture_output=True, text=True)
         self.assertEqual(listed.returncode, 0, listed.stderr)
         seen, bad = 0, []
@@ -1430,6 +1442,19 @@ class TestRecordedHosts(unittest.TestCase):
             bad += [name for host in hosts if not self.LABEL.fullmatch(host)]
         self.assertGreater(seen, 0)
         self.assertEqual(sorted(set(bad)), [], "these records name a machine")
+
+    def test_a_log_is_read_for_hosts(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "x.log"
+            log.write_text("# host = linux-x86_64\n[real-name][[43852,1],0][btl_tcp_proc.c:266] warning\n"
+                           "STATUS: done host=other-name\n")
+            self.assertEqual(sorted(self.in_file(log)), ["linux-x86_64", "other-name", "real-name"])
+
+    def test_each_run_of_2026_12_31_names_its_label(self):
+        logs = sorted((Path(__file__).resolve().parents[1]).glob("*/runs/2026-12-31*.log"))
+        self.assertEqual(len(logs), 6)
+        for log in logs:
+            self.assertEqual(self.in_file(log), ["linux-x86_64"], log)
 
 
 if __name__ == "__main__":

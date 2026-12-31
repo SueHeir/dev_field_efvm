@@ -1,0 +1,16 @@
+# host = linux-x86_64
+# ranks = 1
+# date = 2026-12-31
+# solver commit = cf4a7cdb03bc948fce2760c0c99d1ece3d71edb8 (main, clean checkout; release build with --locked, rustc 1.96.1)
+# command = target/release/examples/poisson_mms examples/poisson_mms/config.toml
+# exit code = 0
+# note = same digits as recorded by hand on 2026-12-05; below is the program's stdout, unchanged
+#
+FIELD Poisson MMS: PCG + geometric-multigrid preconditioner
+analytic reference: u=sin(pi x/L) sin(pi y/L), L=1
+   N   levels   iters   rel_resid       L2 error       order
+  16        3       8    4.835e-14    1.609482e-3      --
+  32        4       9    2.273e-13    4.017888e-4    2.002
+  64        5       9    2.784e-12    1.004109e-4    2.001
+
+fitted order = 2.001 (expected 2 +/- 0.2), finest L2 = 1.004109e-4 (limit 2.000000e-4) -> PASS

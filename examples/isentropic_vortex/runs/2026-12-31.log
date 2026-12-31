@@ -1,0 +1,17 @@
+# host = linux-x86_64
+# ranks = 1
+# date = 2026-12-31
+# solver commit = cf4a7cdb03bc948fce2760c0c99d1ece3d71edb8 (main, clean checkout; release build with --locked, rustc 1.96.1)
+# command = target/release/examples/isentropic_vortex examples/isentropic_vortex/config.toml
+# exit code = 0
+# note = same digits as recorded by hand on 2026-12-05; below is the program's stdout, unchanged
+#
+2D isentropic vortex (Shu 1998) — hllc + rk3, β=5, mean=(0.5,0.5), t_final=1
+   N     L1(rho)        order
+   40   5.024006e-3      —
+   80   2.765523e-3   0.861
+  160   1.466025e-3   0.916
+  320   7.574386e-4   0.953
+
+fitted order = 0.910  (design 1 ± 0.2)  → PASS
+wrote examples/isentropic_vortex/out/isentropic_vortex.vtk (finest grid N=320)
