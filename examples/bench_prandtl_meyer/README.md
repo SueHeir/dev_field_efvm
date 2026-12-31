@@ -103,11 +103,13 @@ against the cited values below; they check the isentropic ratios only for
 consistency (constant p/ρ^γ through the fan, and the logarithmic derivatives by
 finite difference), not against cited values.
 
-Pinned against the values cited from Table A.5 and the worked example, before
-`pm.rs` is used as a reference. The unit tests reproduce:
+Pinned against the values cited from Table A.5 and the worked example, and
+against widely tabulated values, before `pm.rs` is used as a reference. The unit
+tests reproduce, at γ = 1.4:
 
-* Table A.5 (γ = 1.4) to its printed 0.01°: ν = 11.91° / 26.38° / 49.76° /
-  76.92° and μ = 41.81° / 30.00° / 19.47° / 11.54° at M = 1.5 / 2 / 3 / 5;
+* the values cited from Table A.5 at M = 1.5, to 0.01°: ν = 11.91°, μ = 41.81°;
+* widely tabulated values at M = 2 / 3 / 5, to 0.01°: ν = 26.38° / 49.76° /
+  76.92° and μ = 30.00° / 19.47° / 11.54°;
 * ν_max = 130.454°, the closed form (π/2)(√6 − 1);
 * **the whole §4.14 worked example (p. 172) end to end** — M₁ = 1.5 turned
   through 20° gives ν₂ = 31.91°, M₂ = 2.207, μ₂ = 26.95°, forward Mach line at

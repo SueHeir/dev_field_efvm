@@ -277,7 +277,8 @@ mod tests {
 
     /// **Pinned against the values cited from Table A.5** (γ = 1.4) and
     /// the §4.14 worked example (p. 172): ν(1.5) = 11.91°,
-    /// μ(1.5) = 41.81°. Table A.5 is printed to 0.01°, so 0.01° is the tolerance.
+    /// μ(1.5) = 41.81°. At M = 2, 3 and 5 the values are
+    /// widely tabulated ones. All are given to 0.01°, so 0.01° is the tolerance.
     #[test]
     fn nu_and_mu_match_table_a5() {
         assert!((deg(nu(1.5, G)) - 11.91).abs() <= 0.01, "{}", deg(nu(1.5, G)));

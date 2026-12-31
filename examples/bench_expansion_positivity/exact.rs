@@ -24,8 +24,8 @@
 //! break when that directory is reorganised, and would make two benchmarks share
 //! a mutable file neither owns. The duplication is deliberate and temporary: the
 //! right home for it is a crate, and a `PROMOTE:` follow-up says so. The two
-//! copies are independently pinned against Anderson's own printed numbers (the
-//! §4.14 worked example, and the ν values of his Appendix C) in their own tests,
+//! copies are independently pinned, in their own tests, against values cited from
+//! Anderson (ν(1.5) and the §4.14 worked example) and widely tabulated ν values,
 //! so agreement between them is evidence rather than a shared assumption — and
 //! the tests below additionally pin this copy against the *committed result file*
 //! of `bench_prandtl_meyer`, to all the digits that file carries.
@@ -225,8 +225,8 @@ mod tests {
         assert!((nu_max(G).to_degrees() - 130.4541).abs() < 1e-3, "{}", nu_max(G).to_degrees());
     }
 
-    /// Anderson's Appendix C tabulated ν, to the 0.01° the table prints:
-    /// ν(1.5) = 11.91°, ν(2) = 26.38°, ν(3) = 49.76°, ν(5) = 76.92°.
+    /// ν to 0.01°: ν(1.5) = 11.91° is a value cited from Anderson; ν(2) = 26.38°,
+    /// ν(3) = 49.76° and ν(5) = 76.92° are widely tabulated values.
     #[test]
     fn nu_matches_andersons_table() {
         for (m, expect) in [(1.5, 11.91), (2.0, 26.38), (3.0, 49.76), (5.0, 76.92)] {
@@ -239,7 +239,7 @@ mod tests {
     /// `M₂ = 2.207`, a forward Mach line at 41.81° and a rearward one at 6.95°
     /// **to the upstream flow**. In this module's wall frame those are
     /// `φ_lead = μ₁ + θ` and `φ_trail = μ₂ = 41.81 − 20 + ...`; the check is done
-    /// in Anderson's own frame so it compares against his printed numbers.
+    /// in Anderson's own frame so it compares against the values cited from him.
     #[test]
     fn andersons_worked_example() {
         let f = fan(1.5, 20f64.to_radians(), G).unwrap();
