@@ -32,9 +32,9 @@
       "scheme": "muscl_rk3",
       "n": 800,
       "band": 0.006562500000000001,
-      "eps_true": 0.0011587131538553137,
-      "eps_wrong_gamma": 0.01989395059075846,
-      "eps_shifted_5dx": 0.005548802470098519,
+      "eps_true": 0.0011587536019958661,
+      "eps_wrong_gamma": 0.01989395714398496,
+      "eps_shifted_5dx": 0.005548802469442771,
       "gamma_wrong": 1.6,
       "wrong_gamma_rejected": true,
       "shift_rejected": false
@@ -56,9 +56,9 @@
       "scheme": "muscl_rk3",
       "n": 800,
       "band": 0.007336109113448903,
-      "eps_true": 0.003750236487481228,
-      "eps_wrong_gamma": 0.005884146198488071,
-      "eps_shifted_5dx": 0.013119377220136758,
+      "eps_true": 0.003623847496972437,
+      "eps_wrong_gamma": 0.005949770070667171,
+      "eps_shifted_5dx": 0.013011596255508504,
       "gamma_wrong": 1.6,
       "wrong_gamma_rejected": false,
       "shift_rejected": true
@@ -68,9 +68,9 @@
       "scheme": "muscl_rk3",
       "n": 800,
       "band": 0.0406813380473976,
-      "eps_true": 0.033710183067337626,
-      "eps_wrong_gamma": 0.14043855559833757,
-      "eps_shifted_5dx": 0.06324173782320645,
+      "eps_true": 0.033710083697617715,
+      "eps_wrong_gamma": 0.1404385774874103,
+      "eps_shifted_5dx": 0.0632417364292487,
       "gamma_wrong": 1.6,
       "wrong_gamma_rejected": true,
       "shift_rejected": true
@@ -113,9 +113,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 108,
-      "wall_seconds": 0.005635,
+      "wall_seconds": 0.006918,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "sod",
@@ -141,9 +141,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 217,
-      "wall_seconds": 0.026961,
+      "wall_seconds": 0.028179,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "sod",
@@ -169,9 +169,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 436,
-      "wall_seconds": 0.155875,
+      "wall_seconds": 0.081118,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "sod",
@@ -197,9 +197,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 875,
-      "wall_seconds": 0.98111,
+      "wall_seconds": 0.456966,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "sod",
@@ -225,9 +225,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 108,
-      "wall_seconds": 0.044563,
+      "wall_seconds": 0.036447,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "sod",
@@ -253,9 +253,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 217,
-      "wall_seconds": 0.137249,
+      "wall_seconds": 0.13807,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "sod",
@@ -281,20 +281,20 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 437,
-      "wall_seconds": 0.632235,
+      "wall_seconds": 0.545778,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "sod",
       "scheme": "muscl_rk3",
       "n": 800,
-      "eps": 0.0011587131538553137,
+      "eps": 0.0011587536019958661,
       "band": 0.006562500000000001,
-      "eps_over_band": 0.1765658139208097,
+      "eps_over_band": 0.1765719774469891,
       "l1_verdict": "PASS",
       "drho_exact": 0.875,
-      "k_measured": 0.03745526530473799,
+      "k_measured": 0.03745657278608524,
       "shocks": [
         {
           "wave": "RightShock",
@@ -309,9 +309,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 875,
-      "wall_seconds": 2.602971,
+      "wall_seconds": 2.165634,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "lax",
@@ -337,9 +337,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 188,
-      "wall_seconds": 0.008492,
+      "wall_seconds": 0.013109,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "lax",
@@ -365,9 +365,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 377,
-      "wall_seconds": 0.03056,
+      "wall_seconds": 0.054031,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "lax",
@@ -393,9 +393,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 753,
-      "wall_seconds": 0.187151,
+      "wall_seconds": 0.211385,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "lax",
@@ -421,9 +421,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1505,
-      "wall_seconds": 0.895724,
+      "wall_seconds": 0.795658,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "lax",
@@ -449,9 +449,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 189,
-      "wall_seconds": 0.062561,
+      "wall_seconds": 0.065079,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "lax",
@@ -477,9 +477,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 377,
-      "wall_seconds": 0.305861,
+      "wall_seconds": 0.239043,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "lax",
@@ -505,9 +505,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 753,
-      "wall_seconds": 1.069958,
+      "wall_seconds": 0.931885,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "lax",
@@ -533,9 +533,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1505,
-      "wall_seconds": 4.140713,
+      "wall_seconds": 3.537992,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro2_123",
@@ -553,9 +553,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 104,
-      "wall_seconds": 0.005797,
+      "wall_seconds": 0.007273,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro2_123",
@@ -573,9 +573,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 207,
-      "wall_seconds": 0.055261,
+      "wall_seconds": 0.026958,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro2_123",
@@ -593,9 +593,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 413,
-      "wall_seconds": 0.116335,
+      "wall_seconds": 0.123588,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro2_123",
@@ -613,89 +613,89 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 825,
-      "wall_seconds": 0.571246,
+      "wall_seconds": 0.495299,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro2_123",
       "scheme": "muscl_rk3",
       "n": 100,
-      "eps": 0.02520441734418114,
+      "eps": 0.021725640803383416,
       "band": 0.029344436453795614,
-      "eps_over_band": 0.8589163872295468,
+      "eps_over_band": 0.7403666053560647,
       "l1_verdict": "PASS",
       "drho_exact": 0.9781478817931871,
-      "k_measured": 0.257674916168864,
+      "k_measured": 0.2221099816068194,
       "shocks": [],
-      "min_rho": 0.006039237199129,
-      "min_p": 0.001998121055677,
+      "min_rho": 0.009450993329953,
+      "min_p": 0.003570545809001,
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 104,
-      "wall_seconds": 0.020319,
+      "wall_seconds": 0.036897,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro2_123",
       "scheme": "muscl_rk3",
       "n": 200,
-      "eps": 0.014180132946271056,
+      "eps": 0.012616556272652554,
       "band": 0.018485836592719778,
-      "eps_over_band": 0.767080941949664,
+      "eps_over_band": 0.6824985285016149,
       "l1_verdict": "PASS",
       "drho_exact": 0.9781478817931871,
-      "k_measured": 0.20501742836785192,
+      "k_measured": 0.18241111925242692,
       "shocks": [],
-      "min_rho": 0.006009382900852,
-      "min_p": 0.00198459375981,
+      "min_rho": 0.009450993329786,
+      "min_p": 0.003570545808758,
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 207,
-      "wall_seconds": 0.081724,
+      "wall_seconds": 0.151037,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro2_123",
       "scheme": "muscl_rk3",
       "n": 400,
-      "eps": 0.007424906643927132,
+      "eps": 0.006831908896105828,
       "band": 0.011645347324042285,
-      "eps_over_band": 0.6375856758345125,
+      "eps_over_band": 0.5866642450415437,
       "l1_verdict": "PASS",
       "drho_exact": 0.9781478817931871,
-      "k_measured": 0.15181562588093409,
+      "k_measured": 0.1396907159596614,
       "shocks": [],
-      "min_rho": 0.006009382900852,
-      "min_p": 0.00198459375981,
+      "min_rho": 0.009021231599572,
+      "min_p": 0.003189931747893,
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 413,
-      "wall_seconds": 0.550822,
+      "wall_seconds": 0.57145,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro2_123",
       "scheme": "muscl_rk3",
       "n": 800,
-      "eps": 0.003750236487481228,
+      "eps": 0.003623847496972437,
       "band": 0.007336109113448903,
-      "eps_over_band": 0.5112023866447292,
+      "eps_over_band": 0.4939740454962738,
       "l1_verdict": "PASS",
       "drho_exact": 0.9781478817931871,
-      "k_measured": 0.10844240224657062,
+      "k_measured": 0.10478771919017019,
       "shocks": [],
-      "min_rho": 0.006009382900852,
-      "min_p": 0.00198459375981,
+      "min_rho": 0.007483387756642,
+      "min_p": 0.00256586603682,
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 825,
-      "wall_seconds": 1.472328,
+      "wall_seconds": 2.232269,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro3_strong_shock",
@@ -721,9 +721,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 159,
-      "wall_seconds": 0.017404,
+      "wall_seconds": 0.010883,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro3_strong_shock",
@@ -749,9 +749,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 320,
-      "wall_seconds": 0.049774,
+      "wall_seconds": 0.044949,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro3_strong_shock",
@@ -777,9 +777,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 641,
-      "wall_seconds": 0.179819,
+      "wall_seconds": 0.173238,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro3_strong_shock",
@@ -805,9 +805,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1282,
-      "wall_seconds": 0.804873,
+      "wall_seconds": 0.711435,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro3_strong_shock",
@@ -833,26 +833,26 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 160,
-      "wall_seconds": 0.076974,
+      "wall_seconds": 0.054965,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro3_strong_shock",
       "scheme": "muscl_rk3",
       "n": 200,
-      "eps": 0.09869259889642036,
+      "eps": 0.09869259936340186,
       "band": 0.10251054828761086,
-      "eps_over_band": 0.9627555460880124,
+      "eps_over_band": 0.9627555506434606,
       "l1_verdict": "PASS",
       "drho_exact": 5.42417840631968,
-      "k_measured": 0.2573153045676938,
+      "k_measured": 0.2573153057852267,
       "shocks": [
         {
           "wave": "RightShock",
           "x_exact": 0.7822104436028389,
-          "x_numeric": 0.7870995033255519,
-          "cells_off": 0.9778119445426059,
+          "x_numeric": 0.7870995033255587,
+          "cells_off": 0.9778119445439604,
           "verdict": "PASS"
         }
       ],
@@ -861,26 +861,26 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 321,
-      "wall_seconds": 0.246715,
+      "wall_seconds": 0.202879,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro3_strong_shock",
       "scheme": "muscl_rk3",
       "n": 400,
-      "eps": 0.05690681603948153,
+      "eps": 0.05690682585270428,
       "band": 0.06457759881191288,
-      "eps_over_band": 0.8812160421948625,
+      "eps_over_band": 0.8812161941550304,
       "l1_verdict": "PASS",
       "drho_exact": 5.42417840631968,
-      "k_measured": 0.20982649085870672,
+      "k_measured": 0.20982652704196625,
       "shocks": [
         {
           "wave": "RightShock",
           "x_exact": 0.7822104436028389,
-          "x_numeric": 0.7846884621840438,
-          "cells_off": 0.9912074324819553,
+          "x_numeric": 0.7846884621852318,
+          "cells_off": 0.9912074329571752,
           "verdict": "PASS"
         }
       ],
@@ -889,26 +889,26 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 642,
-      "wall_seconds": 0.887847,
+      "wall_seconds": 0.850351,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro3_strong_shock",
       "scheme": "muscl_rk3",
       "n": 800,
-      "eps": 0.033710183067337626,
+      "eps": 0.033710083697617715,
       "band": 0.0406813380473976,
-      "eps_over_band": 0.8286399780671443,
+      "eps_over_band": 0.8286375354306755,
       "l1_verdict": "PASS",
       "drho_exact": 5.42417840631968,
-      "k_measured": 0.17578108429606493,
+      "k_measured": 0.17578056613462162,
       "shocks": [
         {
           "wave": "RightShock",
           "x_exact": 0.7822104436028389,
-          "x_numeric": 0.7834756933501277,
-          "cells_off": 1.0121997978310482,
+          "x_numeric": 0.7834756938331543,
+          "cells_off": 1.0122001842523431,
           "verdict": "PASS"
         }
       ],
@@ -917,9 +917,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1284,
-      "wall_seconds": 4.665279,
+      "wall_seconds": 3.481698,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro4_two_shock",
@@ -952,9 +952,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 263,
-      "wall_seconds": 0.011744,
+      "wall_seconds": 0.027209,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro4_two_shock",
@@ -987,9 +987,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 525,
-      "wall_seconds": 0.042877,
+      "wall_seconds": 0.066308,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro4_two_shock",
@@ -1022,9 +1022,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1049,
-      "wall_seconds": 0.355217,
+      "wall_seconds": 0.241334,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro4_two_shock",
@@ -1057,9 +1057,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 2098,
-      "wall_seconds": 1.361437,
+      "wall_seconds": 1.134308,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro4_two_shock",
@@ -1092,9 +1092,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 263,
-      "wall_seconds": 0.086337,
+      "wall_seconds": 0.079542,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro4_two_shock",
@@ -1127,9 +1127,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 525,
-      "wall_seconds": 0.382846,
+      "wall_seconds": 0.346059,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro4_two_shock",
@@ -1162,9 +1162,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 1049,
-      "wall_seconds": 1.338014,
+      "wall_seconds": 1.421103,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     },
     {
       "test": "toro4_two_shock",
@@ -1197,9 +1197,9 @@
       "positivity_verdict": "PASS",
       "positivity_violation": null,
       "steps": 2098,
-      "wall_seconds": 4.438841,
+      "wall_seconds": 7.096055,
       "stop_reason": "reached_t_out",
-      "host": "elizabeth-hpc"
+      "host": "linux-x86_64"
     }
   ]
 }

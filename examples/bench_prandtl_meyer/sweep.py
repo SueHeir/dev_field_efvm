@@ -44,9 +44,9 @@ EXPECTED = {
 
 # WITHHELD, in DIRT's sense: judged in full, printed in full, and NOT counted
 # toward the exit status. The strong-expansion point was run with the scheme
-# stated in advance (MUSCL/monotonized-central) and it FAILED -- the run goes
-# non-physical at 0.48 flow-through times, so the numbers it produced are not a
-# measurement of anything. Nothing was widened to accommodate it: the
+# stated in advance (MUSCL/monotonized-central) and it FAILED -- until slopes were
+# limited the run went non-physical at 0.48 flow-through times; now it completes,
+# with M2 still 17 % off. Nothing was widened to accommodate it: the
 # strong-expansion band is still exactly what it was, the case is still scored
 # against it, and the failure is on the record here, in RESULTS.md, in
 # README.md and in validation/manifest.toml. It is withheld rather than gated
@@ -54,9 +54,9 @@ EXPECTED = {
 # does not work; it is an open defect with a proposed follow-up goal, not a
 # tolerance to be relaxed.
 WITHHELD = {
-    "m5_t20": "run goes NON-PHYSICAL at 0.48 flow-throughs with MUSCL/"
-              "monotonized-central; see the m5_t20_minmod and m5_t20_cfl02 "
-              "diagnostics, which localise the cause to the limiter",
+    "m5_t20": "stays physical since second-order slopes are limited (it went "
+              "NON-PHYSICAL at 0.48 flow-throughs before), but M2 is 17 % and "
+              "rho2/rho1 32 % too low, and halving the CFL number changes neither",
 }
 # Diagnostics: run after m5_t20 failed, to localise the cause. NOT gated, and
 # deliberately not substituted for the failing point -- picking the scheme that

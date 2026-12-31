@@ -772,10 +772,23 @@ cargo run --release -p dev_field_efvm --example blast_waves -- \\
 
 Wall times, for the record: {wall}. The N = {n_ref} reference run alone is
 {ref_wall:.0f} s; the twelve ladder cases together are {ladder_wall:.0f} s. The
-numbers committed with this README were produced on mini-2
-(Apple M6, aarch64-apple-darwin, release) through
-`~/projects/fleet/bin/mac-run`, all fifteen cases on the one host in a single
-job, which is why the wall times above are directly comparable to each other.
+numbers committed with this README were produced on `linux-x86_64` (release,
+solver `43f9dd18`, 2026-12-31), three cases at a time beside other jobs, so the
+wall times are not a speed measurement.
+
+**What changed on 2026-12-31.** Second-order slopes are now limited so that face
+states stay positive, and the limit acts here on about one cell at a time. The
+seven `muscl_rk3` cases were run again for that reason. Every band still holds:
+
+| | 2026-12-05 | 2026-12-31 |
+|---|---|---|
+| L1 error, `muscl_rk3`, N = 200 / 800 / 1600 | 2.1509e-01 / 8.4018e-02 / 4.6926e-02 | 2.1512e-01 / 8.4019e-02 / 4.6928e-02 |
+| peak position of the reference, t = 0.016 | 0.7940 | 0.7964 |
+| peak position of the reference, t = 0.026 | 0.7258 | 0.7250 |
+
+The eight first-order cases were run again only to complete the set. They have no
+slopes; their errors move in the sixth digit, because the reference moved. The
+movie is still of 2026-12-05.
 
 `sweep.py` reloads every case CSV and recomputes the errors, orders, positions
 and peaks in its own Python implementation of the detection rule; it refuses to

@@ -51,7 +51,7 @@ label = '''[bench_prandtl_meyer](bench_prandtl_meyer/README.md)'''
 col2 = '''analytical (exact centred Prandtl-Meyer fan; Anderson, *Modern Compressible Flow* 3rd ed. §4.14, Eqs. (4.44)/(4.45) for ν and ν(M₂)=ν(M₁)+θ, Eq. (4.1) for the Mach angle, Eqs. (3.28)/(3.30)/(3.31) for the isentropic ratios)'''
 col3 = '''full (12 cases, both Macs)'''
 evidence = "json"
-result = '''{verdict}, with 1 point WITHHELD and diagnosed — {ledger}, {n_fail}, {n_cases} cases present. All {gates.in_band}/{gates.total} gated figures read here are the WORST of the five matrix points at n_x = {nx_matrix:g}: M₂, p₂/p₁ and ρ₂/ρ₁ land within {m2_rel:.3f} % / {p2_rel:.3f} % / {rho2_rel:.3f} % against bands of {m2_rel.band:.1f} / {p2_rel.band:.1f} / {rho2_rel.band:.1f} %, the worst characteristic angle at the gated edge threshold (eps = {eps_gated_val:g}) is {char_err:.3f}° against {char_err.band:g}°, in-fan spurious entropy (exact value: zero) runs |Δs/c_v| rms {ent_rms_lo:~.1e}–{ent_rms_hi:~.1e} against {ent_rms_hi.band:~.0e}, and all five stopped on the declared convergence rule rather than on the wall-clock backstop ({stop_m2_t10}, {stop_m2_t20}, {stop_m3_t10}, {stop_m3_t20}, {stop_m5_t10}). The {nx_coarse:g}/96/{nx_matrix:g}/{nx_fine:g} ladder **{ladder}**; the n{nx_fine:g} rung settles the angle order at **{order_fine} — first order, not the sub-first-order {order_whole} the 48/96/192 ladder alone reports**. WITHHELD: M₁ = 5, θ = 20° goes {withheld_word} at {withheld_ft:.2f} flow-throughs; **no band was widened and the point was not dropped** — it is still scored against the unchanged strong-expansion band. Two diagnostics locate the cause in the limiter, not the time step: minmod at the same CFL removes the blow-up entirely, monotonized-central at half the CFL does not. Minmod was NOT substituted — it is {minmod_band}, and its residual plateaus at {minmod_resid:~.1e} against the 1e-3 the gate requires. Reproduced on x86_64 Linux: of the {linux_cases} both platforms, {linux_scalars} agree to all eleven digits the JSON carries; the n{nx_fine:g} rung hit its wall-clock cap there and is recorded INCOMPLETE, not as a disagreement.'''
+result = '''{verdict}, with 1 point WITHHELD and diagnosed — {ledger}, {n_fail}, {n_cases} cases present. All {gates.in_band}/{gates.total} gated figures read here are the WORST of the five matrix points at n_x = {nx_matrix:g}: M₂, p₂/p₁ and ρ₂/ρ₁ land within {m2_rel:.3f} % / {p2_rel:.3f} % / {rho2_rel:.3f} % against bands of {m2_rel.band:.1f} / {p2_rel.band:.1f} / {rho2_rel.band:.1f} %, the worst characteristic angle at the gated edge threshold (eps = {eps_gated_val:g}) is {char_err:.3f}° against {char_err.band:g}°, in-fan spurious entropy (exact value: zero) runs |Δs/c_v| rms {ent_rms_lo:~.1e}–{ent_rms_hi:~.1e} against {ent_rms_hi.band:~.0e}, and all five stopped on the declared convergence rule rather than on the wall-clock backstop ({stop_m2_t10}, {stop_m2_t20}, {stop_m3_t10}, {stop_m3_t20}, {stop_m5_t10}). The {nx_coarse:g}/96/{nx_matrix:g}/{nx_fine:g} ladder **{ladder}**; the n{nx_fine:g} rung settles the angle order at **{order_fine} — first order, not the sub-first-order {order_whole} the 48/96/192 ladder alone reports**. WITHHELD: M₁ = 5, θ = 20° went {withheld_word} until second-order slopes were limited; it now runs its full {withheld_ft:.1f} flow-throughs, but M₂ is off by {withheld_m2:.1f} % against a band of 2 %, at half the CFL number too; **no band was widened and the point was not dropped** — it is still scored against the unchanged strong-expansion band. Minmod was NOT substituted — it is {minmod_band}, and its residual plateaus at {minmod_resid:~.1e} against the 1e-3 the gate requires. Reproduced on x86_64 Linux: of the {linux_cases} both platforms, {linux_scalars} agree to all eleven digits the JSON carries; the n{nx_fine:g} rung hit its wall-clock cap there and is recorded INCOMPLETE, not as a disagreement.'''
 
 [row.verdict]
 kind = "bands"
@@ -159,10 +159,15 @@ file = "results/grid_n384.json"
 path = "nx"
 gated = false
 
-# The withheld point. Its stop_reason is deliberately NOT a `check`: a check is
-# a gate, and gating "this run is still non-physical" would turn the row red the
-# day the defect is fixed. The number is read; the word is quoted from the
+# The withheld point: nothing about it is gated. The word is quoted from the
 # write-up that declares it withheld.
+[row.value.withheld_m2]
+file = "results/m5_t20.json"
+path = "downstream.m2_rel"
+abs = true
+scale = 100.0
+gated = false
+
 [row.value.withheld_ft]
 file = "results/m5_t20.json"
 path = "run.flow_throughs"

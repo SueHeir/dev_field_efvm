@@ -17,18 +17,24 @@ directory, sharing no file with it.
 > **Result in one line: of the six points carrying a full accuracy band, five
 > PASS inside bands fixed before the sweep ran, and the four-rung grid ladder
 > passes all 18 of its convergence gates; the sixth point — the strongest
-> expansion, M₁ = 5 turned through 20° — goes NON-PHYSICAL and is WITHHELD,
+> expansion, M₁ = 5 turned through 20° — is far outside its band and is WITHHELD,
 > not gated.** 343 checks of which 208 are gated, 0 gated failures, 12 of 12
 > cases present, and no band was widened to accommodate the failure. See
 > [The one point this benchmark does not
 > gate](#the-one-point-this-benchmark-does-not-gate).
+
+> **Changed 2026-12-31:** that point and its half-CFL diagnostic were run again (solver
+> `43f9dd18`, `linux-x86_64`), because second-order slopes are now limited so that face states
+> stay positive. They went NON-PHYSICAL before (after 462 and 1515 steps). Now both run their
+> full 10 flow-throughs, but the Mach number behind the fan is still 17 % too low. The verdict
+> does not change. The other ten cases keep their records of 2026-12-05.
 
 Two questions were left open when the bands were declared, and the last four
 cases were run to settle them. Both are now settled by measurement:
 
 | open question | answer | evidence |
 |---|---|---|
-| Is the `m5_t20` blow-up caused by the limiter? | **Yes, and it is the limiter and not the time step.** Swapping monotonized-central for minmod removes the non-physical failure entirely (10 flow-throughs, no violation); halving the Courant number with MC still blows up, merely 3.3× later in step count. The point stays WITHHELD, because minmod does not pass either. | `m5_t20_minmod`, `m5_t20_cfl02`, §[the one point](#the-one-point-this-benchmark-does-not-gate) |
+| Is the `m5_t20` blow-up caused by the limiter? | **Yes, and it is the limiter and not the time step.** Swapping monotonized-central for minmod removes the non-physical failure entirely (10 flow-throughs, no violation); halving the Courant number with MC still blew up, merely 3.3× later in step count. Since 2026-12-31 the slopes are limited and MC survives too. The point stays WITHHELD, because neither limiter passes. | `m5_t20_minmod`, `m5_t20_cfl02`, §[the one point](#the-one-point-this-benchmark-does-not-gate) |
 | Are the characteristic angles genuinely sub-first-order (fitted 0.73 / 0.83 over 48/96/192), or is that the angle extractor? | **Neither. They are first order — p = 0.97 and 1.05 between the two finest rungs — and the sub-first-order whole-ladder fit is the n_x = 48 rung alone.** | the `grid_n384` rung, §[weakness 3](#where-this-test-is-weak) |
 
 ![pressure field](plots/pressure_field.png)
@@ -351,26 +357,34 @@ python3 examples/bench_prandtl_meyer/sweep.py --judge-only
 ## The one point this benchmark does not gate
 
 The strong-expansion point **M₁ = 5, θ = 20°** was run with the scheme stated in
-advance — HLLC + MUSCL(monotonized-central) + TVD-RK3, CFL 0.4 — and **it goes
-non-physical.** The density or pressure leaves the physical range after 462 RK3
-steps (0.48 domain flow-through times), the harness detects it, writes the
-result with `stop_reason = "nonphysical"` and exits non-zero. It does this on
-**both** platforms, `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu`, so it
-is the scheme and not a last-bit platform difference.
+advance — HLLC + MUSCL(monotonized-central) + TVD-RK3, CFL 0.4 — and **it is far
+outside its band.** Until 2026-12-31 it went non-physical after 462 RK3 steps
+(0.48 domain flow-through times), on both platforms. Since then second-order
+slopes are limited so that face states stay positive, and the case runs its full
+10 flow-throughs.
 
-The numbers it produced are therefore not a measurement of anything — the worst
-per-ray Mach error is −12.6 % and the in-fan entropy RMS is 3.2e-2, both far
-outside the strong-expansion band. They are reported in full in
-[RESULTS.md](RESULTS.md) anyway, under a section that says exactly that.
+| `m5_t20`, relative error | band | before, up to the blow-up | with limited slopes |
+|---|---|---|---|
+| stop | | non-physical at 0.48 flow-throughs | 10.0 flow-throughs |
+| M₂ | 2 % | −26.9 % | **−17.3 %** |
+| p₂/p₁ | 5 % | +36.2 % | −4.0 % |
+| ρ₂/ρ₁ | 4 % | −11.2 % | **−31.9 %** |
+| entropy in the fan, rms | 1e-2 | 3.2e-2 | **3.1e-2** |
+| entropy behind the fan, rms | 4e-2 | 0.63 | **0.67** |
+| residual, fraction of the start | 1e-3 | — | **2.0e-3** |
+
+**It survives, but it is not accurate.** The five rays inside the fan are now within
+0.9 % in Mach number. The gas behind it is not: it is far too hot, and halving the
+Courant number changes none of these numbers. All are in [RESULTS.md](RESULTS.md).
 
 **What was and was not done about it.**
 
 * The band was **not** widened. It is still 2.0 % / 5 % / 4 % / 2.5° / 1e-2, and
-  the case is still scored against it; 22 of its checks are recorded as out of
-  band.
+  the case is still scored against it; 8 of its checks are recorded as out of
+  band (22 before).
 * The point is **withheld** rather than gated, in DIRT's sense: a gate's job is
   to catch regressions in what currently works, and this does not work. It is an
-  open defect with a proposed follow-up goal, not a tolerance to relax.
+  open defect, not a tolerance to relax.
 * Two **diagnostics** were run afterwards to localise the cause, and are reported
   as diagnostics — *not* substituted for the failing point, because gating
   whichever scheme happens to survive would be cherry-picking:
@@ -380,7 +394,8 @@ outside the strong-expansion band. They are reported in full in
 
 ### The diagnosis: it is the limiter, and it is not the time step
 
-The two diagnostics change exactly one thing each from the failing run, which
+This is the diagnosis of 2026-12-05, before the slopes were limited, and it is why they
+now are. The two diagnostics change exactly one thing each from the failing run, which
 makes this a controlled two-way test rather than an anecdote:
 
 | run | limiter | CFL | stop_reason | survived | worst ray \|ΔM/M\| | resid_core / r₀ |
@@ -388,12 +403,15 @@ makes this a controlled two-way test rather than an anecdote:
 | `m5_t20` (declared scheme) | monotonized-central | 0.4 | **nonphysical** | 0.478 flow-throughs, 462 steps | 12.6 % | — (never finite again) |
 | `m5_t20_cfl02` | monotonized-central | **0.2** | **nonphysical** | 0.784 flow-throughs, 1515 steps | 1.0 % | — |
 | `m5_t20_minmod` | **minmod** | 0.4 | max_flow_through | **10.0 flow-throughs, 9612 steps, no violation** | 3.9 % | 8.90e-3 (plateau) |
+| *2026-12-31, slopes limited:* | | | | | | |
+| `m5_t20` | monotonized-central | 0.4 | max_flow_through | 10.0 flow-throughs, 9657 steps, no violation | 0.9 % | 1.95e-3 |
+| `m5_t20_cfl02` | monotonized-central | 0.2 | max_flow_through | 10.0 flow-throughs, 19314 steps, no violation | 0.9 % | 1.96e-3 |
 
 Read down the `stop_reason` column:
 
 * **Changing the limiter removes the failure.** Minmod ran the full ten
   flow-through budget with no non-physical state anywhere.
-* **Halving the Courant number does not.** MC at CFL 0.2 still dies; it dies
+* **Halving the Courant number does not.** MC at CFL 0.2 still died; it died
   3.3× later in step count and only 0.31 flow-throughs later in physical time.
   A time-step stability limit would have been cured, or at least pushed out
   proportionally, by a 2× smaller Δt. It was not.
@@ -423,7 +441,7 @@ FAIL, not a PASS; recording it as a diagnostic and withholding the declared
 point is the honest form of the same information.
 
 One further piece of evidence that this is the scheme and not the machine: all
-three runs reproduce on `x86_64-unknown-linux-gnu` with the same
+three runs of 2026-12-05 reproduced on `x86_64-unknown-linux-gnu` with the same
 `stop_reason` and every gated scalar agreeing to round-off
 ([`results_linux/`](results_linux/README.md)).
 
@@ -431,8 +449,9 @@ three runs reproduce on `x86_64-unknown-linux-gnu` with the same
 show the solver reproduces a centred expansion to a few tenths of a percent and
 its characteristic angles to about a degree. This point shows where that stops:
 at a hypersonic expansion corner strong enough to drop the static pressure by a
-factor of 24, the limiter that buys the accuracy everywhere else is the thing
-that breaks. That is a concrete, reproducible, platform-independent statement
+factor of 24, the limiter that buys the accuracy everywhere else was the thing
+that broke, and with limited slopes the state behind the fan is still wrong by a
+sixth. That is a concrete, reproducible, platform-independent statement
 about the solver, obtained from an exact solution, and it is the reason a
 validation case is worth writing.
 
@@ -442,8 +461,8 @@ Stated plainly, in the DIRT house style.
 
 0. **One of the six banded points does not work at all.** The section above is
    now the whole of what is known about why, and it is more than it was: the
-   cause is localised to the limiter by a controlled two-way test, but it is
-   *localised*, not fixed, and no scheme in this repo currently runs this point
+   blow-up was localised to the limiter and is gone since the slopes are limited,
+   but the error behind the fan remains, and no scheme in this repo currently runs this point
    to a PASS. The strong-expansion entry is the only hypersonic-strength
    expansion in the set, so with it withheld the gated evidence tops out at
    M₂ = 6.30 (M₁ = 5, θ = 10°) rather than 8.33. Everything this benchmark says
@@ -551,7 +570,7 @@ Stated plainly, in the DIRT house style.
    entry with its own gates rather than folded into the matrix.
 9. **The gated results come from Apple-silicon Macs** (`aarch64-apple-darwin`),
    recorded per case in the JSON. A cross-platform comparison *was* run — the
-   whole set a second time on `x86_64-unknown-linux-gnu`, committed under
+   whole set of 2026-12-05 a second time on `x86_64-unknown-linux-gnu`, committed under
    [`results_linux/`](results_linux/README.md) — and on the eleven cases that
    completed on both, 1756 of the 1758 gated scalars agree to every one of the
    eleven digits the JSON carries and the remaining two differ in the
@@ -573,7 +592,7 @@ actually been run against the committed evidence rather than asserted about it.
 | check | command | result |
 |---|---|---|
 | exact solution pinned to the book | `cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer` on `mini-2` via `mac-run` | **16 passed, 0 failed** (1.9 s), run twice — before and after the doc edits in this commit |
-| the gate | `python3 examples/bench_prandtl_meyer/sweep.py --judge-only` | exit **0**: 12/12 cases present, 343 checks, **0 gated failures**, 42 out-of-band checks on the withheld point and its two diagnostics |
+| the gate | `python3 examples/bench_prandtl_meyer/sweep.py --judge-only` | exit **0**: 12/12 cases present, 343 checks, **0 gated failures**, 42 out-of-band checks on the withheld point and its two diagnostics (26 with the records of 2026-12-31) |
 | RESULTS.md is generated, not written | the same command rewrites it | **byte-identical** to the committed file |
 | every plot comes from the JSON | `$BENCH_PYTHON examples/bench_prandtl_meyer/sweep.py` on elizabeth-hpc | all **seven** PNGs rewritten, every one **byte-identical** to the committed copy |
 | the judge can still fail | `sweep.py --results examples/bench_prandtl_meyer/results_linux` | exit **1**, exactly one gated failure: `grid_n384 stop_reason is residual_converged` — the documented negative test, and `RESULTS.md` was not overwritten by it |

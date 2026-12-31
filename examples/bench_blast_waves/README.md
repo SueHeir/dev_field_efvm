@@ -39,9 +39,9 @@ This is the time at which all our test runs in Section VIa are displayed."*
 None of this was taken from the fleet's `benchmarks.csv`, whose row V07 names the
 paper and the reference time and nothing else.
 
-The reflecting wall here is `cfd_boundary::SlipWall` on axis 0: the ghost cell
+The reflecting wall here is `field_efvm_boundary::SlipWall` on axis 0: the ghost cell
 mirrors the wall-normal momentum and copies density and total energy.
-`cfd_solver::muscl_flux_system` deliberately drops to first order on physical
+`field_efvm_solver::muscl_flux_system` deliberately drops to first order on physical
 boundary faces, so the wall mass flux stays identically zero and a closed box
 conserves mass exactly; the reconstruction is full second order everywhere else.
 
@@ -109,10 +109,10 @@ block-averaged onto the coarse grid.
 | `hllc1` | 400 | 2.7112e-01 | 0.274 (0.99x) | 4.816 | 0.7562 | 2 | 1489 |
 | `hllc1` | 800 | 2.0957e-01 | 0.215 (0.97x) | 4.866 | 0.7644 | 3 | 3037 |
 | `hllc1` | 1600 | 1.5329e-01 | — | 5.207 | 0.7759 | 3 | 6170 |
-| `muscl_rk3` | 200 | 2.1509e-01 | 0.162 (1.33x) | 5.093 | 0.7575 | 3 | 755 |
+| `muscl_rk3` | 200 | 2.1512e-01 | 0.162 (1.33x) | 5.093 | 0.7575 | 3 | 755 |
 | `muscl_rk3` | 400 | 1.4229e-01 | 0.0996 (1.43x) | 5.053 | 0.6512 | 3 | 1539 |
-| `muscl_rk3` | 800 | 8.4018e-02 | 0.0553 (1.52x) | 5.819 | 0.7794 | 4 | 3124 |
-| `muscl_rk3` | 1600 | 4.6926e-02 | — | 6.266 | 0.7784 | 5 | 6310 |
+| `muscl_rk3` | 800 | 8.4019e-02 | 0.0553 (1.52x) | 5.819 | 0.7794 | 4 | 3124 |
+| `muscl_rk3` | 1600 | 4.6928e-02 | — | 6.266 | 0.7784 | 5 | 6310 |
 | `rusanov1` | 200 | 3.8261e-01 | 0.33 (1.16x) | 4.681 | 0.7425 | 0 | 672 |
 | `rusanov1` | 400 | 3.3922e-01 | 0.274 (1.24x) | 4.731 | 0.7488 | 2 | 1407 |
 | `rusanov1` | 800 | 2.7827e-01 | 0.215 (1.29x) | 4.732 | 0.7556 | 2 | 2917 |
@@ -133,10 +133,10 @@ N=200: 1.169x; N=400: 1.251x; N=800: 1.328x; N=1600: 1.417x.
 
 The reference is `muscl_rk3` at N = 12800; its convergence is demonstrated
 with the ladder N = [3200, 6400, 12800], all projected onto the coarsest gate grid:
-|ρ_3200 − ρ_12800| = 2.0445e-02, |ρ_6400 − ρ_12800| = 7.6352e-03, a ratio of
+|ρ_3200 − ρ_12800| = 2.0445e-02, |ρ_6400 − ρ_12800| = 7.6355e-03, a ratio of
 0.373. The Richardson estimate of the reference's own residual error is
 1.1493e-02, which is 24.5% of the smallest error the ladder
-reports (4.6926e-02).
+reports (4.6928e-02).
 
 ![evolution](plots/evolution.png)
 
@@ -147,8 +147,8 @@ words, and they are reproduced:
 | t | ρ_max (reference run) | x | what the paper says |
 |---|---|---|---|
 | 0.01 | 5.999 | 0.3324 | strong-shock limit (gamma+1)/(gamma-1) = 6 |
-| 0.016 | 5.992 | 0.7940 | strong-shock limit 6 |
-| 0.026 | 5.992 | 0.7258 | strong-shock limit 6 |
+| 0.016 | 5.992 | 0.7964 | strong-shock limit 6 |
+| 0.026 | 5.992 | 0.7250 | strong-shock limit 6 |
 | 0.028 | 28.031 | 0.6945 | p. 128: "does not reach the limiting value of 36" |
 | 0.03 | 24.129 | 0.7072 | p. 128: "brought the peak density down to about 24" |
 | 0.032 | 16.539 | 0.7130 |  |
@@ -166,7 +166,7 @@ about 24 by t = 0.030.
 
 no cell in any case lost positive density or pressure at any step.
 
-The tripwire is `cfd_solver::positivity` — `PositivityTripwirePlugin`, scanning
+The tripwire is `field_efvm_solver::positivity` — `PositivityTripwirePlugin`, scanning
 every interior cell in the `Output` phase of every **completed** step (not of
 every RK substage: the Shu–Osher stages are convex combinations that are allowed
 to be individually ugly, and scanning them would report violations the scheme
@@ -191,11 +191,11 @@ spends it records `stop_reason = "wall_clock_cap"` and is reported WITHHELD
 instead of being silently averaged into the ladder — gate check 3 refuses to
 score any case whose `stop_reason` is not `reached_t_out`. Every output file goes
 out through a temp name and a `rename`, so this gate and a concurrent `sweep.py`
-can never read a half-written case. Both come from `cfd_output::bench`
-([`crates/cfd_output/src/bench.rs`](../../crates/cfd_output/src/bench.rs)),
+can never read a half-written case. Both come from `field_efvm_output::bench`
+([`crates/field_efvm_output/src/bench.rs`](../../crates/field_efvm_output/src/bench.rs)),
 harvested out of this benchmark and `bench_riemann_suite`.
 
-The exact-time landing is `cfd_solver::TimeTarget` + `cfd_output::SnapshotPlugin`,
+The exact-time landing is `field_efvm_solver::TimeTarget` + `field_efvm_output::SnapshotPlugin`,
 also harvested from here. The arithmetic is unchanged — this file still computes
 its own 1-D CFL `dt` (deliberately **not** the solver's structured CFL, which
 sums `(|u|+a)/dx` over all three axes and on this one-cell-thick tube would cut
@@ -270,16 +270,29 @@ are byte-identical, so nothing in the numbers above moved with it; see
 ```bash
 python3 examples/bench_blast_waves/sweep.py            # run the matrix, gate, replot
 python3 examples/bench_blast_waves/sweep.py --mac      # ... on the Mac minis
-cargo run --release -p dev_field_efvm --bin blast_waves -- \
+cargo run --release -p dev_field_efvm --example blast_waves -- \
     examples/bench_blast_waves/config.toml --gate      # gate alone, from out/
 ```
 
-Wall times, for the record: 1254 s of CPU across 15 independent cases. The N = 12800 reference run alone is
-956 s; the twelve ladder cases together are 30 s. The
-numbers committed with this README were produced on mini-2
-(Apple M6, aarch64-apple-darwin, release) through
-`~/projects/fleet/bin/mac-run`, all fifteen cases on the one host in a single
-job, which is why the wall times above are directly comparable to each other.
+Wall times, for the record: 4742 s of CPU across 15 independent cases. The N = 12800 reference run alone is
+3228 s; the twelve ladder cases together are 76 s. The
+numbers committed with this README were produced on `linux-x86_64` (release,
+solver `43f9dd18`, 2026-12-31), three cases at a time beside other jobs, so the
+wall times are not a speed measurement.
+
+**What changed on 2026-12-31.** Second-order slopes are now limited so that face
+states stay positive, and the limit acts here on about one cell at a time. The
+seven `muscl_rk3` cases were run again for that reason. Every band still holds:
+
+| | 2026-12-05 | 2026-12-31 |
+|---|---|---|
+| L1 error, `muscl_rk3`, N = 200 / 800 / 1600 | 2.1509e-01 / 8.4018e-02 / 4.6926e-02 | 2.1512e-01 / 8.4019e-02 / 4.6928e-02 |
+| peak position of the reference, t = 0.016 | 0.7940 | 0.7964 |
+| peak position of the reference, t = 0.026 | 0.7258 | 0.7250 |
+
+The eight first-order cases were run again only to complete the set. They have no
+slopes; their errors move in the sixth digit, because the reference moved. The
+movie is still of 2026-12-05.
 
 `sweep.py` reloads every case CSV and recomputes the errors, orders, positions
 and peaks in its own Python implementation of the detection rule; it refuses to
@@ -308,8 +321,8 @@ reference: J. Comput. Phys. 54 (1984) 115-173, Sec. IVa/VIa, Fig. 2h + Table I
   [PASS] muscl_rk3 N=800: min rho 1.494820e-1, min p 1.000000e-2 over 3124 steps
   [PASS] muscl_rk3 N=1600: min rho 1.478410e-1, min p 1.000000e-2 over 6310 steps
   [PASS] muscl_rk3 N=3200: min rho 1.468447e-1, min p 1.000000e-2 over 12706 steps
-  [PASS] muscl_rk3 N=6400: min rho 1.462397e-1, min p 1.000000e-2 over 25525 steps
-  [PASS] muscl_rk3 N=12800: min rho 1.458756e-1, min p 1.000000e-2 over 51207 steps
+  [PASS] muscl_rk3 N=6400: min rho 1.462398e-1, min p 1.000000e-2 over 25525 steps
+  [PASS] muscl_rk3 N=12800: min rho 1.458758e-1, min p 1.000000e-2 over 51207 steps
   [PASS] rusanov1 N=200: min rho 1.638552e-1, min p 1.000000e-2 over 672 steps
   [PASS] rusanov1 N=400: min rho 1.626615e-1, min p 1.000000e-2 over 1407 steps
   [PASS] rusanov1 N=800: min rho 1.598327e-1, min p 1.000000e-2 over 2917 steps
@@ -346,21 +359,21 @@ reference: J. Comput. Phys. 54 (1984) 115-173, Sec. IVa/VIa, Fig. 2h + Table I
   [PASS] rusanov1 N=1600: stop_reason = reached_t_out (must be reached_t_out)
 
 --- Reference convergence (muscl_rk3 at N = [3200, 6400, 12800] -> 12800) ---
-  [ -- ] |rho_3200 - rho_12800| projected on N=200: 2.044465e-2
-  [ -- ] |rho_6400 - rho_12800| projected on N=200: 7.635172e-3
+  [ -- ] |rho_3200 - rho_12800| projected on N=200: 2.044524e-2
+  [ -- ] |rho_6400 - rho_12800| projected on N=200: 7.635453e-3
   [PASS] successive difference shrinks: d2/d1 = 0.3735 <= 0.6
 
 --- L1 density error, eps = (1/N) sum |rho_i - rho_i^ref| ---
       scheme       N           eps   W&C Table I     ratio
        hllc1     200    3.27307e-1        0.3300     0.992
-       hllc1     400    2.71124e-1        0.2740     0.990
+       hllc1     400    2.71123e-1        0.2740     0.990
        hllc1     800    2.09573e-1        0.2150     0.975
        hllc1    1600    1.53287e-1             -         -
-   muscl_rk3     200    2.15094e-1        0.1620     1.328
-   muscl_rk3     400    1.42287e-1        0.0996     1.429
-   muscl_rk3     800    8.40180e-2        0.0553     1.519
-   muscl_rk3    1600    4.69258e-2             -         -
-    rusanov1     200    3.82610e-1        0.3300     1.159
+   muscl_rk3     200    2.15118e-1        0.1620     1.328
+   muscl_rk3     400    1.42294e-1        0.0996     1.429
+   muscl_rk3     800    8.40190e-2        0.0553     1.519
+   muscl_rk3    1600    4.69282e-2             -         -
+    rusanov1     200    3.82609e-1        0.3300     1.159
     rusanov1     400    3.39221e-1        0.2740     1.238
     rusanov1     800    2.78272e-1        0.2150     1.294
     rusanov1    1600    2.17240e-1             -         -
@@ -378,7 +391,7 @@ reference: J. Comput. Phys. 54 (1984) 115-173, Sec. IVa/VIa, Fig. 2h + Table I
   [PASS] rusanov1: eps decreases monotonically with N ([0.383, 0.339, 0.278, 0.217])
   [PASS] rusanov1: fitted order 0.274 in [0.2, 0.7]
   [PASS] flux sensitivity: Rusanov eps > HLLC eps at every N ([0.3826, 0.3392, 0.2783, 0.2172] vs [0.3273, 0.2711, 0.2096, 0.1533])
-  [PASS] reference residual 1.1493e-2 (Richardson, p = 0.735) <= 0.35 x finest ladder error 4.6926e-2
+  [PASS] reference residual 1.1493e-2 (Richardson, p = 0.735) <= 0.35 x finest ladder error 4.6928e-2
 
 --- Discontinuity positions at t = 0.038 (detection rule in [detection]) ---
 published (W&C Fig. 2h, digitized):
@@ -417,10 +430,10 @@ published: rho_max = 6.4112 at x = 0.7782 (spike plateau x in [0.7703, 0.7903])
   hllc1        N=400   rho_max = 4.8159 at x = 0.7562  (75.1% of published)
   hllc1        N=800   rho_max = 4.8657 at x = 0.7644  (75.9% of published)
   hllc1        N=1600  rho_max = 5.2075 at x = 0.7759  (81.2% of published)
-  muscl_rk3    N=200   rho_max = 5.0931 at x = 0.7575  (79.4% of published)
+  muscl_rk3    N=200   rho_max = 5.0928 at x = 0.7575  (79.4% of published)
   muscl_rk3    N=400   rho_max = 5.0526 at x = 0.6512  (78.8% of published)
   muscl_rk3    N=800   rho_max = 5.8187 at x = 0.7794  (90.8% of published)
-  muscl_rk3    N=1600  rho_max = 6.2659 at x = 0.7784  (97.7% of published)
+  muscl_rk3    N=1600  rho_max = 6.2658 at x = 0.7784  (97.7% of published)
   rusanov1     N=200   rho_max = 4.6807 at x = 0.7425  (73.0% of published)
   rusanov1     N=400   rho_max = 4.7306 at x = 0.7488  (73.8% of published)
   rusanov1     N=800   rho_max = 4.7317 at x = 0.7556  (73.8% of published)
@@ -432,13 +445,13 @@ published: rho_max = 6.4112 at x = 0.7782 (spike plateau x in [0.7703, 0.7903])
   [PASS] hllc1: finest-grid rho_max 5.207 >= coarsest-grid 4.839 (sequence ["4.839", "4.816", "4.866", "5.207"])
   [ -- ] hllc1 N=1600: peak at x = 0.7759 (published spike [0.756, 0.804]); location not gated at first order
   [ -- ] hllc1: no absolute peak band for a first-order scheme — it captured 81.2% of the converged peak at N = 1600
-  [PASS] muscl_rk3 N=200: rho_max 5.0931 <= 6.9241 (no more than 8% over the converged peak)
+  [PASS] muscl_rk3 N=200: rho_max 5.0928 <= 6.9241 (no more than 8% over the converged peak)
   [PASS] muscl_rk3 N=400: rho_max 5.0526 <= 6.9241 (no more than 8% over the converged peak)
   [PASS] muscl_rk3 N=800: rho_max 5.8187 <= 6.9241 (no more than 8% over the converged peak)
-  [PASS] muscl_rk3 N=1600: rho_max 6.2659 <= 6.9241 (no more than 8% over the converged peak)
+  [PASS] muscl_rk3 N=1600: rho_max 6.2658 <= 6.9241 (no more than 8% over the converged peak)
   [PASS] muscl_rk3: finest-grid rho_max 6.266 >= coarsest-grid 5.093 (sequence ["5.093", "5.053", "5.819", "6.266"])
   [PASS] muscl_rk3 N=1600: peak location x = 0.7784 in [0.756, 0.804]
-  [PASS] muscl_rk3 N=1600: rho_max = 6.2659 in [5.45, 6.92]
+  [PASS] muscl_rk3 N=1600: rho_max = 6.2658 in [5.45, 6.92]
   [PASS] rusanov1 N=200: rho_max 4.6807 <= 6.9241 (no more than 8% over the converged peak)
   [PASS] rusanov1 N=400: rho_max 4.7306 <= 6.9241 (no more than 8% over the converged peak)
   [PASS] rusanov1 N=800: rho_max 4.7317 <= 6.9241 (no more than 8% over the converged peak)

@@ -10,5 +10,5 @@ label = '''[bench_thermally_perfect_cylinder](bench_thermally_perfect_cylinder/R
 col2 = '''analytical (NASA-9 thermally-perfect RH / 2-D Fay-Riddell) + experimental (Wieting 1987 Run 37) + CP control'''
 col3 = '''full (10-case sweep)'''
 evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_thermally_perfect_cylinder/README.md (x86_64-linux, release)."
-result = '''**FAIL recorded (6 PASS, 1 FAIL of 7 gates)** — 0 clamped ghosts across all 10 cases; all 5 physics-coupling gates PASS (T_TP=2018.9 K [+0.07%], T_TP/T_CP=0.8927 vs 0.8914); G1 PASS with all cases steady; honest G6 UniformMesh BL-resolution FAIL.'''
+transcript_note = "Transcribed from examples/bench_thermally_perfect_cylinder/README.md (linux-x86_64, release)."
+result = '''**FAIL recorded (6 PASS, 1 FAIL of 7 gates)** — 0 clamped ghosts across all 10 cases; all 5 physics-coupling gates PASS (T_TP=2017.4 K [-0.01%], T_TP/T_CP=0.8916 vs 0.8914); G1 PASS with all cases steady; honest G6 UniformMesh BL-resolution FAIL.'''

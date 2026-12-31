@@ -8,7 +8,11 @@ A second, independent run of the whole case set on `x86_64-unknown-linux-gnu`
 exists so the README's cross-platform claim is a file a reader can check rather
 than a sentence they have to trust.
 
-What it shows, comparing the eleven cases that completed on both platforms:
+**2026-12-31:** `m5_t20` and `m5_t20_cfl02` were run again with limited second-order slopes,
+on this platform only, and the new files are in both directories. For these two there is no
+second platform to compare any more. Everything below describes the twelve runs of 2026-12-05.
+
+What it showed, comparing the eleven cases that completed on both platforms:
 
 * Every `stop_reason` agrees — including all three strong-expansion cases, so
   the non-physical failure of `m5_t20` and `m5_t20_cfl02`, and the survival of

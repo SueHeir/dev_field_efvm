@@ -1,5 +1,9 @@
 # Durable record of a case that produced NO case row.
 #
+# It belongs to the no-slip sweep of 2026-12-05, before second-order slopes were
+# limited. The run of 2026-12-31 with limited slopes and a free-slip wall stays
+# physical but does not settle: data/free_slip/case_m6_r40_hllc_muscl.json.
+#
 # PROVENANCE, stated exactly, because this file is the weakest-provenance
 # artifact in this directory and must not be mistaken for a fresh measurement:
 #

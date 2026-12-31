@@ -560,12 +560,27 @@ and gates:
   0.15 %) in 34 to 37 flow-throughs.
 - **The onset of the instability moves.** `R/Δx = 20` is now flagged at `M = 4` and `6`, and
   no longer at `M = 8`.
-- `hllc_muscl` still goes non-physical, at step 2.
+- **`hllc_muscl` stays physical now, but it does not settle and is flagged as a carbuncle.** See below.
 - Not run: `R/Δx = 80`. It cannot lift the `WITHHELD`, which already follows from
   `R/Δx = 40`, and the three cases need 13 to 20 core-hours to reach 10 flow-throughs.
 
 The runs are in `data/free_slip/`. They used an `x86_64` Linux machine and wall-time limits
 of 600, 2400 and 7200 s.
+
+**The second-order cross-check, run again 2026-12-31** (`M = 6`, `R/Δx = 40`, free slip, solver
+`43f9dd18`, `linux-x86_64`). Second-order slopes are now limited so that face states stay positive.
+
+| | before | 2026-12-31 |
+|---|---|---|
+| outcome | non-physical at step 2 | **unsteady**: stopped at its 120,000 steps, 95 flow-throughs |
+| `Δ/R` at the end (Billig 0.439) | none | 0.464 (+5.7 %), but it moves between 0.42 and 0.51 over the last tenth |
+| peak-to-peak (limit 0.15 %) | none | 10 % |
+| front asymmetry (limit 0.5 cells) | none | 0.69 cells: **flagged** |
+
+So its shock distance is not a result, and it does not change any verdict here. Its wall-time limit
+was raised from 7,200 s to 28,800 s, only so that steps or steadiness end the run and not the clock;
+it took 23,122 s. The full history is
+[`history_m6_r40_hllc_muscl.csv`](data/free_slip/history_m6_r40_hllc_muscl.csv).
 
 ---
 
@@ -936,13 +951,15 @@ that was genuinely never run reports a third, distinct string: `no case row, no
 log and no committed status; not run`.
 
 **The committed `data/status_m6_r40_hllc_muscl.txt` is a transcription, not a
-fresh measurement, and its own header says so at length.** It carries the
+fresh measurement, and its own header says so at length.** It belongs to the no-slip sweep of
+2026-12-05, before second-order slopes were limited; the new run is
+[above](#the-wall-no-slip-against-free-slip). It carries the
 `CASE-STATUS:` line of the committed sweep's own `hllc_muscl` run as harvested
 at the time, recovered from `data/crosschecks.csv` and the README table of that
 sweep — the only surviving copies. Two attempts to re-run that single case on
 `mini-2` on 2026-12-05 were killed before it finished (`mac-run` exit `-15` and
 `130`, both while queued behind other fleet jobs), so there is no new log to
-derive it from; re-running it is a listed follow-up. It is the only artifact in
+derive it from. It is the only artifact in
 `data/` that is a transcription rather than a measurement, and therefore the
 weakest-provenance number in the directory. The string is byte-identical to the
 one `main.rs` prints on its non-physical exit path, which checks the
@@ -1075,10 +1092,11 @@ rung of this benchmark remains a measurement this repo cannot afford in one
 sitting, and that is now true at three Mach numbers rather than one.
 
 And the negative result from the `M = 6` cross-checks, which this rung did not
-re-run and does not supersede: `hllc_muscl` at `R/Δx = 40` went **non-physical**
+re-run: `hllc_muscl` at `R/Δx = 40` went **non-physical**
 (negative or non-finite state) and wrote no case row at all, the same failure
-[`bench_carbuncle`](../bench_carbuncle/README.md) records for MUSCL + ghost-cell
-IBM at `M ≥ 10`. `rusanov_fo` at the same rung ran clean and unflagged
+[`bench_carbuncle`](../bench_carbuncle/README.md) recorded for MUSCL + ghost-cell
+IBM at `M ≥ 10`. With limited slopes it no longer does, but it does not settle
+([2026-12-31](#the-wall-no-slip-against-free-slip)). `rusanov_fo` at the same rung ran clean and unflagged
 (`+39.74 %`) — note that its deviation is as large as HLLC's, which is the
 clearest evidence in this benchmark that the `+30–50 %` offset is **not** the
 carbuncle: the flux that does not carbuncle is just as far out.
@@ -1465,7 +1483,7 @@ Stated plainly, worst first.
     own harvest because that run's log was `.gitignored` and is gone, and two
     attempts to re-run the single case were killed while queued. It is
     consistent with what [`bench_carbuncle`](../bench_carbuncle/README.md)
-    measures independently for MUSCL + ghost-cell IBM at `M ≥ 10`, and with the
+    measured independently, before slopes were limited, for MUSCL + ghost-cell IBM at `M ≥ 10`, and with the
     `hllc_muscl` row of the committed `data/crosschecks.csv` and the README
     table written by the original sweep — but it is not a number this branch
     re-measured, and it should be read as the weakest claim here. See
