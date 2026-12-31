@@ -5,7 +5,7 @@
 
 ![validation comparison](plots/validation.png)
 
-Two exact-equality gates. The restart check writes a rank-local checkpoint after a completed step, rebuilds the app, reloads, continues, and requires the final state to be **bitwise identical** to an uninterrupted run. The rank-count check advances a fixed smooth Euler problem on all ranks and, on each rank alone, on the whole mesh, and requires the same coordinate-keyed digest. Measured 2026-12-25 on x86_64 Linux: **digest (21696989373, 21159939328) from both runs at np = 1, 2 and 4; both gates PASS, zero delta**. Until then the check compared with a stored digest, (21398001286, 21099935807). That went stale when FIELD `9b98996` changed the order in which face contributions are added, which was not an error.
+Two exact-equality gates. The restart check writes a rank-local checkpoint after a completed step, rebuilds the app, reloads, continues, and requires the final state to be **bitwise identical** to an uninterrupted run. The rank-count check advances a fixed smooth Euler problem on all ranks and, on each rank alone, on the whole mesh, and requires the same coordinate-keyed digest. Measured 2026-12-25 on x86_64 Linux: **digest (21696989373, 21159939328) from both runs at np = 1, 2 and 4, zero delta** (recorded by hand from the run of 2026-12-25; no result file is committed). Until then the check compared with a stored digest, (21398001286, 21099935807). That went stale when FIELD `9b98996` changed the order in which face contributions are added, which was not an error.
 
 ## Pass band
 
@@ -18,9 +18,9 @@ Self-consistency only, and only up to 4 ranks on one node. At np = 1 the rank-co
 ## Run it
 
 ```bash
-cargo build --release -p dev_field_efvm --bin restart_determinism --features mpi_backend
-mpirun -np 1 target/release/restart_determinism
-mpirun -np 2 target/release/restart_determinism
+cargo build --release -p dev_field_efvm --example restart_determinism --features mpi_backend
+mpirun -np 1 target/release/examples/restart_determinism
+mpirun -np 2 target/release/examples/restart_determinism
 ```
 
 Membership, references and bands for the whole set are declared in [`validation/manifest.toml`](../../validation/manifest.toml); [`examples/VALIDATION.md`](../VALIDATION.md) is the index.

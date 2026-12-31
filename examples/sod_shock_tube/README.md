@@ -7,7 +7,7 @@ Runs the classic Sod shock tube end to end on the FIELD substrate, prints a samp
 The real exact-Riemann gate for this same initial state is a cargo test:
 
 ```bash
-cargo test -p cfd_solver --test sod_exact_convergence -- --nocapture
+cargo test -p field_efvm_solver --test sod_exact_convergence -- --nocapture
 ```
 
 It compares L1 density against a self-contained exact Riemann solution (Newton solve for the star state + self-similar sampling, Toro Ch. 4), requires every grid under `0.25/sqrt(N)`, and carries a wrong-gamma negative control that must fail the same bound without converging away. An earlier version of this README claimed that gate for this example; it did not have one.
@@ -15,7 +15,7 @@ It compares L1 density against a self-contained exact Riemann solution (Newton s
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin sod_shock_tube
+cargo run --release -p dev_field_efvm --example sod_shock_tube
 ```
 
 Membership, references and bands for the whole set are declared in [`validation/manifest.toml`](../../validation/manifest.toml); [`examples/VALIDATION.md`](../VALIDATION.md) is the index.

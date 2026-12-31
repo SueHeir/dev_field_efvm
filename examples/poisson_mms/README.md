@@ -5,7 +5,7 @@
 
 ![validation comparison](plots/validation.png)
 
-FIELD's global solve (PCG + geometric-multigrid preconditioner) against the manufactured solution `u = sin(pi x/L) sin(pi y/L)`, for which `-lap u = 2 (pi/L)^2 u` exactly. Measured L2 error 1.609e-3 / 4.018e-4 / 1.004e-4 at N = 16 / 32 / 64, **fitted order 2.001, finest L2 1.004e-4, PASS**.
+FIELD's global solve (PCG + geometric-multigrid preconditioner) against the manufactured solution `u = sin(pi x/L) sin(pi y/L)`, for which `-lap u = 2 (pi/L)^2 u` exactly. Measured L2 error 1.609e-3 / 4.018e-4 / 1.004e-4 at N = 16 / 32 / 64, **fitted order 2.001, finest L2 1.004e-4** (recorded by hand from the run of 2026-12-05; no result file is committed).
 
 ## Pass band
 
@@ -18,7 +18,7 @@ Scalar Poisson on a square with homogeneous Dirichlet data. It verifies the elli
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin poisson_mms -- \
+cargo run --release -p dev_field_efvm --example poisson_mms -- \
   examples/poisson_mms/config.toml
 ```
 

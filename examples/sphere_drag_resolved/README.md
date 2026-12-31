@@ -5,7 +5,7 @@
 
 ![validation comparison](plots/validation.png)
 
-The cut-cell embedded-boundary integrator turns an analytic pressure field into the net force on a `cfd_ibm::Sphere`, checked against two closed-form answers at D/dx = 16. Measured **solid volume error 0.10%, uniform-pressure null-force residual 4.3e-12, Archimedes buoyancy error 0.58% — all PASS**. Re-run 2026-12-05 under the full Newtonian viscous stress (macos-arm64-a, aarch64-apple-darwin, 0.22 s) and **every digit reproduced**: this case performs no flow solve, so the momentum stress model cannot reach it, and the re-run is the evidence for that rather than an argument for it.
+The cut-cell embedded-boundary integrator turns an analytic pressure field into the net force on a `field_efvm_ibm::Sphere`, checked against two closed-form answers at D/dx = 16. Measured **solid volume error 0.10%, uniform-pressure null-force residual 4.3e-12, Archimedes buoyancy error 0.58% — all PASS**. Re-run 2026-12-05 under the full Newtonian viscous stress (macos-arm64-a, aarch64-apple-darwin, 0.22 s) and **every digit reproduced**: this case performs no flow solve, so the momentum stress model cannot reach it, and the re-run is the evidence for that rather than an argument for it.
 
 ## Pass band
 
@@ -20,7 +20,7 @@ Said the other way round, which is the way that matters: because this case never
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin sphere_drag_resolved -- \
+cargo run --release -p dev_field_efvm --example sphere_drag_resolved -- \
   examples/sphere_drag_resolved/config.toml
 ```
 

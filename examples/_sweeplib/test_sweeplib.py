@@ -1212,6 +1212,129 @@ exit "$RC"
                     away.rename(local)
 
 
+def _load_script(path, name):
+    """Load a sweep without numpy and matplotlib, which its verdicts do not need."""
+    stubs = {n: mock.MagicMock() for n in ("numpy", "matplotlib", "matplotlib.pyplot")}
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    with mock.patch.dict(sys.modules, stubs):
+        spec.loader.exec_module(module)
+    return module
+
+
+class TestShownVerdicts(unittest.TestCase):
+    """A verdict in a figure title or a README comes from the results."""
+
+    EXAMPLES = Path(__file__).resolve().parents[1]
+
+    def sweep(self, bench):
+        return _load_script(self.EXAMPLES / bench / "sweep.py", bench)
+
+    def test_order_figure_of_axisym_viscous_mms(self):
+        title = self.sweep("bench_axisym_viscous_mms").order_title
+        gate = json.loads((self.EXAMPLES / "bench_axisym_viscous_mms/results/gate.json").read_text())
+        self.assertEqual(title(gate), "All 25 Order Gates PASS + Negative Control Caught "
+                                      f"(35/35 gates, {gate['host']})")
+        gate["order_gates"][3]["pass"] = False
+        gate["gates_passed"] = 34
+        self.assertTrue(title(gate).startswith("1 of 25 Order Gates FAIL + Negative Control Caught (34/35"))
+        gate["negative_control"]["detected_failure"] = False
+        self.assertIn("Negative Control NOT Caught", title(gate))
+
+    def test_shock_angle_figure_of_axisymmetric(self):
+        title = self.sweep("bench_axisymmetric").ladder_title
+        col = [(nr, json.loads((self.EXAMPLES / f"bench_axisymmetric/out/cone_m2_t10_n{nr}.json").read_text()))
+               for nr in (40, 80, 160)]
+        start = r"$M=2$, $\theta_c=10^\circ$: shock angle "
+        self.assertEqual(title(col), start + "converges\n(FAIL at nr=40, PASS at 80 and 160)")
+        col[1][1]["verdict"] = "FAIL (P2)"
+        self.assertEqual(title(col), start + "converges\n(FAIL at nr=40 and 80, PASS at 160)")
+        col[2][1]["verdict"] = "WITHHELD (cap)"
+        col[2][1]["beta_num_deg"] = 0.0
+        self.assertEqual(title(col), start + "does not converge\n(FAIL at nr=40 and 80, WITHHELD at 160)")
+
+    def test_result_line_of_riemann_suite(self):
+        line = self.sweep("bench_riemann_suite").result_line
+        readme = (self.EXAMPLES / "bench_riemann_suite/README.md").read_text()
+        text = readme.split("Full gate output</summary>\n\n```\n")[1].split("\n```")[0]
+        shown = next(l for l in readme.splitlines() if l.startswith("**Result:** "))
+        self.assertEqual(line("FAIL", text, 40), shown)
+        l1 = "sod:muscl_rk3:N100: eps = "
+        for old, new, said in (
+                (f"[PASS] {l1}", f"[FAIL] {l1}", "16 of 40 cases break the L1 band declared before "
+                                                 "the run, 1 of them on the MUSCL path."),
+                ("[PASS] sod:hllc1:N100 (flux", "[FAIL] sod:hllc1:N100 (flux", "Also broken: positivity (1)."),
+                ("[PASS] sod:hllc1:N100 RightShock", "[FAIL] sod:hllc1:N100 RightShock",
+                 "Also broken: shock position (1)."),
+                ("[PASS] sod: exact solver", "[FAIL] sod: exact solver", "Also broken: other checks (1).")):
+            with self.subTest(new):
+                self.assertIn(old, text)
+                got = line("FAIL", text.replace(old, new, 1), 40)
+                self.assertIn(said, got)
+                self.assertNotIn("Every other declared band held", got)
+        clean = text.replace("[FAIL]", "[PASS]")
+        only = clean.replace("[PASS] sod:hllc1:N100 RightShock", "[FAIL] sod:hllc1:N100 RightShock")
+        self.assertEqual(line("FAIL", only, 40), "**Result:** FAIL — Broken: shock position (1). Held: positivity, "
+                         "monotone refinement, wave containment, achieved time, and the whole MUSCL path.")
+        self.assertEqual(line("PASS", clean, 40), "**Result:** PASS — every declared band held")
+        self.assertEqual(line("WITHHELD", clean + "\n  [WTHL] sod:hllc1:N100: WITHHELD", 40),
+                         "**Result:** WITHHELD — 1 case(s) withheld, no declared band broken")
+        said = "gate did not run, exit 255"
+        self.assertTrue(line(said, said, 40).startswith(f"**Result:** {said}. "))
+
+
+class TestValidationReadmes(unittest.TestCase):
+    """`make_validation_plots.py` takes verdicts from the committed run logs."""
+
+    EXAMPLES = Path(__file__).resolve().parents[1]
+    LOGGED = ("cylinder_drag_validation", "sphere_drag_resolved", "sphere_drag_validation",
+              "dkt_sedimentation")
+    BY_HAND = ("isentropic_vortex", "poisson_mms", "p4est_multirank", "restart_determinism")
+
+    def generate(self, change=lambda text: text):
+        """Run the script in a copy with changed logs; return each README."""
+        script = _load_script(self.EXAMPLES / "make_validation_plots.py", "make_validation_plots")
+        script.plt.subplots.return_value = (mock.MagicMock(), mock.MagicMock())
+        with tempfile.TemporaryDirectory() as d:
+            for case in self.LOGGED:
+                shutil.copytree(self.EXAMPLES / case / "runs", Path(d) / case / "runs")
+                for log in (Path(d) / case / "runs").iterdir():
+                    log.write_text(change(log.read_text()))
+            with mock.patch.object(script, "ROOT", Path(d)), contextlib.redirect_stdout(io.StringIO()):
+                script.main()
+            return {p.parent.name: p.read_text() for p in Path(d).glob("*/README.md")}
+
+    @staticmethod
+    def result(readme):
+        return readme.split("(plots/validation.png)\n\n")[1].split("\n\n## ")[0]
+
+    def test_the_committed_readmes_are_what_the_script_writes(self):
+        for case, text in self.generate().items():
+            self.assertEqual((self.EXAMPLES / case / "README.md").read_text(), text, case)
+
+    def test_a_failed_run_is_shown_as_fail(self):
+        made = self.generate(lambda text: text.replace("VALIDATION: PASS", "VALIDATION: FAIL"))
+        for case in self.LOGGED:
+            said = self.result(made[case])
+            self.assertRegex(said, "FAIL", case)
+            self.assertNotRegex(said, "PASS", case)
+
+    def test_the_numbers_come_from_the_log(self):
+        made = self.generate(lambda text: text.replace("5.6564", "5.7000").replace("1.38%", "2.16%"))
+        self.assertIn("Cd 5.7000 vs reference 5.5795, 2.16% error", made["cylinder_drag_validation"])
+
+    def test_a_log_without_a_verdict_stops_the_script(self):
+        with self.assertRaises(SystemExit):
+            self.generate(lambda text: text.replace("VALIDATION: ", "nothing: "))
+
+    def test_a_result_without_a_record_carries_no_verdict(self):
+        made = self.generate()
+        for case in self.BY_HAND:
+            said = self.result(made[case])
+            self.assertRegex(said, r"[Rr]ecorded by hand from the run of 2026-\d\d-\d\d", case)
+            self.assertNotRegex(said, "PASS|FAIL", case)
+
+
 class TestNoMachineName(unittest.TestCase):
     """Only the host label may say where a record was made."""
 

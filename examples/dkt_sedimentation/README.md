@@ -23,7 +23,7 @@ Two further weaknesses, named by the 2026-12-05 viscous revalidation:
 ## Run it
 
 ```bash
-cargo run --release -p dev_field_efvm --bin dkt_sedimentation -- \
+cargo run --release -p dev_field_efvm --example dkt_sedimentation -- \
   examples/dkt_sedimentation/config.toml
 ```
 

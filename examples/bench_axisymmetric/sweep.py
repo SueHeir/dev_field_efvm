@@ -72,6 +72,23 @@ def load_record(path):
         return {k: math.nan if v is None else v for k, v in json.load(f).items()}
 
 
+def ladder_title(col):
+    """Title of the shock-angle ladder: what the records say about each `nr`.
+
+    `col` is a list of `(nr, record)`, coarsest first.
+    """
+    err = [abs(c["beta_num_deg"] - c["beta_ref_deg"]) for _, c in col]
+    converges = all(b < a for a, b in zip(err, err[1:]))
+    by_verdict = {}
+    for nr, c in col:
+        by_verdict.setdefault(c["verdict"].split()[0], []).append(str(nr))
+    said = ", ".join(
+        f"{v} at {'nr=' if i == 0 else ''}{' and '.join([', '.join(n[:-1]), n[-1]] if n[1:] else n)}"
+        for i, (v, n) in enumerate(by_verdict.items()))
+    return (r"$M=2$, $\theta_c=10^\circ$: shock angle "
+            + ("converges" if converges else "does not converge") + f"\n({said})")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--nr", nargs="+", type=int, default=[40, 80, 160])
@@ -326,8 +343,7 @@ def main():
         b[0].annotate("P2 band 0.5 deg", (hs[-1], 0.5), fontsize=7,
                       xytext=(2, 3), textcoords="offset points", color="r")
         b[0].set(xlabel="logical cell size $h$", ylabel="deg",
-                 title=r"$M=2$, $\theta_c=10^\circ$: shock angle converges"
-                       "\n(FAIL at nr=40, PASS at 80 and 160)")
+                 title=ladder_title(col))
         b[0].legend(fontsize=7)
         for nr, c in col:
             b[1].plot([nr], [c["beta_num_deg"]], "o",

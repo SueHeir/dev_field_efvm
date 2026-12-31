@@ -164,6 +164,17 @@ def plot_exact_cylindrical(gate: dict) -> None:
     plt.close(fig)
 
 
+def order_title(gate: dict) -> str:
+    """The verdicts of `gate.json`, for the title of the summary figure."""
+    gates = gate["order_gates"]
+    failed = sum(1 for g in gates if not g["pass"])
+    orders = (f"{failed} of {len(gates)} Order Gates FAIL" if failed
+              else f"All {len(gates)} Order Gates PASS")
+    caught = "Caught" if gate["negative_control"]["detected_failure"] else "NOT Caught"
+    return (f"{orders} + Negative Control {caught} "
+            f"({gate['gates_passed']}/{gate['gates_total']} gates, {gate['host']})")
+
+
 def plot_order_summary(gate: dict) -> None:
     labels = [f"{g['case'].replace('mms-', '').replace('-sutherland', '')}\n{g['quantity']}" for g in gate["order_gates"]]
     orders = [g["fitted_order"] for g in gate["order_gates"]]
@@ -185,7 +196,7 @@ def plot_order_summary(gate: dict) -> None:
     ax.set_ylabel("Fitted spatial convergence order $p$")
     ax.set_ylim(-0.25, 2.45)
     ax.set_title(
-        f"All 25 Order Gates PASS + Negative Control Caught ({gate['gates_passed']}/{gate['gates_total']} gates, {gate['host']})",
+        order_title(gate),
         fontsize=11,
     )
     ax.grid(True, axis="y", alpha=0.3)

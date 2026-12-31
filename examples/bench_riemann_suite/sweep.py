@@ -31,6 +31,7 @@ import argparse
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -995,6 +996,57 @@ def write_results(cfg, rows, verdict, xplat, controls) -> None:
            f"declared L1 band")
 
 
+# The checks of the Rust gate beside the L1 band, by the wording of their lines.
+GATE_KINDS = (
+    ("positivity", r"\(flux \w+\): min rho|POSITIVITY FAIL|positivity violation"),
+    ("shock position", r"(Left|Right)Shock\b"),
+    ("monotone refinement", r"eps decreases at every doubling"),
+    ("wave containment", r"exact waves span"),
+    ("achieved time", r"landed on t =|unknown stop_reason"),
+)
+
+
+def result_line(verdict: str, gate_text: str, n_cases: int) -> str:
+    """The README's result line, read out of the gate's own transcript."""
+    if verdict.startswith("gate did not run"):
+        return f"**Result:** {verdict}. The tables below are the Python recomputation only"
+    checks = re.findall(r"^  \[(PASS|FAIL|WTHL)\] (.*)$", gate_text, re.M)
+    failed = [msg for state, msg in checks if state == "FAIL"]
+    if not failed:
+        withheld = sum(1 for state, _ in checks if state == "WTHL")
+        if withheld:
+            return (f"**Result:** {verdict} — {withheld} case(s) withheld, "
+                    "no declared band broken")
+        return f"**Result:** {verdict} — every declared band held"
+
+    l1 = [msg for msg in failed if re.match(r"\S+:N\d+: eps = ", msg)]
+    broken = {}
+    for msg in failed:
+        if msg not in l1:
+            kind = next((k for k, seen in GATE_KINDS if re.search(seen, msg)), "other checks")
+            broken[kind] = broken.get(kind, 0) + 1
+    held = [k for k, seen in GATE_KINDS if k not in broken
+            and any(state == "PASS" and re.search(seen, msg) for state, msg in checks)]
+    muscl = sum(1 for msg in l1 if ":muscl" in msg)
+    if not any(":muscl" in msg for msg in failed):
+        held.append("and the whole MUSCL path")
+
+    said = f"**Result:** {verdict} — "
+    if l1:
+        said += (f"{len(l1)} of {n_cases} cases break the L1 band declared before the run, "
+                 + (f"{muscl} of them on the MUSCL path. " if muscl
+                    else "all of them on the first-order HLLC path. "))
+    if broken:
+        said += ("Also broken: " if l1 else "Broken: ") + ", ".join(f"{k} ({n})" for k, n in broken.items()) + ". "
+    if held:
+        said += ("Held: " if broken or muscl else "Every other declared band held: ") \
+            + ", ".join(held) + ". "
+    if l1:
+        said += ("The band is **not** being widened; see "
+                 "[the diagnosis](#the-declared-l1-band-fails-and-it-is-not-being-widened).")
+    return said.rstrip()
+
+
 def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
                  controls):
     ladder = cfg["matrix"]["ladder"]
@@ -1018,17 +1070,7 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w("")
     w("**Status:** VALIDATION — gated against a closed-form analytic reference  ")
     w("**Evidence tier:** Analytical (exact Riemann solution)  ")
-    if verdict.startswith("gate did not run"):
-        w(f"**Result:** {verdict}. The tables below are the Python recomputation only")
-    elif broke_n:
-        w(f"**Result:** {verdict} — {broke_n} of {len(rows)} cases break the L1 band "
-          "declared before the run, all of them on the first-order HLLC path. Every "
-          "other declared band held: positivity, shock position, monotone "
-          "refinement, wave containment, achieved time, and the whole MUSCL path. "
-          "The band is **not** being widened; see "
-          "[the diagnosis](#the-declared-l1-band-fails-and-it-is-not-being-widened).")
-    else:
-        w(f"**Result:** {verdict} — every declared band held")
+    w(result_line(verdict, gate_text, len(rows)))
     w("")
     w("**Run again 2026-12-31** (solver `43f9dd18`, `linux-x86_64`), because second-order "
       "slopes are now limited so that face states stay positive. **No verdict changed.** "
