@@ -341,8 +341,8 @@ Both were found by running it, and both are now unit-gated in `cfd_steady`:
 
 ## FOLLOWUPs this bench does not cover
 
-* Implicit / line-relaxation (DPLR-style) stepping — Wright, Candler & Bose 1998
-  is in `nas_txt/`; this was explicitly left out of scope.
+* Implicit / line-relaxation (DPLR-style) stepping (Wright, Candler
+  & Bose 1998); this was explicitly left out of scope.
 * A viscous, wall-resolved steady case with a no-slip isothermal wall (Blasius,
   cylinder heating) where the speedup should be far larger than measured here.
 * The MUSCL/minmod steady-residual stall on the wedge.

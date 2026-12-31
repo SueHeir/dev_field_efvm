@@ -157,12 +157,8 @@ to nothing.
 > Bodies", *Journal of Spacecraft and Rockets* **4**(6):822–823, June 1967.
 > DOI [10.2514/3.28969](https://doi.org/10.2514/3.28969). Received April 18, 1967.
 
-The paper was **read directly**. `arc.aiaa.org` returns HTTP 403 to automated
-requests, so the copy used is the one in the fleet's papers library
-(`nas:Media/complete/papers/…{BILLIG, F. S.}(1967)[10.2514_3.28969]…pdf`,
-2 pages, 273 403 bytes, stamped *"Downloaded by UNIVERSITY OF STRATHCLYDE on
-October 16, 2014 | http://arc.aiaa.org | DOI: 10.2514/3.28969"*). The text was
-extracted with `pypdf` and the three equations and Figs. 1–3 were re-read from
+The paper was **read directly**, from a scan of its two pages. The text was
+extracted, and the three equations and Figs. 1–3 were re-read from
 the page images, because the 1967 scan's OCR mangles superscripts
 (`"1.386 cxp[l.8/(M_l)°-75]"` for Eq. 5, for instance). Nothing below comes from
 `benchmarks.csv`, from a secondary source, or from memory.
@@ -209,26 +205,16 @@ here is exactly how far it got (2026-12-05):
   verified through the Crossref API (`api.crossref.org/works/10.2514/8.9622`):
   journal, volume 29, issue 7, page range 875–875, July 1962, both authors with
   their Space Technology Labs. affiliation. It is a **one-page Technical Note**.
-- **It could not be obtained.** Semantic Scholar's record for the same DOI
-  reports `openAccessPdf.status = "CLOSED"` and, verbatim, *"the following paper
-  fields have been elided by the publisher: {'abstract'}"* — so not even the
-  abstract is readable through that route. `arc.aiaa.org` returns HTTP 403 to
-  automated requests (the same wall this benchmark already hit for Billig
-  himself, which is why Billig came from the fleet's local papers library). The
-  paper is **not** in that library: a search of all 206 PDFs in
-  `nas:Media/complete/papers` returns nothing for either author.
+- **It could not be obtained.** Neither the paper nor its abstract was read.
 - **A web search surfaced three numbers that look exactly like the answer** —
   an average absolute deviation of 4.48 %, an algebraic mean deviation of
-  0.07 % and a standard deviation of 5.60 % — attributed to the Semantic Scholar
-  record. The API says that record's abstract field is `null` and elided, so
-  those figures could not be traced to the paper, to its abstract, or to any
-  source this benchmark can cite. **They are therefore not used, and they are
+  0.07 % and a standard deviation of 5.60 %. Those figures could not be traced
+  to the paper, to its abstract, or to any source this benchmark can cite. **They are therefore not used, and they are
   not in the code.** Quoting an unverifiable scatter figure as a published
   uncertainty would be worse than the bracketed band, not better.
 
 So the ±5 % band below stands as a judgement bracketed by Billig's own text, the
-follow-up to obtain the Technical Note through a library that has AIAA ARC
-access stands open, and *their* stated validity range and accuracy claim remain
+follow-up to obtain the Technical Note stands open, and *their* stated validity range and accuracy claim remain
 unread. What follows is Billig's restatement, which is what this benchmark
 actually used.
 

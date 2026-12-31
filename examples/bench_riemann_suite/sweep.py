@@ -1541,9 +1541,7 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w("## Weaknesses, stated plainly")
     w("")
     w("- **The primary source was not obtainable.** Toro (2009) could not be "
-      "retrieved: the fleet's own acquisition log records it as failed on every "
-      "route, and three further attempts here returned 403, a refused connection, "
-      "and a paper with no such table. So the six-number state vectors are taken "
+      "obtained and was not read. So the six-number state vectors are taken "
       "from four mutually independent secondary sources that agree to all printed "
       "digits (Hermes-3's test page citing Walker 2012; Mackey's shock-tube table "
       "citing Toro 1999 p.225; the Enzo problem-type docs; Tiam Kapen & Tchuen "

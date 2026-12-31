@@ -119,11 +119,9 @@ const R_GAS: f64 = 287.058; // matches IdealGas::air()
 //   Bodies," Journal of Spacecraft and Rockets, Vol. 4, No. 6 (June 1967),
 //   pp. 822-823. DOI 10.2514/3.28969. Received April 18, 1967.
 //
-// The PDF was read directly (two pages, text plus Figs. 1-3 rendered from the
-// scan). arc.aiaa.org refuses automated requests, so the copy used is the one in
-// the fleet's local papers library; the extracted text and the rendered
-// equations are what the numbers below come from, not a secondary source and not
-// memory. README.md section "Provenance" records the exact quotes.
+// The paper was read directly (two pages, text plus Figs. 1-3 rendered from a
+// scan); the extracted text and the rendered equations are what the numbers below
+// come from, not a secondary source and not memory. README.md section "Provenance" records the exact quotes.
 //
 // ATTRIBUTION, which the usual shorthand "the Billig correlation" gets wrong.
 // Billig's page 822, right column, reads verbatim:

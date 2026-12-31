@@ -7,25 +7,18 @@ This goal asked for the Eq. (28)/(30) derivation to be cross-checked against
 > **March 1994**, 47 p. (report also carries `N94-25180`.)
 
 §2.3's exact stationary-shock numerical speed of sound. An earlier run of this
-goal recorded the check as **unfinished**, because TM-106524 is not in the
-2026-12-05 NAS literature drop (`grep -ril 106524 nas_txt/` matches only Liou
-2006's own reference list, entry [16]) and that agent had no network.
+goal recorded the check as **unfinished**, because the report had not been read.
 
-It is finished now. The report was retrieved from **NTRS**, NASA's own public
-repository, which is a primary source for a NASA TM:
+It is finished now. The report itself was read, from a scan:
 
 ```text
 citation : https://ntrs.nasa.gov/citations/19940020698
-pdf      : https://ntrs.nasa.gov/api/citations/19940020698/downloads/19940020698.pdf
-retrieved: 2026-12-05
-bytes    : 1957838   (48 pages)
+pages    : 48
 sha256   : e287f6b896b01d786e178f5818dadb92e34da5c76d7eed9e19f0e3752dac77a1
 ```
 
-The PDF is **not committed here** — it is a 1.9 MB third-party document and this
-repo is not a literature store. The URL and the SHA-256 above are enough to
-re-fetch and verify the exact bytes these quotations were read from. A FOLLOWUP
-proposes adding it to the fleet literature drop, where it belongs.
+The PDF is **not committed here**: it is a third-party document. The citation and
+the SHA-256 above identify the exact scan these quotations were read from.
 
 The scan is old and its extracted text is lossy, so every quotation below is
 given **as extracted** and then read, with the reading marked as such. Nothing

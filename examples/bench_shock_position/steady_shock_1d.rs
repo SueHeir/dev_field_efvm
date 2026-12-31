@@ -6,9 +6,8 @@
 //!
 //! Kitamura, Roe & Ismail, *Evaluation of Euler Fluxes for Hypersonic Flow
 //! Computations*, AIAA J. **47**(1):44–53 (2009), `doi:10.2514/1.33735`, §III.A
-//! "One-Dimensional Problem: Steady Normal Shock". Text read from the extracted
-//! PDF in the Chief-of-Staff literature drop
-//! (`cfd_literature/nas_txt/[AIAA Journal 2009-jan vol. 47 iss. 1] …`).
+//! "One-Dimensional Problem: Steady Normal Shock". Read as text
+//! extracted from the paper's PDF.
 //!
 //! The paper's abstract states the finding this case exists to exercise:
 //!
@@ -106,7 +105,7 @@
 //!
 //! Figure 2 of the paper — the per-`(ε, M₀)` stable/unstable map for its 12
 //! fluxes — is an **image**; the text extraction returns only its caption, and
-//! the AIAA PDF is paywalled for a re-render. So the cell-by-cell expectations
+//! the figure itself was not read. So the cell-by-cell expectations
 //! here are taken from the paper's **prose** findings, which are quotable, and
 //! nothing is gated on a number read off a figure.
 //!

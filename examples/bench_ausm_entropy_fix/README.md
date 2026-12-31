@@ -38,15 +38,7 @@ Evidence tier: **analytical** on all three arms.
 > M.-S. Liou, *A sequel to AUSM, Part II: AUSM⁺-up for all speeds*,
 > **J. Comput. Phys. 214**(1):137–170 (2006), `doi:10.1016/j.jcp.2005.09.020`.
 
-Read from the publisher PDF in the fleet's literature drop (per
-[`REVIEW_2026-12-05.md`](../../../.openclaw/workspace/coordinator/artifacts/cfd_literature/REVIEW_2026-12-05.md),
-read first; its `benchmarks.csv` was **not** used as a source for any number
-here):
-
-```text
-cfd_literature/nas_pdfs/[Journal of Computational Physics 2006-may vol. 214 iss. 1] A sequel to AUSM, Part II_ AUSM+-up for all speeds{LIOU, MENG-SING}(2006)[10.1016_j.jcp.2005.09.020] libgen.li.pdf
-cfd_literature/nas_txt/liou2006_jcp214_ausm_plus_up.txt
-```
+The published article was read; no number here comes from a secondary list.
 
 **§3.3, "Algorithm: AUSM⁺-up for all speeds", Eq. (69)** — the licence the
 committed code was using:
@@ -109,13 +101,11 @@ figure panels), on `x ∈ [−1, 1]` with a density axis from `0.0` to `1.0`.
 The goal asks for the derivation to be cross-checked against Liou, **NASA
 TM-106524** (*A Continuing Search for a Near-Perfect Numerical Flux Scheme,
 Part I: AUSM⁺*, NASA Lewis, March 1994) §2.3's exact stationary-shock numerical
-sound speed. TM-106524 is **not** in the 2026-12-05 NAS drop (`grep -ril 106524
-nas_txt/` matches only Liou 2006's reference [16]), so it was retrieved from
-**NTRS**, NASA's own repository and a primary source for a NASA TM:
+sound speed. The report itself was read, from a scan:
 
 ```text
 https://ntrs.nasa.gov/citations/19940020698
-sha256 e287f6b896b01d786e178f5818dadb92e34da5c76d7eed9e19f0e3752dac77a1  (48 pp, 1957838 B)
+sha256 e287f6b896b01d786e178f5818dadb92e34da5c76d7eed9e19f0e3752dac77a1  (48 pp)
 ```
 
 Full quotations, the reading of each lossy OCR passage, and the algebra are in
@@ -571,7 +561,7 @@ Two things that follow, and one that does not:
 ## 5. Weaknesses, stated plainly
 
 1. ~~The TM-106524 cross-check is incomplete.~~ **Done** — the report was
-   retrieved from NTRS and §2.3's Eq. (25)/(27) diffed against Liou 2006
+   read and its §2.3 Eq. (25)/(27) diffed against Liou 2006
    Eq. (28)/(29) (§1 and
    [`TM-106524-CROSSCHECK.md`](TM-106524-CROSSCHECK.md)); the identity is now a
    unit test. The residual limit is narrower and worth keeping in view: the PDF

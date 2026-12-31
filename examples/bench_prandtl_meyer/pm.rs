@@ -21,7 +21,7 @@
 //! and `M`.
 //!
 //! The goal brief offered "Anderson 2006 or Liepmann and Roshko". `[Anderson2006]`
-//! in the fleet bibliography is *Hypersonic and High-Temperature Gas Dynamics*,
+//! is *Hypersonic and High-Temperature Gas Dynamics*,
 //! 2nd ed. (AIAA, 2006), which covers the same material but whose equation
 //! numbering could not be checked against a copy. The 3rd edition of *Modern
 //! Compressible Flow* **was** checked page by page, so it is cited instead — the

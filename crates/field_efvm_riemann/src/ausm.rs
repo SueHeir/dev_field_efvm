@@ -8,13 +8,8 @@
 //!
 //! The DOI, volume, page range and author affiliation (NASA Glenn Research
 //! Center, MS 5-11) were read off the article's own first page and match the
-//! Crossref record for `10.1016/j.jcp.2005.09.020`. The PDF (31 pages,
-//! `md5 6be63b3dfc9051d857e5dd66671ffd52`) and its extracted text are now in
-//! the fleet's literature drop, so every check below is reproducible:
-//!
-//! ```text
-//! cfd_literature/nas_txt/liou2006_jcp214_ausm_plus_up.txt
-//! ```
+//! Crossref record for `10.1016/j.jcp.2005.09.020`. The article itself (31
+//! pages) was read, and every check below cites it by equation number.
 //!
 //! ## Provenance of every constant in this file — read before changing one
 //!

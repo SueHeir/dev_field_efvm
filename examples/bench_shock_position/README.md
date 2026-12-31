@@ -45,12 +45,10 @@ committed files and runs no simulation.
 
 ## 1. Primary sources, read from the PDF text
 
-Both papers are in the Chief-of-Staff literature drop
-(`~/.openclaw/workspace/coordinator/artifacts/cfd_literature/`), as PDFs in
-`nas_pdfs/` with extracted text in `nas_txt/`. Every quotation below was read
-from that extracted text on 2026-12-05 and is reproduced with the line number
-of the extraction, so a reviewer can check it. Nothing here comes from
-`benchmarks.csv` or `bibliography.md`, which are leads only.
+Both papers were read as text extracted from their PDFs. Every quotation below
+was read from that extracted text on 2026-12-05 and is given with the line number
+of the extraction, which is not the journal's own numbering. Nothing here comes
+from a secondary list.
 
 **(A) Kitamura, Roe & Ismail**, *Evaluation of Euler Fluxes for Hypersonic Flow
 Computations*, AIAA J. **47**(1):44–53 (2009), `doi:10.2514/1.33735`, §III.A
@@ -109,7 +107,7 @@ and are recorded as a provenance weakness in
 
 The per-`(ε, M₀)` stable/unstable map the 2009 paper draws for its 12 fluxes is
 **Fig. 2, a raster figure**; the text extraction returns only its caption, and
-the AIAA PDF is paywalled for a re-render. So there is **no published per-cell
+the figure itself was not read. So there is **no published per-cell
 answer** to compare against at `M₀ ≥ 3`, and nothing here is gated on a number
 read off a figure. The gates in [§2](#2-pass-bands) are taken from the papers'
 *prose*, which is quotable. The stable/unstable map we measure is **recorded,

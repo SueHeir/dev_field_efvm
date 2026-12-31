@@ -151,7 +151,7 @@ On Arm B with `AUSM+-up` the two approach each other with resolution (1.85, 1.49
 
 ## 4. Primary-Source Provenance
 
-All constants and reference curves in [`reference_table.json`](reference_table.json) and [`reference_table.csv`](reference_table.csv) were read directly from primary papers in `cfd_literature/nas_txt/`, **not** from `benchmarks.csv`:
+All constants and reference curves in [`reference_table.json`](reference_table.json) and [`reference_table.csv`](reference_table.csv) were read directly from the primary papers, **not** from a secondary list:
 
 1. **Kitamura, Shima, Nakamura & Roe (2010), *AIAA Journal* 48(4):763–776 (DOI `10.2514/1.41605`), Sec. IV (pp. 770–773):** Circular cylinder $r = 20\text{ mm}$, $M_\infty = 8.1$, $P_\infty = 370.7\text{ Pa}$, $T_\infty = 63.73\text{ K}$, $\text{Re}_r \approx 1.3\times 10^5$ ($1.255\times 10^5$ with `cfd_eos::sutherland_viscosity`, $\mu_{\text{ref}} = 1.827\times 10^{-5}\text{ Pa}\cdot\text{s}$, $T_{\text{ref}} = 291.15\text{ K}$, $S = 120.0\text{ K}$), $\gamma = 1.4$, $\text{Pr} = 0.72$, isothermal wall $T_w = 300\text{ K}$ ($T_0 = 900.0\text{ K}$), Pitot ratio $P_{10}/P_\infty = 84.9$ (exact Rayleigh–Pitot $84.938$), Fay–Riddell stagnation heating $q_{\text{FR}} = 17.5\text{ W/cm}^2$ ($180.7\text{ kW/m}^2$ with 2-D $C = 0.57$), baseline grid $\text{Re}_{\text{cell}} = 1.3$ (4 cells within $1\,\mu\text{m}$ of wall, Fig. 10g).
 2. **Klopfer & Yee (1988), AIAA Paper 88-0233 (cited in Kitamura et al. 2010 p. 772 [41]):** Wall cell Reynolds number criterion $\text{Re}_{\text{cell}} \lesssim 3$ for accurate hypersonic laminar heating.

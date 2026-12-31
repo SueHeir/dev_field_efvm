@@ -16,7 +16,7 @@
 //! Dynamics*, section "Couette and Planar Poiseuille Flow", which was read in
 //! full here; the stress statement and its sign convention are Oxford B5.3
 //! *Viscous Flow* lecture notes §1.10.2, also read in full. See README Sec. 2
-//! for the full provenance, including what could **not** be obtained (White,
+//! for the full provenance, including what was seen only as passages (White,
 //! *Viscous Fluid Flow*; Schlichting, *Boundary-Layer Theory*).
 //!
 //! This is the gate that pins the **sign and magnitude of the x-momentum

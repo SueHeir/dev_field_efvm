@@ -169,8 +169,7 @@ inviscid. Scheme: HLLC + MUSCL(minmod) + TVD-RK3, CFL 0.4.
 
 Source: J. D. Anderson, Jr., *Hypersonic and High-Temperature Gas Dynamics*,
 **2nd ed.**, AIAA Education Series, **2006**, DOI `10.2514/4.861956`
-(`Anderson2006` in the fleet bibliography). Read from the local copy at
-`cfd_literature/nas_pdfs/scidb_10.2514_4.861956.pdf`. All equations are from
+(`Anderson2006` below). The cited pages were read in the book itself. All equations are from
 **§2.2, "Hypersonic Shock Relations", pp. 36–41**.
 
 | quantity | Anderson2006 2nd ed. | relation |

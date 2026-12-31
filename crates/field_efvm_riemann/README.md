@@ -46,8 +46,7 @@ reports the diff, including the one place a number *did* move and why.
 
 **Primary source, and its honest limit.** Toro, *Riemann Solvers and Numerical
 Methods for Fluid Dynamics*, 3rd ed. (2009), Ch. 4 — eqs. 4.6–4.7, §4.3, §4.5,
-eq. 4.40. **The book could not be obtained by this fleet** on any route; the
-acquisition log records `Toro2009` as `failed`, and
+eq. 4.40. **The book could not be obtained and was not read**;
 `examples/bench_riemann_suite/config.toml` carries the full provenance note. The
 strongest primary-source contact available is the printed star-state digits of
 Toro's Table 4.1/4.3 as quoted by third parties, and the unit tests pin against

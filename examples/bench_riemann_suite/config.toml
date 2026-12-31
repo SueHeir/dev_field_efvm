@@ -13,11 +13,7 @@
 #   Practical Introduction*, 3rd ed., Springer (2009), DOI 10.1007/b79761.
 #   Ch. 4 (exact solution); Table 4.1 (the test data); Table 4.3 (star states).
 #
-# The book could NOT be obtained in this run: the fleet's acquisition log
-# (~/.openclaw/.../cfd_literature/acquisition_status.md) records Toro2009 as
-# `failed` on every route, and three further retrieval attempts here (a Wiley
-# article, Liska & Wendroff's comparison PDF, an arXiv HTML paper) returned 403,
-# ECONNREFUSED, and no table respectively. So:
+# The book could NOT be obtained and was NOT read. So:
 #
 #   * The six-number STATE VECTORS below are confirmed to all printed digits by
 #     four mutually independent secondary sources (Hermes-3's test page citing

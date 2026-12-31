@@ -10,10 +10,8 @@
 //! scale now standard in this literature, and the companion of Quirk's duct test
 //! (see `bench_carbuncle_quirk`).
 //!
-//! **Access caveat, stated plainly.** The 2009 paper is paywalled at AIAA. Its
-//! green-OA deposit (Deep Blue, `hdl:2027.42/76462`) returned HTTP 403 on
-//! 2026-12-05, as did the deposit of the 2010 companion (`hdl:2027.42/83575`).
-//! The grading scale and the set-up of the shock-robustness test were therefore
+//! **Source caveat, stated plainly.** Neither the 2009 paper nor its 2010
+//! companion could be obtained, and neither was read here. The grading scale and the set-up of the shock-robustness test were therefore
 //! taken from **Kitamura's own later author-hosted preprint**, *Assessment of
 //! SLAU2 and Other Flux Functions with Slope Limiters in Hypersonic
 //! Shock-Interaction Heating* (Computers & Fluids, 2016; preprint at

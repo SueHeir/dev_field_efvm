@@ -145,10 +145,9 @@ Every number in `[problem]` is from the primary source, not from the fleet's
 | domain | x ∈ [−5, 5] | x axis of Figures 46–52, **printed pp. 54–57** |
 | ε | **0.2** | **Figure 46, printed p. 54** — *not* the text; see below |
 
-**A caveat the reviewer should know about.** The JCP article itself is paywalled
-and could not be read: no copy of it was at hand. What was read instead is the
-authors' own ICASE/NASA technical-report version of the same work, which NTRS
-serves free. Page numbers above are that report's printed page numbers. A
+**A caveat the reviewer should know about.** The JCP article itself
+could not be obtained and was not read. What was read instead is the
+authors' own ICASE/NASA technical-report version of the same work. Page numbers above are that report's printed page numbers. A
 follow-on goal should confirm them against the JCP pagination (pp. 32–78) if the
 article is ever obtained.
 
@@ -157,7 +156,7 @@ centred at the top of each page as `-NN-`, and the scanned PDF carries four
 front-matter pages, so printed = (0-based PDF index) − 4. That offset is
 verified at five independent points rather than assumed; the table of what is
 actually on each of them is in **§9, "Provenance of the paper citations"**,
-and it was re-checked against a freshly downloaded PDF for this commit.
+and it was re-checked against the scan for this commit.
 
 An earlier revision of this README cited eq. (5.11) as printed p. 23. That was
 off by one: printed p. 23 (PDF index 27) is where Example 9's equations begin.
@@ -536,10 +535,8 @@ witnessed end to end at this commit.
 
 ### Provenance of the paper citations
 
-Every page citation in §2 was re-verified against the NTRS PDF
-(`ntrs_19880014833.pdf`, 68 pages, downloaded from
-`https://ntrs.nasa.gov/api/citations/19880014833/downloads/19880014833.pdf`;
-the file is `.gitignore`d rather than committed, as it is NASA's to serve). The
+Every page citation in §2 was re-verified against the scanned report (NTRS
+`19880014833`, 68 pages). The
 printed = PDF-index − 4 offset holds at every calibration point, and the content
 is as §2 describes:
 
@@ -551,12 +548,12 @@ is as §2 describes:
 | 35 | `-31-` | the Figure 42–58 caption list, incl. "ENO-RF-3, (5.8a,b)-(5.11), 200 points, **t = 1.8**, density" |
 | 58 | `-54.-` | Figure 46 itself |
 
-`reference/digitize_fig46.py` was also re-run against that freshly downloaded
-PDF and reproduced its committed numbers exactly — mean 0.9844, amplitude
+`reference/digitize_fig46.py` was also re-run against that
+scan and reproduced its committed numbers exactly — mean 0.9844, amplitude
 0.1873 at the paper's k = 5, and amplitude 0.1874 at k = 5.140 free — so the
 ε = 0.2 decision in §2 rests on a measurement that reproduces, not on a
 remembered one.
 
 The one citation that remains **unverified** is the published JCP pagination
-(§2, weakness 5): no copy of the journal article was at hand. The ICASE/NASA
+(§2, weakness 5): the journal article was not read. The ICASE/NASA
 report is what was read.

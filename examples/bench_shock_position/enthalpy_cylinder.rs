@@ -7,8 +7,7 @@
 //! Kitamura, Shima, Nakamura & Roe, *Evaluation of Euler Fluxes for Hypersonic
 //! Heating Computations*, AIAA J. **48**(4):763–776 (2010),
 //! `doi:10.2514/1.41605`, §III.B "Property 2: Conservation of Total Enthalpy".
-//! Text read from the extracted PDF in the Chief-of-Staff literature drop
-//! (`cfd_literature/nas_txt/[AIAA Journal 2010-apr vol. 48 iss. 4] …`).
+//! Read as text extracted from the paper's PDF.
 //!
 //! Why it matters, in the paper's words:
 //!

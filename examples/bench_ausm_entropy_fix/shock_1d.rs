@@ -5,10 +5,7 @@
 //!
 //! > M.-S. Liou, *A sequel to AUSM, Part II: AUSM⁺-up for all speeds*,
 //! > **J. Comput. Phys. 214**(1):137–170 (2006),
-//! > `doi:10.1016/j.jcp.2005.09.020`.
-//! > PDF and extracted text:
-//! > `cfd_literature/nas_pdfs/[Journal of Computational Physics 2006-may vol. 214 iss. 1] A sequel to AUSM, Part II_ AUSM+-up for all speeds{LIOU, MENG-SING}(2006)[10.1016_j.jcp.2005.09.020] libgen.li.pdf`,
-//! > `cfd_literature/nas_txt/liou2006_jcp214_ausm_plus_up.txt`.
+//! > `doi:10.1016/j.jcp.2005.09.020`. The published article was read.
 //!
 //! §3.3, Eq. (69): `M_{L/R} = u_{L/R}/a_½`, "where `a_½` is defined either by
 //! Eq. (30) or a simple average of `a_L` and `a_R`". §2.3 is where that choice

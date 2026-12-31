@@ -3,8 +3,8 @@
 #
 # PROVENANCE OF EVERY NUMBER IN [problem]
 # ---------------------------------------
-# Primary source, read directly (the JCP article itself is paywalled and is NOT
-# in the fleet's nas_pdfs/nas_txt mirror; see README §2):
+# Primary source, read directly (the JCP article itself was NOT read; see
+# README §2):
 #
 #   Shu, C.-W. and Osher, S., "Efficient Implementation of Essentially
 #   Non-Oscillatory Shock Capturing Schemes, II", ICASE Report No. 88-24,

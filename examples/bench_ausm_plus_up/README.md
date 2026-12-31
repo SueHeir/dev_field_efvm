@@ -36,9 +36,8 @@ those, and is far too dissipative to use for anything quantitative. So the repo
 has no flux that is both accurate and shock-stable, and every downstream rung —
 plume–surface interaction, entry — sits on one.
 
-Two findings in the Chief of Staff's review of the 2026-12-05 paper drop
-(`cfd_literature/REVIEW_2026-12-05.md`) point at the AUSM family specifically.
-Both were checked against the primary text in `nas_txt/`:
+Two findings of a literature review of 2026-12-05 point at the AUSM family
+specifically. Both were checked against the text of the papers themselves:
 
 - **Hypersonic wall heating.** Kitamura, Shima, Nakamura & Roe, *Evaluation of
   Euler Fluxes for Hypersonic Heating Computations*, AIAA J **48**(4):763–776
@@ -693,16 +692,14 @@ Every half-jump column above was checked against the `standoff` field the driver
 ## 6. Weaknesses, stated plainly
 
 1. **Provenance is now the primary, and the one disagreement is settled in the
-   primary's favour.** On the first pass the JCP paper was not in the fleet's
-   drop and this file was assembled from two secondary restatements, with `σ`
-   recorded as an unresolved disagreement between them. The primary was then
-   obtained, extracted and committed to the drop:
+   primary's favour.** On the first pass the JCP paper had not been read and
+   this file was assembled from two secondary restatements, with `σ` recorded as
+   an unresolved disagreement between them. The primary was then read:
 
    > M.-S. Liou, *A sequel to AUSM, Part II: AUSM⁺-up for all speeds*,
    > J. Comput. Phys. **214**(1):137–170 (2006),
    > `doi:10.1016/j.jcp.2005.09.020`, §3.3 "Algorithm: AUSM⁺-up for all
    > speeds", Eqs. (69)–(77)
-   > (`cfd_literature/nas_txt/liou2006_jcp214_ausm_plus_up.txt`)
 
    and [`ausm.rs`](../../crates/cfd_riemann/src/ausm.rs)' module header is now a
    term-by-term diff against that section **by equation number**. **Nothing

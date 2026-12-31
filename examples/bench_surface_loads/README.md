@@ -139,8 +139,8 @@ is the proof.
   landing*, Proc. XIIIth IAC (Varna 1962) — the excess-shear theory. (Often
   cited as Roberts 1963, IAS Paper 63-50.)
 * **Metzger, Lane & Immer (2008)**, NTRS 20130012034, **Eq. (1)**:
-  `½ α u (dm/dt) = τ − τ₀`, i.e. `ṁ = 2(τ − τ₀)/(α u)`. Read from the NTRS PDF
-  text in `cfd_literature/nas_txt/ntrs_20130012034.txt`.
+  `½ α u (dm/dt) = τ − τ₀`, i.e. `ṁ = 2(τ − τ₀)/(α u)`. Read as text
+  extracted from the paper's PDF.
 * **Shurtz et al. (2023)**, MSFC DIGGEM, NTRS 20230015629, **Eq. (1)**:
   `ṁ(x,y,t) = C(τ − τ_threshold)^n`, and **Eq. (2)** for the surface
   displacement `d = −[C(τ−τ₀)^n/ρ] dt`.

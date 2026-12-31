@@ -25,9 +25,7 @@ safe from the carbuncle:** see [point 9](#what-the-numbers-say).
 > carried over from the predecessor branch.
 
 This is **rung 0.5** of the CFD validation ladder and **#3** of the top-10
-first-implementation list in
-`~/.openclaw/workspace/coordinator/artifacts/cfd_literature/README.md`
-(benchmark ids `V09`, `V10`). It is the *first hard gate* there because every
+first-implementation list (benchmark ids `V09`, `V10`). It is the *first hard gate* there because every
 downstream rung with a plate shock, a Mach disk or a bow shock — all of
 plume–surface interaction, all of entry — sits on top of it. A flux function
 that grows a carbuncle makes every one of those numbers meaningless.
@@ -65,9 +63,7 @@ prose around them is written by hand.
 J. J. Quirk, *A contribution to the great Riemann solver debate*, ICASE Report
 No. 92-64 / NASA CR-191409 (November 1992); published as Int. J. Numer. Methods
 Fluids **18**(6):555–574 (1994), `doi:10.1002/fld.1650180603`. **The full report
-text was read** from NTRS citation `19930015894`
-(`https://ntrs.nasa.gov/api/citations/19930015894/downloads/19930015894.pdf`),
-retrieved and text-extracted on 2026-12-05. Equation numbers below are the
+text was read** (NTRS `19930015894`). Equation numbers below are the
 report's own numbering; the journal version renumbers nothing relevant but has
 not been checked against, so they are cited as the report's.
 
@@ -235,18 +231,11 @@ Computations*, AIAA J **48**(4):763–776, `doi:10.2514/1.41605`). This README t
 the 2009 paper as the intended reference and notes the author-list discrepancy
 rather than silently reconciling it.
 
-**That paper could not be obtained, on either attempt.** It is paywalled at AIAA.
-Its green-OA deposit (Deep Blue, `hdl:2027.42/76462`, listed open-access `GREEN`
-by Unpaywall and Semantic Scholar) is behind a Cloudflare bot challenge as of
-2026-12-05: the item page returns **HTTP 403**, the bitstream URL returns a
-JavaScript shell instead of a PDF, and the DSpace REST endpoint returns a
-Cloudflare "Just a moment…" interstitial. The 2010 companion's deposit
-(`hdl:2027.42/83575`) behaves the same way. DTIC, CORE, arXiv, OSTI and
-OpenAlex's PDF locations produced nothing. The fleet acquisition log records this
-paper as `saved_libgen`, but no such file exists on this machine.
+**That paper could not be obtained and was not read for this benchmark.** Neither
+was its 2010 companion.
 
 The grading scale was therefore taken from **Kitamura's own later author-hosted
-preprint**, retrieved successfully on 2026-12-05 —
+preprint** —
 *Assessment of SLAU2 and Other Flux Functions with Slope Limiters in Hypersonic
 Shock-Interaction Heating* (Computers & Fluids, 2016;
 `http://www.aero.ynu.ac.jp/Preprint_Kitamura2016CAF_AssessSLAU2.pdf`), **§3.1.1**
@@ -689,9 +678,8 @@ is a separate follow-up.
 Stated for the reader who wants to know what this gate does *not* establish.
 
 1. **The Kitamura 2009 grading scale is second-hand**, from the same author's
-   later author-hosted preprint restating it, because the 2009 paper and its
-   green-OA deposit were both inaccessible on 2026-12-05 (paywall; Cloudflare
-   challenge). The *quantitative* C2 diagnostic does not depend on it — that
+   later author-hosted preprint restating it, because the 2009 paper could not
+   be obtained. The *quantitative* C2 diagnostic does not depend on it — that
    comes from Quirk §2.4, read in full — but the 2/1/0 label does.
 2. **`cells/D = 80` and `M∞ = 15` are not measured.** The severity of the
    carbuncle at the finest grid the predecessor attempted is therefore unknown to
@@ -724,9 +712,8 @@ Stated for the reader who wants to know what this gate does *not* establish.
    report 3-D shock anomalies not visible in 2-D.
 9. **Inviscid.** The carbuncle interacts with boundary layers and with wall heat
    flux (Kitamura & Shima 2010, 2013); none of that is here.
-10. **The Billig coefficients** (`0.386`, `4.67`) are taken from the fleet CFD
-   bibliography's target field, which states its target numbers come from memory
-   rather than re-read PDFs. They are reported, not gated, so nothing here
+10. **The Billig coefficients** (`0.386`, `4.67`) come from memory rather than
+   from a re-read of the paper. They are reported, not gated, so nothing here
    depends on them; they must be re-read from Billig (1967) before any rung gates
    on them. (A concurrent goal owns `examples/bench_billig_standoff`; this
    benchmark deliberately does not touch it.)

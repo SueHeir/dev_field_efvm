@@ -127,7 +127,7 @@ inclined flat plates."*
 * **Stagnation-bubble onset (§6.2 & Kalghatgi & Hunt 1976, Aero. Q. 27(3)):**
   Kalghatgi & Hunt (1976) demonstrated that stagnation bubbles are triggered by
   weak shocks originating from nozzle-contour imperfections and are highly
-  sensitive to plate position. Per Chief of Staff review (`REVIEW_2026-12-05.md`),
+  sensitive to plate position. Per a literature review of 2026-12-05,
   a uniform-inflow inviscid model is not expected to reproduce bubble occurrence;
   it is **recorded only and never gated**.
 

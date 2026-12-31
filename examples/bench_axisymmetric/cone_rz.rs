@@ -98,7 +98,7 @@
 //!   ODE, so this is consistent, but it is not a comparison with experiment.
 //! * The reference is an ODE this repository integrates. It is checked against
 //!   its own analytic limits and against the wedge inequality, not against
-//!   Sims' NASA SP-3004 tables, which are not in the local literature drop.
+//!   Sims' NASA SP-3004 tables, which were not read.
 //!   A table cross-check is the obvious strengthening and is recorded as a
 //!   follow-up.
 //!

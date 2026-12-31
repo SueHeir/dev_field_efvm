@@ -4,10 +4,8 @@
 //!
 //! Source: J. D. Anderson, Jr., *Hypersonic and High-Temperature Gas Dynamics*,
 //! **2nd ed.**, AIAA Education Series, **2006**, DOI `10.2514/4.861956`
-//! (`Anderson2006` in the fleet bibliography; local copy
-//! `cfd_literature/nas_pdfs/scidb_10.2514_4.861956.pdf`, text layer in
-//! `nas_txt/`). All equation numbers below are from **§2.2, "Hypersonic Shock
-//! Relations"**, pp. 36–41 of that edition, read from that copy.
+//! (`Anderson2006`). All equation numbers below are from **§2.2, "Hypersonic
+//! Shock Relations"**, pp. 36–41 of that edition, read from the book itself.
 //!
 //! | quantity | Anderson2006, 2nd ed. | form used here |
 //! |---|---|---|

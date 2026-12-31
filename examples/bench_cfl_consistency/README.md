@@ -122,7 +122,7 @@ the journal version's numbering was not independently checked.*
 
 **Re-checked against that PDF on 2026-12-05**, page by page, by a second reader
 who had not written the paragraph above. The PDF's text layer does not extract
-(old dvips Type-3 fonts: both `pypdf` and `pymupdf` return mojibake), so the
+(old dvips Type-3 fonts), so the
 pages were rasterised and read. What is on them, by the preprint's own printed
 page numbers:
 
@@ -159,8 +159,7 @@ for `omega_d <= 1/3`".
 
 Every claim the paragraph above makes about the source holds, including that the
 sum condition carries no equation number and that it sits in Section 4.1. The
-journal version's numbering is still unchecked — it is paywalled and no copy is
-held locally — so the preprint remains the version of record for these numbers.
+journal version was not read and its numbering is still unchecked, so the preprint remains the version of record for these numbers.
 
 ## What is gated (exactly two things)
 

@@ -138,7 +138,7 @@ The equation numbers `(Bib5)`–`(Bib7)` and the quoted sentence are **verbatim
 from the primary source as read here**: C. E. Brennen, *An Internet Book on
 Fluid Dynamics*, section **"Couette and Planar Poiseuille Flow"** (Caltech,
 `brennen.caltech.edu/fluidbook/basicfluiddynamics/Navierstokesexactsolutions/couetteflow.pdf`),
-retrieved and read in full on 2026-12-05. The constants this benchmark uses are
+read in full on 2026-12-05. The constants this benchmark uses are
 exactly those two: the profile slope `U/h` and the stress `μU/h`, with no
 fitted or remembered coefficient anywhere.
 
@@ -148,7 +148,7 @@ Sign matters more than magnitude for this gate — a viscous operator with the
 right coefficient and the wrong sign is anti-diffusive and would still produce
 a linear Couette profile. The convention is taken from the Oxford B5.3
 *Viscous Flow* lecture notes (Jim Oliver, after Peter Howell; University of
-Oxford Mathematical Institute, `maths.ox.ac.uk`), retrieved and read in full on
+Oxford Mathematical Institute, `maths.ox.ac.uk`), read in full on
 2026-12-05, **§1.10.2 "Example: Shear stress in a Couette flow"**:
 
 ```text
@@ -173,29 +173,18 @@ band.
 The goal for this work asks for the exact solution, *"its equation number and
 its constants from White* Viscous Fluid Flow *or Schlichting directly"*. Two
 earlier passes over this branch recorded that as **not obtained**. On
-2026-12-05 it was **partly obtained**, first-hand, and the part that was
-obtained changed something substantive — so this section now records what was
-read, what was not, and the trap that reading them avoided.
+2026-12-05 it was **partly obtained**, from passages of the books themselves, and
+the part that was obtained changed something substantive — so this section now
+records what was read, what was not, and the trap that reading them avoided.
 
-**The retrieval route that worked**, after the ones that did not. The Internet
-Archive's own `fulltext/inside.php` and `api.archivelab.org` endpoints return
-*"Item not available"* for every edition of both books, because both are
-lending-restricted; `books.googleapis.com` is over its daily query quota from
-this host. What does work is **OpenLibrary's full-text endpoint**,
-`https://openlibrary.org/search/inside.json?q=<phrase>`, which searches the
-same scanned OCR *inside* lending-restricted items and returns matched
-passages with surrounding context:
-
-```bash
-curl -s --get --data-urlencode 'q=In Fig. 3-1 two infinite plates are 2h apart' \
-     https://openlibrary.org/search/inside.json
-```
-
-Every quotation below is a passage that endpoint returned on 2026-12-05 from
-the item named, not a recollection and not a secondary source. OCR noise is
+**How they were read, which limits what can be claimed.** Neither book was read
+through. Both were consulted by searching the text of scans for a phrase, which
+gives back the matched passages with some surrounding words, not whole pages.
+Every quotation below is a passage found that way on 2026-12-05 in the edition
+named, not a recollection and not a secondary source. OCR noise is
 reproduced as it came back, marked `[sic]` where it matters.
 
-#### What White gives — item `viscousfluidflow0000fran`, *Viscous Fluid Flow*, 2nd ed., 1991
+#### What White gives — *Viscous Fluid Flow*, 2nd ed., 1991
 
 | what | as returned |
 |---|---|
@@ -231,12 +220,11 @@ books disagree on what `h` means, which is exactly the hazard.
 
 #### What Schlichting gives
 
-*Boundary-Layer Theory*, 6th ed., 1968 — item `boundarylayerthe0000schl_h9u4`
-(the identical passages come back from the 4th-ed. items
-`boundarylayerthe0004schl` and `boundarylayerthe0000drhe`, 1960):
+*Boundary-Layer Theory*, 6th ed., 1968 (the identical passages are in the 4th
+ed., 1960):
 
 * **Chapter V, *"Exact solutions of the Navier-Stokes equations"*** (confirmed
-  from that edition's own table of contents, which the endpoint also returns).
+  from that edition's own table of contents).
 * *"…for the so-called **Couette flow between two parallel flat walls, one of
   which is at rest, the other moving** in its own plane with…"*
 * *"…known as **simple Couette flow**, or simple shear flow. The general case of
@@ -252,8 +240,7 @@ books disagree on what `h` means, which is exactly the hazard.
   *throughout the fluid*, which is the property gate **B4** checks at every one
   of the `ny + 1` faces.
 
-*Boundary-Layer Theory*, 8th rev. ed., Springer 2000 (Schlichting & Gersten) —
-item `boundarylayerthe0000schl`:
+*Boundary-Layer Theory*, 8th rev. ed., Springer 2000 (Schlichting & Gersten):
 
 * Chapter 5, *"Exact Solutions of the Navier-Stokes Equations"*.
 * **p. 103**: *"we consider the flow between two parallel flat plates **a
@@ -269,7 +256,7 @@ item `boundarylayerthe0000schl`:
 `(5.3)` in Schlichting & Gersten is the Couette–**Poiseuille** solution with
 the pressure parameter `P`, of which simple Couette is the `P = 0` member; this
 README does **not** assert that `u = Uy/h` carries the number `(5.3)`, nor
-guess at `(5.1)` or `(5.2)`, because those lines were not returned. Likewise no
+guess at `(5.1)` or `(5.2)`, because those lines were not seen. Likewise no
 equation number is quoted from White's §3-2.1. The reason is mechanical and
 worth recording for the next benchmark that tries this: the scans' OCR
 reproduces running heads, section heads, figure captions and body prose
@@ -284,12 +271,12 @@ still the two in Sec. 2.1 — the slope `U/H` and the stress `μU/H`, with `H` t
 full gap — taken from Brennen `(Bib7)`, read in full, and confirmed by the
 Oxford B5.3 notes, read in full. White and Schlichting now **corroborate** them
 at section/page/figure level, and White additionally corroborates the *stress*
-constant once his half-gap `h` is converted. Nothing here is a load-bearing
-citation that was not read first-hand.
+constant once his half-gap `h` is converted. Every load-bearing citation
+here was read in full; White and Schlichting were seen only as passages.
 
 The shipped Poiseuille test cites "White 3rd ed. §3-2.3"; this benchmark does
 **not** propagate that pointer and does not change it. It is worth noting that
-in the **2nd** edition read here, §3-2.3 is *"Flow between Rotating Concentric
+in the passages of the **2nd** edition seen here, §3-2.3 is *"Flow between Rotating Concentric
 Cylinders"*, not a channel flow at all — so that citation is either to a
 different edition's numbering or is wrong, and checking it is left as a
 FOLLOWUP (see [Sec. 8](#8-findings-not-fixed-here)).
@@ -584,9 +571,8 @@ is the obvious promotion candidate out of this work (Sec. 8).
    would remove even that gap; see the `PROMOTE:` candidate in Sec. 8.
 6. **White and Schlichting are cited at section/page/figure level, but no
    display-equation number was obtained for the Couette profile itself.** Both
-   books were read first-hand on 2026-12-05 through OpenLibrary's
-   `search/inside.json` full-text endpoint, which reaches inside
-   lending-restricted scans: White, *Viscous Fluid Flow*, 2nd ed. 1991, **p.
+   books were seen on 2026-12-05 only as passages found by phrase search in
+   scans, not read through: White, *Viscous Fluid Flow*, 2nd ed. 1991, **p.
    106, §3-2 "Couette Flows"**, **§3-2.1 "Steady Flow between a Fixed and a
    Moving Plate"**, **Fig. 3-1**; Schlichting & Gersten, 8th ed. 2000, **Chap.
    5, p. 103, Eq. (5.3)** for the Couette–Poiseuille family; Schlichting, 6th
@@ -904,19 +890,13 @@ These are recorded, not repaired; this PR changes no `cfd_*` crate.
   ladder.
 * **The shipped Poiseuille test's citation is probably misnumbered.** It cites
   "White, *Viscous Fluid Flow*, 3rd ed., §3-2.3 (plane Poiseuille flow)". In
-  the **2nd** edition, which this benchmark did read (Sec. 2.3), **§3-2.3 is
+  the **2nd** edition, whose section heads this benchmark did see (Sec. 2.3), **§3-2.3 is
   "Flow between Rotating Concentric Cylinders"** — not a channel flow at all —
   and plane Poiseuille sits inside §3-2.2 *"Couette-Poiseuille Flow between
   Plates"*. Either the 3rd edition renumbered, or the pointer is wrong. This
   benchmark does not propagate it and does not change it; confirming it needs
-  the 3rd edition, which is not reachable from this host.
+  the 3rd edition, which was not read.
 * **White's `h` is the half-gap and Schlichting's is the full gap.** Sec. 2.3.
   Any future wall-shear or channel gate in this repo that quotes `τ = μU/h`
   from a textbook must carry the gap convention with the symbol or it is wrong
   by 2×. Worth a line in `examples/VALIDATION.md` conventions, not added here.
-* **A reusable literature-retrieval route was found.** OpenLibrary's
-  `search/inside.json` endpoint reads full text *inside* lending-restricted
-  Internet Archive scans, where `fulltext/inside.php`, `api.archivelab.org`
-  and the Google Books API all fail from this host. Three fleet benchmarks have
-  now recorded those three as dead ends; this one works and should be the first
-  thing tried for a textbook citation. Command in Sec. 2.3.

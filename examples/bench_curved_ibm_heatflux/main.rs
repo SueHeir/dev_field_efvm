@@ -1,7 +1,7 @@
 //! Curved-body isothermal ghost-cell IBM wall heat-flux validation on a Mach 6-8
 //! perfect-gas circular cylinder across a 4-level Cartesian grid ladder.
 //!
-//! Primary sources (read directly from cfd_literature/nas_txt/):
+//! Primary sources (the papers themselves were read):
 //!   - K. Kitamura, E. Shima, Y. Nakamura & P. L. Roe (2010), AIAA J 48(4):763-776
 //!     Sec. IV: Mach 8.1 cylinder (r = 20 mm, P_inf = 370.7 Pa, T_inf = 63.73 K,
 //!     T_w = 300 K, Pr = 0.72, gamma = 1.4, Sutherland air, q_FR = 17.5 W/cm^2).

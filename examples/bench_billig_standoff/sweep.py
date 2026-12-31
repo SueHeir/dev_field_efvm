@@ -26,7 +26,7 @@ Reference
 ---------
     F. S. Billig, "Shock-Wave Shapes around Spherical- and Cylindrical-Nosed
     Bodies", Journal of Spacecraft and Rockets 4(6):822-823, June 1967.
-    DOI 10.2514/3.28969.  Read directly from the PDF (fleet papers library);
+    DOI 10.2514/3.28969.  Read directly from a scan of the paper;
     every coefficient below is transcribed from the primary text, not from
     benchmarks.csv and not from memory.
 

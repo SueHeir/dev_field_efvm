@@ -106,8 +106,7 @@ In terms of the similarity variable `η = y / (2 √(ν t))`,
 
 **Primary source, with equation numbers.** Two independent textbook statements,
 both verified against page-level scans of the editions named (not recalled, and
-not taken from the repo's bibliography, which contains no viscous-exact-solution
-entry):
+not taken from a secondary list):
 
 | source | section | equation | what it states |
 |---|---|---|---|

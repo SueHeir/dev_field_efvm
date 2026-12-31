@@ -96,8 +96,8 @@ re-checked from scratch rather than taken on trust:
   repo) and agree with `exact` in the JSON to all ten published digits:
   β 37.7636341484°, M_{n,1} 1.8372162474, p₂/p₁ 3.7712574631,
   ρ₂/ρ₁ 2.4180659314, T₂/T₁ 1.5596173016, M₂ 1.9941316656, θ_max 34.073440°.
-* **The Eq. (2.8) cot-versus-cos reading was checked against the local text**
-  of `scidb_10.2514_4.861956.pdf`: the extracted layer does render Eq. (2.8)
+* **The Eq. (2.8) cot-versus-cos reading was checked against the text of
+  the book**: the extracted layer does render Eq. (2.8)
   with `cos b`, and the very next line, Eq. (2.9), which is Eq. (2.8)'s own
   large-M₁ reduction, renders `cot b`. Eqs. (2.1), (2.3), (2.6) and (2.16) and
   the unnumbered T₂/T₁ line in the (2.5) group all read as README §3 states.

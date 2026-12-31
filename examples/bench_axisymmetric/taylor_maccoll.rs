@@ -7,15 +7,15 @@
 //! *The Air Pressure on a Cone Moving at High Speeds*, Proc. Roy. Soc. London A
 //! **139**(838):278–311, 1933, `doi:10.1098/rspa.1933.0017`).
 //!
-//! **Two textbooks are cited below, and only one of them is in this machine's
-//! literature drop.** That distinction is load-bearing for the evidence tier, so
+//! **Two textbooks are cited below, and only one of them was checked page by
+//! page.** That distinction is load-bearing for the evidence tier, so
 //! the equation numbers are split accordingly rather than pooled.
 //!
-//! ## Verified against a local copy — Anderson, *Hypersonic and High-Temperature
+//! ## Verified against the book itself — Anderson, *Hypersonic and High-Temperature
 //! Gas Dynamics*, 2nd ed., AIAA Education Series 2006, `doi:10.2514/4.861956`
 //!
-//! Present as `nas_pdfs/scidb_10.2514_4.861956.pdf` in the drop, so every
-//! equation number in this block was read off the actual page, not recalled.
+//! Every equation number in this block was read off the actual page, not
+//! recalled.
 //! §14.8 derives the conical-flow system for a general (equilibrium) gas, of
 //! which the calorically-perfect Taylor–Maccoll equation is the special case:
 //!
@@ -78,8 +78,8 @@
 //! numerical solution of this flow was first obtained by Taylor and Maccoll
 //! [235] ... Tabulated results are given in [17] and [18]" (Kopal, *Tables of
 //! Supersonic Flow Around Cones*, MIT Center of Analysis Report No. 1, 1947, is
-//! that `[17]`). **Neither table is in the local
-//! literature drop**, and Anderson 2006 presents its own cone results only as
+//! that `[17]`). **Neither table was read**, and
+//! Anderson 2006 presents its own cone results only as
 //! plotted figures (Figs. 14.20–14.22), from which no digit can be read.
 //!
 //! So the citation *chain* for the tables is verified — the 2006 book, which is

@@ -26,9 +26,8 @@
 //! of the two implementations this replaces, which is what makes the move
 //! provably number-preserving (see `docs/promote-proof/`).
 //!
-//! **The book itself could not be obtained by this fleet** — see the acquisition
-//! note in `examples/bench_riemann_suite/config.toml`, which records `Toro2009`
-//! as `failed` on every retrieval route. The strongest primary-source contact
+//! **The book itself could not be obtained and was not read** — see the source
+//! note in `examples/bench_riemann_suite/config.toml`. The strongest primary-source contact
 //! available is therefore the printed star-state digits of Toro's Table 4.1/4.3
 //! as quoted by third parties, and [`tests`] pins this solver against them.
 //! That limitation is the honest weakness of the reference and is restated in
@@ -517,7 +516,7 @@ mod tests {
     /// **Primary-source pin, Test 1.** Toro's Table 4.1/4.3 prints the Sod star
     /// state as `p* = 0.30313`, `u* = 0.92745` (digits quoted out of the table
     /// by `hpc-maths/samurai-euler`, `euler/init/sod.hpp`; the book itself could
-    /// not be obtained by this fleet — see the module docs). The solver must
+    /// not be obtained — see the module docs). The solver must
     /// reproduce them to every printed digit.
     #[test]
     fn sod_star_state_matches_toro_table_4_1() {

@@ -93,7 +93,7 @@ J. D. Anderson, Jr., *Modern Compressible Flow: With Historical Perspective*,
 | ρ₀/ρ = [1 + ½(γ−1)M²]^{1/(γ−1)} | Eq. (3.31) |
 
 The goal brief offered "Anderson 2006 or Liepmann and Roshko". `[Anderson2006]`
-in the fleet bibliography is *Hypersonic and High-Temperature Gas Dynamics*,
+is *Hypersonic and High-Temperature Gas Dynamics*,
 2nd ed. (AIAA, 2006) — same material, but its equation numbering could not be
 checked against a copy, and a citation nobody verified is worth nothing. The
 3rd edition of *Modern Compressible Flow* **was** read page by page for the
