@@ -49,7 +49,15 @@ result = '''{verdict} — {n_checks_passed} gated checks. Spatial order {space_o
 [row.verdict]
 pass = "**PASS**"
 fail = "**FAIL**"
+log = "out/recheck.txt"
+re = '''(?m)^RESULT: (\w+)'''
 withheld = 0
+
+# Every gated check of sweep.py, which writes this file whenever it judges the records.
+[row.gates.checks]
+file = "out/recheck.txt"
+re = '''^  \[(\w+)\] '''
+expect = 71
 
 [row.gates.runs]
 glob = "out/json/*_ny*.json"

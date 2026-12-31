@@ -26,6 +26,12 @@ file = "results.json"
 path = "gate2_order.pass"
 withheld = 0
 
+# The overall result of the program that wrote the file.
+[row.gates.overall]
+file = "results.json"
+status = "pass"
+expect = 1
+
 [row.value.uniform_order]
 file = "results.json"
 path = "gate2_order.uniform.fitted_order"
@@ -63,6 +69,12 @@ result = '''{verdict} — worst relative difference {worst:.3e} (band {worst.ban
 file = "results_dt.json"
 path = "gate1_dt_consistency.pass"
 withheld = 0
+
+# The overall result of the program that wrote the file.
+[row.gates.overall]
+file = "results_dt.json"
+status = "pass"
+expect = 1
 
 [row.value.worst]
 file = "results_dt.json"

@@ -39,6 +39,7 @@ from sweeplib import mac_host, not_rewritten, record_stamps  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 CASE = ROOT / "examples" / "bench_stokes_first"
 JSON_DIR = CASE / "out" / "json"
+RECHECK = JSON_DIR.parent / "recheck.txt"
 PLOTS = CASE / "plots"
 MAC_RUN = Path.home() / "projects" / "fleet" / "bin" / "mac-run"
 BIN = "bench_stokes_first"
@@ -698,6 +699,20 @@ def make_plots(space: dict, time: dict, thick: dict) -> list[Path]:
     return written
 
 
+def record(text: str, new_runs: bool) -> None:
+    """Keep the verdicts in out/recheck.txt, which the index reads.
+
+    The provenance line names the commit of this tree. A difference in that line alone
+    is no new verdict, so without new runs the file then stays as it is.
+    """
+    def verdicts(t: str) -> list[str]:
+        return [line for line in t.splitlines() if not line.lstrip().startswith("provenance:")]
+
+    if new_runs or not RECHECK.exists() or verdicts(RECHECK.read_text(encoding="utf-8")) != verdicts(text):
+        RECHECK.write_text(text, encoding="utf-8")
+        print(f"[recheck] wrote {RECHECK.relative_to(ROOT)}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", action="store_true",
@@ -731,10 +746,12 @@ def main() -> int:
     time_ = gate_time(rep)
     thick = gate_thickness(rep)
 
-    print()
-    print("=" * 78)
-    print("bench_stokes_first — independent re-check of every gate")
-    print("=" * 78)
+    text: list[str] = []
+    out = text.append
+    out("")
+    out("=" * 78)
+    out("bench_stokes_first — independent re-check of every gate")
+    out("=" * 78)
     hosts = sorted({d["host"] for d in
                     [*space.get("runs", {}).values(),
                      *time_.get("runs", {}).values(),
@@ -744,24 +761,27 @@ def main() -> int:
                      *time_.get("runs", {}).values(),
                      *( [thick["run"]] if thick else [] )]})
     if hosts:
-        print(f"hosts: {', '.join(hosts)}   arch: {', '.join(archs)}")
+        out(f"hosts: {', '.join(hosts)}   arch: {', '.join(archs)}")
     for line in rep.lines:
-        print(line)
-    print("-" * 78)
+        out(line)
+    out("-" * 78)
     if rep.fails:
-        print(f"RESULT: FAIL — {len(rep.fails)} gated check(s) failed:")
+        out(f"RESULT: FAIL — {len(rep.fails)} gated check(s) failed:")
         for f in rep.fails:
-            print(f"  - {f}")
+            out(f"  - {f}")
     elif rep.withheld:
-        print(f"RESULT: WITHHELD — {len(rep.withheld)} gate(s) could not be "
+        out(f"RESULT: WITHHELD — {len(rep.withheld)} gate(s) could not be "
               "decided, none failed:")
         for w in rep.withheld:
-            print(f"  - {w}")
+            out(f"  - {w}")
     else:
-        print("RESULT: PASS — every gated check passed")
+        out("RESULT: PASS — every gated check passed")
     if rep.withheld and rep.fails:
         for w in rep.withheld:
-            print(f"  (withheld) {w}")
+            out(f"  (withheld) {w}")
+
+    print("\n".join(text))
+    record("\n".join(text) + "\n", new_runs=args.run or args.run_local)
 
     if not args.no_plots:
         for p in make_plots(space, time_, thick):

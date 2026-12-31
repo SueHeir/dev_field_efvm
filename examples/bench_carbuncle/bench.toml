@@ -44,6 +44,13 @@ points = [
 glob = "out/json/*.json"
 expect = 17
 
+# As in sweep.py, a verdict counts only for a run that reached its last step.
+[row.gates.finished]
+glob = "out/json/*.json"
+status = "stop_reason"
+words = { steps_complete = "PASS" }
+expect = 17
+
 [row.gates.points]
 glob = "out/json/*.json"
 exclude = ["out/json/quirk_hllc_eps0.json", "out/json/quirk_hllc_textbook.json"]

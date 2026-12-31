@@ -101,6 +101,17 @@ pass = "**PASS**"
 fail = "**FAIL**"
 withheld = 0
 
+# Every gate of sweep.py, from the table that it writes into the README.
+[row.gates.checks]
+file = "README.md"
+re = '''^\| \*\*B\w+\*\* \|.*\| \*\*(\w+)\*\* \|$'''
+expect = 27
+
+[row.gates.overall]
+file = "README.md"
+re = '''^\*\*Overall: (\w+)\*\*'''
+expect = 1
+
 [row.gates.runs]
 glob = "out/json/*.json"
 status = "stop_reason"

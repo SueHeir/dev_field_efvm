@@ -47,6 +47,13 @@ pass = "**PASS**"
 fail = "**FAIL**"
 withheld = 0
 
+# The NumPy recomputation of sweep.py, a gate that gate.mac.json does not contain.
+[row.value.crosscheck]
+log = "results/independent_check.mac.txt"
+re = '''(?m)^worst relative disagreement: ([0-9.e+-]+)'''
+band_re = '''Tolerance ([0-9.e-]+) relative'''
+cmp = "le"
+
 [row.gates.order]
 file = "results/gate.mac.json"
 list = "gates"

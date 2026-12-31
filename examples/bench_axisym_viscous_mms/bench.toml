@@ -21,6 +21,12 @@ file = "results/gate.json"
 re = '''"(?:(?:\w+_)?pass|detected_failure)": ([^,}\s]+)'''
 expect = 36
 
+# The number of passed gates that the program counted itself.
+[row.gates.stored]
+file = "results/gate.json"
+counts = { PASS = "gates_passed" }
+expect = 35
+
 [row.value.n_pass]
 file = "results/gate.json"
 path = "gates_passed"

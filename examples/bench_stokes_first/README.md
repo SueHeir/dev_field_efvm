@@ -46,7 +46,7 @@ merged.
 |---|---|
 | binary | `cargo run --release --example bench_stokes_first -- --mode {profile,thickness} ...` |
 | driver | `python3 examples/bench_stokes_first/sweep.py [--run]` |
-| evidence | `out/json/*.json` (11 committed records, one per gated ladder level), `out/recheck.txt` (the verbatim verdict table), `plots/*.png` (committed) |
+| evidence | `out/json/*.json` (11 committed records, one per gated ladder level), `out/recheck.txt` (the verbatim verdict table, written by `sweep.py`), `plots/*.png` (committed) |
 | platform | `x86_64-linux`, 2026-12-27; recorded in every JSON |
 | second target | `out/x86/*.json` + `out/x86/compare.txt` — the same 17 levels re-run on `x86_64-unknown-linux-gnu` and compared digit for digit; `out/hostcmp/` — the superseded ladder re-run on each Mac and on a binary built at the predecessor's own commit (§7.4). Not gated |
 | superseded | `out/superseded_ny32/` — the `ny = 32` temporal ladder and verdict table whose gate-2 FAIL this change diagnoses and fixes (§7.1). Kept as the record, not scored |

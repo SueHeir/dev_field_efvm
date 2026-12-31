@@ -60,6 +60,12 @@ withheld = 0
 ungraded = 3
 
 # m5_t20 is the WITHHELD point; it and its two diagnostics went non-physical early.
+# The verdicts of 8 gated cases and of their 208 checks. sweep.py writes the file.
+[row.gates.checks]
+file = "RESULTS.md"
+re = '''^\| `\w+` \|.*\| \**(PASS|FAIL)\b[^|]*\|$'''
+expect = 216
+
 [row.gates.runs]
 glob = "results/*.json"
 status = "run.stop_reason"

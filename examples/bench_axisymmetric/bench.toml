@@ -57,6 +57,7 @@ declared = "**PASS on P1/P2 at finest completed grids (1 FAIL at M=2/10° nr=40;
 pass = "**PASS on P1/P2 at finest completed grids**"
 
 [row.misses]
+value = ["m2_t10_n40_dbeta"]
 cases = ["cone_m2_t10_n40"]
 
 [row.gates.cases]
@@ -69,6 +70,16 @@ expect = 26
 file = "out/summary.json"
 counts = { WITHHELD = "withheld_not_run" }
 expect = 1
+
+[row.gates.p1]
+file = "out/summary.json"
+counts = { PASS = "p1_pass" }
+expect = 25
+
+[row.gates.p2]
+file = "out/summary.json"
+counts = { PASS = "p2_pass" }
+expect = 24
 
 [row.gates.matrix]
 file = "out/summary.json"
@@ -122,10 +133,12 @@ file = "out/summary.json"
 path = "p2_pass"
 gated = false
 
+# The one declared failure also by value.
 [row.value.m2_t10_n40_dbeta]
 file = "out/summary.json"
 path = "m2_t10_n40_dbeta"
-gated = false
+band = "band_beta_deg"
+cmp = "abs_le"
 
 [row.value.m2_t10_n80_dbeta]
 file = "out/summary.json"

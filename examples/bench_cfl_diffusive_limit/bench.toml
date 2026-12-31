@@ -39,6 +39,12 @@ pass = "**PASS**"
 fail = "**FAIL**"
 withheld = 0
 
+# sweep.py also fails if one of the two result files is incomplete.
+[row.gates.complete]
+glob = "results*.json"
+status = "complete"
+expect = 2
+
 [row.value.g1]
 file = "results_gate.json"
 path = "g1_pr_scaling_spread"

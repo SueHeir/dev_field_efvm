@@ -66,6 +66,10 @@ declared = "**MIXED, by design**"
 pass = "**PASS**"
 
 [row.misses]
+l1 = ["40x40", "80x80", "160x160"]
+l2_m003 = ["ausm"]
+l2_m001 = ["ausm"]
+l3 = ["L3"]
 value = [
     "dmax_ausm",
     "dmax_hllc",
@@ -109,6 +113,40 @@ glob = "out/json/vtx_ausm_*.json"
 status = "stop_reason"
 words = { t_final_reached = "PASS", nonphysical = "FAIL" }
 expect = 9
+
+# The three gated properties of the vortex arm, from the table that sweep.py writes: L1 on
+# three grids, L2 at three Mach numbers (one block each) and L3.
+[row.gates.l1]
+file = "README.md"
+re = '''^\| ausm \| (?P<name>\d+x\d+) \|.*\| \**(?P<status>\w+)\** \|$'''
+expect = 3
+
+[row.gates.l2_m01]
+file = "README.md"
+re = '''^\| ausm \| (\w+) \| \w+ \| \w+ \|$'''
+expect = 1
+
+[row.gates.l2_m003]
+file = "README.md"
+re = '''^\| (?P<name>ausm) \| \w+ \| (?P<status>\w+) \| \w+ \|$'''
+expect = 1
+
+[row.gates.l2_m001]
+file = "README.md"
+re = '''^\| (?P<name>ausm) \| \w+ \| \w+ \| (?P<status>\w+) \|$'''
+expect = 1
+
+[row.gates.l3]
+file = "README.md"
+re = '''^(?P<name>L3) \(.*: \*\*(?P<status>\w+)'''
+expect = 1
+
+# A carbuncle verdict counts only for a run that reached its last step.
+[row.gates.finished]
+glob = "out/json/[cd][yu]*.json"
+status = "stop_reason"
+words = { steps_complete = "PASS" }
+expect = 10
 
 [row.gates.files]
 glob = "out/json/*.json"

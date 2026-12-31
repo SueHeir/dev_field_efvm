@@ -20,6 +20,13 @@ result = '''{verdict} — {ghosts:.0f} ghost cells, {faces:.0f} C/F faces'''
 [row.verdict]
 withheld = 0
 
+# The program also fails when no ghost cell or no coarse/fine face crossed the ranks.
+[row.gates.exit]
+file = "runs/2026-12-31.log"
+re = '''^# exit code = (\w+)$'''
+words = { "0" = "PASS", "1" = "FAIL" }
+expect = 1
+
 [row.value.ghosts]
 log = "runs/2026-12-31.log"
 re = '''(?m)^ +cross-rank ghost cells exchanged +: ([1-9][0-9]*)$'''

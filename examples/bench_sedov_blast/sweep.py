@@ -342,8 +342,8 @@ def g5_report(results, add, record, gname, c):
     rows = g5_detail(c)
     worst = max(rows, key=lambda r: r[4])
     t, steps, drift, band, ratio = worst
-    add(gname, f"{c.label} energy drift (worst of 4 gate times, at t={t:.2f})",
-        f"{drift:.3e} = {ratio:.3g} x band (margin {1.0 / ratio:.2f}x)",
+    add(gname, f"{c.label} energy drift (worst of 4 gate times)",
+        f"{drift:.3e} at t={t:.2f} = {ratio:.3g} x band (margin {1.0 / ratio:.2f}x)",
         f"<= eps*({BANDS['G5_K_cells']}*{c.d['n_cells_total']}"
         f" + {BANDS['G5_K_steps']}*{c.d['rk_stages']}*{steps}) = {band:.3e}",
         ratio <= 1.0)

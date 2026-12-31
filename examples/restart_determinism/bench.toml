@@ -20,6 +20,13 @@ result = '''{verdict} at np = 1, 2 and 4'''
 [row.verdict]
 withheld = 0
 
+# The program's own overall result, once per rank count.
+[row.gates.exit]
+glob = "runs/2026-12-31-np*.log"
+re = '''^# exit code = (\w+)$'''
+words = { "0" = "PASS", "1" = "FAIL" }
+expect = 3
+
 [row.check.replay_np1]
 log = "runs/2026-12-31-np1.log"
 re = '''(?m)^ +restart checkpoint bitwise replay +: (PASS|FAIL)$'''

@@ -1694,6 +1694,63 @@ class TestIndexVerdicts(unittest.TestCase):
                     node[last] = 5
                     self.assertRegex(self.text(mid, json_files=[(spec["file"], doc)]), r"^\**FAIL", mid)
 
+    # Benchmarks whose sweep.py judges the committed records and stores its verdicts in a
+    # text: the arguments, the text, and one record with a value to break.
+    JUDGED = {
+        "stokes_first": ("bench_stokes_first", ["--no-plots"], "out/recheck.txt",
+                         "out/json/profile_ny512.json", "samples[0].l2_rel"),
+        "prandtl_meyer": ("bench_prandtl_meyer", ["--judge-only"], "RESULTS.md",
+                          "results/m3_t10.json", "downstream.m2_rel"),
+        "viscous_couette": ("bench_viscous_analytic", ["--plot"], "README.md",
+                            "out/json/couette_relax_ny32.json", "tau_lo_rel_err"),
+    }
+
+    def judge(self, case, args, d):
+        """Run sweep.py on a copy; nothing is simulated."""
+        copy = Path(d) / "examples" / case
+        if not copy.exists():
+            shutil.copytree(self.EXAMPLES / case, copy, ignore=shutil.ignore_patterns("plots"))
+            shutil.copytree(self.EXAMPLES / "_sweeplib", copy.parent / "_sweeplib")
+            (copy / "plots").mkdir()
+        subprocess.run([sys.executable, copy / "sweep.py", *args], capture_output=True)
+        return copy
+
+    def test_the_stored_verdicts_are_those_of_the_committed_records(self):
+        for mid, (case, args, stored, _, _) in self.JUDGED.items():
+            with self.subTest(row=mid), tempfile.TemporaryDirectory() as d:
+                copy = self.judge(case, args, d)
+                pattern = self.rows[mid][1]["gates"]["checks"]["re"]
+                now, committed = (re.findall(r"^.*(?:PASS|FAIL|WITHHELD).*$", (at / stored).read_text(), re.M)
+                                  for at in (copy, self.EXAMPLES / case))
+                self.assertTrue(re.search(pattern, (copy / stored).read_text(), re.M))
+                self.assertEqual(now, committed)
+
+    def test_a_broken_record_reaches_the_index_through_sweep(self):
+        for mid, (case, args, _, record, path) in self.JUDGED.items():
+            with self.subTest(row=mid), tempfile.TemporaryDirectory() as d:
+                copy = self.judge(case, args, d)
+                doc = json.loads((copy / record).read_text())
+                *way, last = [int(x) if x.isdigit() else x for x in re.findall(r"[^.\[\]]+", path)]
+                node = doc
+                for step in way:
+                    node = node[step]
+                node[last] = 0.5
+                (copy / record).write_text(json.dumps(doc))
+                self.judge(case, args, d)
+                self.registry._JSON_CACHE.clear()
+                self.registry._TEXT_CACHE.clear()
+                frag, row = self.rows[mid]
+                self.assertEqual(self.word({**frag, "_base": str(copy)},
+                                           {k: v for k, v in row.items() if k != "quote"}
+                                           | {"result": "{verdict}"}), "**FAIL**")
+
+    def test_a_repaired_cone_does_not_hide_another_failure(self):
+        """The numbers of failed cones stay 24 and 1."""
+        doc = json.loads((self.EXAMPLES / "bench_axisymmetric/out/summary.json").read_text())
+        doc["m2_t10_n40_dbeta"] = 0.1
+        shown = self.text("axisym_cone_taylor_maccoll", json_files=[("out/summary.json", doc)])
+        self.assertTrue(shown.startswith("**FAIL, not as declared**"), shown[:60])
+
     def test_a_gate_without_a_result_is_not_a_pass(self):
         """The cases of the review of 2026-12-31."""
         def change(mid, name, edit):

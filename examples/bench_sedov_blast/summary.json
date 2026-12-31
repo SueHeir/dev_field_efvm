@@ -221,29 +221,29 @@
   },
   {
    "gate": "G5",
-   "subject": "hllc_n100 energy drift (worst of 4 gate times, at t=1.00)",
-   "measured": "4.225e-14 = 0.143 x band (margin 7.00x)",
+   "subject": "hllc_n100 energy drift (worst of 4 gate times)",
+   "measured": "4.225e-14 at t=1.00 = 0.143 x band (margin 7.00x)",
    "band": "<= eps*(0.1*10000 + 1.0*1*332) = 2.958e-13",
    "verdict": "PASS"
   },
   {
    "gate": "G5",
-   "subject": "hllc_n200 energy drift (worst of 4 gate times, at t=1.00)",
-   "measured": "1.399e-13 = 0.125 x band (margin 7.99x)",
+   "subject": "hllc_n200 energy drift (worst of 4 gate times)",
+   "measured": "1.399e-13 at t=1.00 = 0.125 x band (margin 7.99x)",
    "band": "<= eps*(0.1*40000 + 1.0*1*1039) = 1.119e-12",
    "verdict": "PASS"
   },
   {
    "gate": "G5",
-   "subject": "hllc_n400 energy drift (worst of 4 gate times, at t=1.00)",
-   "measured": "1.553e-12 = 0.362 x band (margin 2.77x)",
+   "subject": "hllc_n400 energy drift (worst of 4 gate times)",
+   "measured": "1.553e-12 at t=1.00 = 0.362 x band (margin 2.77x)",
    "band": "<= eps*(0.1*160000 + 1.0*1*3340) = 4.294e-12",
    "verdict": "PASS"
   },
   {
    "gate": "G5",
-   "subject": "hllc_n800 energy drift (worst of 4 gate times, at t=1.00)",
-   "measured": "5.455e-12 = 0.328 x band (margin 3.05x)",
+   "subject": "hllc_n800 energy drift (worst of 4 gate times)",
+   "measured": "5.455e-12 at t=1.00 = 0.328 x band (margin 3.05x)",
    "band": "<= eps*(0.1*640000 + 1.0*1*10875) = 1.663e-11",
    "verdict": "PASS"
   },
@@ -263,8 +263,8 @@
   },
   {
    "gate": "G6",
-   "subject": "amr_n400 energy drift (worst of 4 gate times, at t=0.75)",
-   "measured": "3.476e-02 = 8.84e+09 x band (margin 0.00x)",
+   "subject": "amr_n400 energy drift (worst of 4 gate times)",
+   "measured": "3.476e-02 at t=0.75 = 8.84e+09 x band (margin 0.00x)",
    "band": "<= eps*(0.1*150320 + 1.0*1*2673) = 3.931e-12",
    "verdict": "FAIL"
   }
