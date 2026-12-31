@@ -899,9 +899,9 @@ mod tests {
 
     #[test]
     fn wall_temperatures_survive_ghost_clamping() {
+        let _mpi = cfd_test_harness::serialize_mpi();
         use field_core::{FieldDefaultPlugins, UniformMesh, UniformMeshConfig};
 
-        let _mpi = cfd_test_harness::serialize_mpi();
         let gas = IdealGas::air();
         let iso = IsothermalWall::stationary(300.0);
         let rad = RadiativeEquilibriumWall::new(0.85);
