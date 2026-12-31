@@ -731,10 +731,13 @@ load-bearing:
   'export CFLAGS="-I$HOME/compute/opt/openmpi/include"
    export LIBRARY_PATH="$HOME/compute/opt/openmpi/lib"
    cargo run --release -p dev_field_efvm --features mpi_backend \
-       --example bench_amr_interface_order -- --fo-extra --max-secs 1800'
+       --bin bench_amr_interface_order -- --fo-extra --max-secs 1800'
 ```
 
-Without them the build fails before any number appears, and **the reason is not
+The benchmark is an example target today, so to run it now, write
+`--example bench_amr_interface_order` instead of `--bin bench_amr_interface_order`.
+
+Without the two exported variables the build fails before any number appears, and **the reason is not
 p4est**. p4est 2.8.7 is genuinely there on both minis —
 `P4EST_PREFIX=~/compute/opt/p4est`, exported by `~/compute/env.sh`,
 with `include/p4est.h` (25231 bytes, dated 2026-12-04) and `lib/libp4est.a` +

@@ -540,6 +540,10 @@ mac-run --host macos-arm64-b --pull examples/bench_mms_viscous_operator/results 
 python3 examples/bench_mms_viscous_operator/merge_tags.py mac mac1 mac2
 ```
 
+The benchmark is an example target today, so to run it now, write
+`--example bench_mms_viscous_operator` and
+`./target/release/examples/bench_mms_viscous_operator`.
+
 `merge_tags.py` writes `gate.mac.json` as well as the three text files, and
 exits non-zero rather than merging if the two hosts were gated against different
 bands or ran different ladders.
