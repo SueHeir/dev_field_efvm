@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import shlex
 import subprocess
 import sys
@@ -429,29 +430,33 @@ def write_gate_log() -> int:
 
     Prefers a local release build and falls back to a Mac, exactly as
     ``reduce_()`` does, for the same reason: linux-x86_64 has no release build.
+
+    Only a gate that finished replaces the committed log: exit 0 (PASS) or 1
+    (FAIL), and the OVERALL line that it prints last. Its stderr goes to the screen.
+    Returns 0 if the log was written, whatever the verdict.
     """
     DATA.mkdir(parents=True, exist_ok=True)
     rel = (DATA / "gate.log").relative_to(ROOT)
     local = ROOT / "target" / "release" / "examples" / BIN
     try:
         proc = subprocess.run([str(local), str(CFG), "--gate"],
-                              cwd=ROOT, capture_output=True, text=True)
-        (DATA / "gate.log").write_text(proc.stdout)
-        print(f"[gate-log] wrote {rel} from the local build (gate exit {proc.returncode})")
-        return 0
+                              cwd=ROOT, stdout=subprocess.PIPE, text=True)
     except OSError as e:
         print(f"[gate-log] no local release build ({e}); running the gate on a Mac",
               flush=True)
-    rc = subprocess.run(
-        [str(MAC_RUN), "--host", "auto", "--pull", str(rel), "--",
-         f"mkdir -p {shlex.quote(str(DATA.relative_to(ROOT)))} && "
-         f"cargo build --release --example {BIN} && "
-         f"./target/release/examples/{BIN} examples/bench_shu_osher/config.toml --gate "
-         f"> {shlex.quote(str(rel))}; echo \"gate exit $?\" >&2"],
-        cwd=ROOT).returncode
-    if rc != 0:
-        print(f"[gate-log] WARNING: could not refresh {rel}; "
-              f"the committed copy is left as it is", file=sys.stderr)
+        # mac-run and cargo print on stderr, so stdout is the gate's alone.
+        proc = subprocess.run(
+            [str(MAC_RUN), "--host", "auto", "--",
+             f"cargo build --release --example {BIN} && "
+             f"./target/release/examples/{BIN} examples/bench_shu_osher/config.toml --gate"],
+            cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    rc = proc.returncode
+    if rc not in (0, 1) or not re.search(r"^OVERALL: ", proc.stdout, re.M):
+        print(f"[gate-log] FAILED: the gate did not finish (exit {rc}); "
+              f"{rel} is left as it is", file=sys.stderr)
+        return rc or 1
+    (DATA / "gate.log").write_text(proc.stdout)
+    print(f"[gate-log] wrote {rel} (gate exit {rc})")
     return 0
 
 
@@ -471,5 +476,6 @@ if __name__ == "__main__":
         rc = dispatch()
         if rc:
             raise SystemExit(rc)
-        write_gate_log()
+        rc = write_gate_log()
+        raise SystemExit(recheck(cfg) or rc)
     raise SystemExit(recheck(cfg))

@@ -130,9 +130,8 @@ def stage_run(local: bool) -> int:
             cmd = [mac, "--host", "auto", "--wait", "3600",
                    "--pull", "examples/bench_shock_position/out", "--", inner]
             print("+ mac-run", name)
-            procs.append((name, subprocess.Popen(cmd, cwd=REPO,
-                                                 stdout=subprocess.DEVNULL,
-                                                 stderr=subprocess.DEVNULL)))
+            # The case's own output is in its log; this is mac-run's and ssh's.
+            procs.append((name, subprocess.Popen(cmd, cwd=REPO)))
         else:
             qsub = shutil.which("qsub")
             if not qsub:

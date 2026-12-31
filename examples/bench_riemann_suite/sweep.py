@@ -409,6 +409,19 @@ def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
         cwd=ROOT, text=True, stdout=subprocess.PIPE)
 
 
+def gate_verdict(gate: subprocess.CompletedProcess) -> tuple[str, str]:
+    """The verdict of the Rust gate, and its text for the README.
+
+    Any other exit code than the gate's own means that it crashed or that mac-run
+    or ssh failed. Part of a transcript is then not shown as if it were one.
+    """
+    verdict = {0: "PASS", 1: "FAIL", 3: "WITHHELD"}.get(gate.returncode)
+    if verdict:
+        return verdict, gate.stdout
+    said = f"gate did not run, exit {gate.returncode}"
+    return said, said
+
+
 XPLAT = "xplat_summary.json"
 XPLAT_SUMMARY = "reference/xplat_mac_vs_linux.json"
 # How many significant digits a case JSON records per field (`{:.12e}` in
@@ -769,7 +782,7 @@ def main() -> int:
     # --- the Rust gate is the gate ------------------------------------------
     gate = run_gate(hosts)
     print(gate.stdout, end="")
-    verdict = {0: "PASS", 1: "FAIL", 3: "WITHHELD"}.get(gate.returncode, "ERROR")
+    verdict, gate_text = gate_verdict(gate)
     status(f"rust gate verdict {verdict} (rc={gate.returncode})")
 
     # --- independent Python recomputation -----------------------------------
@@ -882,7 +895,7 @@ def main() -> int:
            f"wrong-gamma reference and a 5-cell-shifted reference")
     write_results(cfg, rows, verdict, load_xplat(), controls)
 
-    write_readme(cfg, stars, rows, recs, verdict, gate.stdout, anchor_rec,
+    write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec,
                  load_xplat(), controls)
     status(f"README written; verdict {verdict}")
     return gate.returncode
@@ -1005,7 +1018,9 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w("")
     w("**Status:** VALIDATION — gated against a closed-form analytic reference  ")
     w("**Evidence tier:** Analytical (exact Riemann solution)  ")
-    if broke_n:
+    if verdict.startswith("gate did not run"):
+        w(f"**Result:** {verdict}. The tables below are the Python recomputation only")
+    elif broke_n:
         w(f"**Result:** {verdict} — {broke_n} of {len(rows)} cases break the L1 band "
           "declared before the run, all of them on the first-order HLLC path. Every "
           "other declared band held: positivity, shock position, monotone "

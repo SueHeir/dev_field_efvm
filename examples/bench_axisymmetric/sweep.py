@@ -30,8 +30,10 @@ THETAS = [10, 20, 30]
 
 
 def sh(cmd, log):
+    # The logs are committed, so they take stdout only. Error output can hold home
+    # paths and host names, also in a good run, and goes to the screen.
     with open(log, "w") as f:
-        rc = subprocess.call(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
+        rc = subprocess.call(cmd, cwd=ROOT, stdout=f)
     return rc
 
 
@@ -91,7 +93,12 @@ def main():
         if not finished:
             crashed.append((tag, rc))
         print("# Taylor-Maccoll reference self-check")
-        sh([CONE, "--self-check"], os.path.join(OUT, "tm_self_check.log"))
+        log = os.path.join(OUT, "tm_self_check.log")
+        rc = sh([CONE, "--self-check"], log + ".tmp")
+        if rc == 0:
+            os.replace(log + ".tmp", log)
+        else:
+            crashed.append(("tm_self_check", rc))
         print(f"# gate 2 ladder: nr = {a.nr}, {a.jobs} concurrent cases")
         work = [(m, t, nr) for nr in a.nr for m in MACHS for t in THETAS]
         with ThreadPoolExecutor(max_workers=a.jobs) as ex:
@@ -101,7 +108,8 @@ def main():
                     crashed.append((tag, rc))
         if crashed:
             for tag, rc in crashed:
-                print(f"FAIL  {tag}: ended with code {rc} and no record, see out/{tag}.log.tmp")
+                print(f"FAIL  {tag}: ended with code {rc} and no record, see out/{tag}.log.tmp "
+                      "and the error output above")
             print(f"# {len(crashed)} case(s) crashed. Earlier records are kept and not graded.")
             return 1
 
