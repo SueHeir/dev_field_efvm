@@ -1,6 +1,6 @@
 {
 "case": "mpi_np2",
-"host": "Elizabeths-Mac-Mini-2",
+"host": "macos-arm64-b",
 "arch": "aarch64-macos",
 "n_ranks": 2,
 "wall_s": 13.309166,

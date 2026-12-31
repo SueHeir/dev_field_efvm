@@ -18,7 +18,7 @@ by also writing its own pass. The bands come from ``config.toml``, which was
 committed before the first case was ever run.
 
 Usage:
-    python3 examples/bench_shu_osher/sweep.py --run   # on elizabeth-hpc
+    python3 examples/bench_shu_osher/sweep.py --run   # on linux-x86_64
     python3 examples/bench_shu_osher/sweep.py         # re-check + plot
 """
 
@@ -193,10 +193,10 @@ def remote(n: int, cap: float) -> str:
 
 def dispatch() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    # Both cases go out as `--host auto`, not as a hard-coded mini-1/mini-2
+    # Both cases go out as `--host auto`, not as a hard-coded macos-arm64-a/macos-arm64-b
     # pair: the two jobs are independent, so `auto` spreads them over whichever
     # Macs are healthy and has them share one Mac when the other is down. The
-    # earlier hard-coded version failed outright whenever mini-1 was wedged,
+    # earlier hard-coded version failed outright whenever macos-arm64-a was wedged,
     # which is a state the fleet is routinely in.
     jobs = [(cfg["run"]["n_gated"], CAP_GATED),
             (cfg["run"]["n_reference"], CAP_REFERENCE)]
@@ -222,7 +222,7 @@ def dispatch() -> int:
 def reduce_() -> int:
     """Block-average the fine case into ``reference/``.
 
-    Prefers a local release build; elizabeth-hpc usually has none, because the
+    Prefers a local release build; linux-x86_64 usually has none, because the
     builds go to the Macs, so fall back to reducing on a Mac. A missing local
     binary raises ``FileNotFoundError`` rather than returning non-zero, so the
     fallback has to catch that, not just a bad exit code.
@@ -428,7 +428,7 @@ def write_gate_log() -> int:
     the one whose exit code CI would read.
 
     Prefers a local release build and falls back to a Mac, exactly as
-    ``reduce_()`` does, for the same reason: elizabeth-hpc has no release build.
+    ``reduce_()`` does, for the same reason: linux-x86_64 has no release build.
     """
     DATA.mkdir(parents=True, exist_ok=True)
     rel = (DATA / "gate.log").relative_to(ROOT)

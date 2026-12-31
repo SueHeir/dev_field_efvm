@@ -1,7 +1,7 @@
 {
   "case_id": "pr1.42_freejet_n16",
   "mode": "free_jet",
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "arch": "aarch64",
   "limiter": "minmod",
   "pr_exit": 1.42,

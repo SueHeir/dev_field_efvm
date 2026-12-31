@@ -108,7 +108,7 @@ jobs:
 
       # `-D warnings` over the whole workspace and every target. There was no
       # clippy gate here until 2026-12-05. Measured with this exact command minus
-      # `-D warnings` (so nothing aborts and every crate is reached), on mini-2
+      # `-D warnings` (so nothing aborts and every crate is reached), on macos-arm64-b
       # under 1.96.1: 31 lint sites, 14 in crates/ and 17 in examples/, across 8
       # lints. Measured twice, at main @ 7666d5a and again at main @ 4e1fd11 nine
       # commits later: same 31, same 8, same files, only line numbers moved --
@@ -155,9 +155,9 @@ jobs:
       #
       # THE TOOLCHAIN IS PINNED, and deliberately not `stable`. clippy's lint set
       # grows with every release, so a floating `stable` turns an upstream release
-      # into a red CI on an unrelated PR. 1.96.1 is what elizabeth-hpc runs, so
+      # into a red CI on an unrelated PR. 1.96.1 is what linux-x86_64 runs, so
       # what an agent verifies locally is exactly what this gate enforces.
-      # Measured 2026-12-05 on mini-2 (aarch64-apple-darwin): this tree is clean
+      # Measured 2026-12-05 on macos-arm64-b (aarch64-apple-darwin): this tree is clean
       # under 1.96.1, and under 1.100.1 the same command emits 9 warnings it has
       # no concept of at 1.96.1 -- 8 `needless_range_loop` on the
       # `for c in 0..mesh.n_cells_total()` idiom this codebase uses everywhere
@@ -171,7 +171,7 @@ jobs:
       #
       # Also deliberately the serial graph rather than `--all-features`: the
       # mpi_backend graph pulls in field_p4est, and neither host a fleet worker
-      # can reach has a p4est install -- not elizabeth-hpc, and not the Macs
+      # can reach has a p4est install -- not linux-x86_64, and not the Macs
       # ("no p4est on the Macs yet", mac-fleet skill) -- so a clippy pass over
       # that graph cannot be verified before committing and would be an
       # unverified red here. This runner *does* `apt-get install libp4est-dev`,
@@ -181,7 +181,7 @@ jobs:
       # free. The point of a gate is to stop lint debt that can hide a bug, and
       # a gate that forces agents to reformat transcribed reference data is one
       # that actively damages validation code. Re-run with `-W` in place of `-A`
-      # and this tree reports 33 sites, measured 2026-12-05 on mini-2 @ 1.96.1:
+      # and this tree reports 33 sites, measured 2026-12-05 on macos-arm64-b @ 1.96.1:
       #
       #   * excessive_precision (17) / approx_constant (1) fire only on a
       #     literal that is ALREADY the correctly-rounded f64 -- by construction
@@ -297,6 +297,12 @@ jobs:
       - name: Assert the duplicate-row check fails loud, and only when it should
         working-directory: dev_field_efvm
         run: bash .github/scripts/assert-no-duplicate-rows-selftest.sh
+
+      # One of these tests fails if a script or program reads the machine's own
+      # name, which would then end up in a committed record.
+      - name: Sweep library tests
+        working-directory: dev_field_efvm
+        run: python3 examples/_sweeplib/test_sweeplib.py
 
       - name: Test workspace (serial comm backend)
         working-directory: dev_field_efvm

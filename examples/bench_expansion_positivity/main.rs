@@ -39,6 +39,9 @@
 //!     --max-ft 3 --max-secs 600 --out examples/bench_expansion_positivity/results
 //! ```
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 mod exact;
 
 use std::time::Instant;
@@ -291,7 +294,7 @@ fn main() {
     );
     println!(
         "  host = {}   arch = {}",
-        std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "unknown".into()),
+        host_label::host_label(),
         std::env::consts::ARCH
     );
 
@@ -473,7 +476,7 @@ fn main() {
     out.push_str(&format!("  \"limiter\": \"{:?}\",\n", case.limiter));
     out.push_str(&format!(
         "  \"host\": \"{}\",\n  \"arch\": \"{}\",\n",
-        std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "unknown".into()),
+        host_label::host_label(),
         std::env::consts::ARCH
     ));
     out.push_str(&format!("  \"mach\": {},\n", json_num(case.mach)));

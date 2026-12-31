@@ -859,7 +859,7 @@ mod tests {
     //
     // The numbers below are that step's stencil — the cell and its six
     // axis-neighbour means — printed by the benchmark as a Rust literal at full
-    // f64 precision, on Elizabeths-Mac-Mini-2 / aarch64-apple-darwin, n_x = 96.
+    // f64 precision, on macos-arm64-b / aarch64-apple-darwin, n_x = 96.
     // They are committed in `examples/bench_expansion_positivity/results/
     // m5_t20__conserved.json` as well, under `face_violation.stencil`.
     //

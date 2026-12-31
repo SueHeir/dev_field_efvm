@@ -112,13 +112,13 @@ def main() -> int:
     hc = CASE / "out" / "hostcmp"
     if hc.exists():
         print("\nHOST-TO-HOST: the same superseded ny = 32 ladder re-run per machine")
-        print("  (committed = the predecessor's records, made on Elizabeths-Mac-Mini-2)")
+        print("  (committed = the predecessor's records, made on macos-arm64-b)")
         ks = [120, 240, 480, 960, 1920, 3840]
         sets = {}
         for d in sorted(hc.iterdir()):
             if d.is_dir() and (d / f"time_ny32_k{ks[0]:05d}.json").exists():
                 sets[d.name] = d
-        sets["committed(mini-2)"] = OLD
+        sets["committed(macos-arm64-b)"] = OLD
         sets["x86_64-linux"] = X86
         got = {}
         for name, d in sets.items():

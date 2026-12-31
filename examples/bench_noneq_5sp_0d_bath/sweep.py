@@ -25,6 +25,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import mac_host  # noqa: E402
+
 BENCH_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BENCH_DIR.parent.parent
 OUT_DIR = BENCH_DIR / "out"
@@ -78,13 +81,13 @@ def run_cmd(cmd, cwd=REPO_ROOT):
 
 
 def build_on_macs():
-    print("[sweep] building release binary on mini-1 and mini-2 in parallel...")
+    print("[sweep] building release binary on macos-arm64-a and macos-arm64-b in parallel...")
 
     def _build(host):
         cmd = [
             str(MAC_RUN),
             "--host",
-            host,
+            mac_host(host),
             "--",
             "cargo build --release --example bench_noneq_5sp_0d_bath",
         ]
@@ -92,7 +95,7 @@ def build_on_macs():
         return host, rc, out, err
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        futs = [pool.submit(_build, h) for h in ("mini-1", "mini-2")]
+        futs = [pool.submit(_build, h) for h in ("macos-arm64-a", "macos-arm64-b")]
         for fut in concurrent.futures.as_completed(futs):
             host, rc, out, err = fut.result()
             print(f"[sweep] build {host}: exit={rc}")

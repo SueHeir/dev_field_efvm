@@ -12,7 +12,7 @@ Order of operations is the point of this script, not a detail:
      coarsest grid) — and print its wall clock and per-step cost. Everything
      else is sized from that number. If a single 1-D case were genuinely slow,
      that measurement is the finding and the matrix is not launched.
-  3. Build **once per host**, then split the matrix across mini-1 and mini-2
+  3. Build **once per host**, then split the matrix across macos-arm64-a and macos-arm64-b
      with `--no-sync` so the two Macs work at once and no two jobs rsync into
      the same remote tree.
   4. Gate with the Rust binary; then recompute every error, band, shock
@@ -38,6 +38,9 @@ import time
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import mac_host  # noqa: E402
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -51,12 +54,12 @@ RESULTS = CASE / "results.json"
 BIN = "riemann_suite"
 CFG_REL = "examples/bench_riemann_suite/config.toml"
 MAC_RUN = Path.home() / "projects/fleet/bin/mac-run"
-HOSTS = ["mini-1", "mini-2"]
+HOSTS = ["macos-arm64-a", "macos-arm64-b"]
 # How long to wait for a free Mac slot before giving that host up. mac-run's own
 # default is 7200 s, which on a fleet where other agents hold all 4 slots on both
 # Macs means a 20-second matrix can block for two hours. A bounded wait plus the
 # local fallback below is the difference between "the Macs were busy, here are
-# the numbers from elizabeth-hpc, host recorded" and no result at all.
+# the numbers from linux-x86_64, host recorded" and no result at all.
 MAC_WAIT = 600
 
 
@@ -303,7 +306,7 @@ def build_once_per_host(use_mac: bool) -> list[str]:
     ok = []
     for h in HOSTS:
         status(f"building once on {h} (waiting up to {MAC_WAIT} s for a slot)")
-        r = sh([str(MAC_RUN), "--host", h, "--wait", str(MAC_WAIT), "--",
+        r = sh([str(MAC_RUN), "--host", mac_host(h), "--wait", str(MAC_WAIT), "--",
                 f"cargo build --release --example {BIN}"])
         if r.returncode == 0:
             ok.append(h)
@@ -348,7 +351,7 @@ def run_anchor(hosts: list[str]) -> dict:
         cmd = ["bash", "-c",
                f"./target/release/examples/{BIN} {CFG_REL} --anchor --out-dir {odir}"]
     else:
-        cmd = [str(MAC_RUN), "--host", h, "--no-sync", "--wait", str(MAC_WAIT),
+        cmd = [str(MAC_RUN), "--host", mac_host(h), "--no-sync", "--wait", str(MAC_WAIT),
                "--pull", odir, "--",
                f"./target/release/examples/{BIN} {CFG_REL} --anchor --out-dir {odir}"]
     t0 = time.time()
@@ -375,7 +378,7 @@ def run_anchor(hosts: list[str]) -> dict:
 def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
     """Run the Rust gate on whichever host actually has the binary.
 
-    `--mac` builds once per Mac and nowhere else, so elizabeth-hpc has no
+    `--mac` builds once per Mac and nowhere else, so linux-x86_64 has no
     `riemann_suite` to gate with. Starting a second release build here would
     starve the box -- fleet policy is that release builds go through a queue or
     a Mac -- so the gate runs where the binary already is. That mac-run call
@@ -400,13 +403,13 @@ def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
     status(f"gating on {h}: no release binary here, and the worktree sync carries "
            f"out/*.json up to the host that built one")
     return subprocess.run(
-        [str(MAC_RUN), "--host", h, "--quiet", "--wait", str(MAC_WAIT), "--",
+        [str(MAC_RUN), "--host", mac_host(h), "--quiet", "--wait", str(MAC_WAIT), "--",
          f"./target/release/examples/{BIN} {CFG_REL} --gate"],
         cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
 
 XPLAT = "xplat_summary.json"
-XPLAT_SUMMARY = "reference/xplat_mac_vs_hpc.json"
+XPLAT_SUMMARY = "reference/xplat_mac_vs_linux.json"
 # How many significant digits a case JSON records per field (`{:.12e}` in
 # main.rs). A cross-platform comparison cannot resolve anything finer than this,
 # so the claim written into the README is bounded by it rather than being called
@@ -540,7 +543,7 @@ def run_matrix(cases, hosts: list[str], per_host: int) -> None:
         if host == "local":
             cmd = ["bash", "-c", inner]
         else:
-            cmd = [str(MAC_RUN), "--host", host, "--no-sync", "--wait", str(MAC_WAIT),
+            cmd = [str(MAC_RUN), "--host", mac_host(host), "--no-sync", "--wait", str(MAC_WAIT),
                    "--pull", odir, "--", inner]
         status(f"batch {tag} -> {host}: {[f'{t}:{s}:{n}' for t, s, n in batch]}")
         procs.append((tag, host, subprocess.Popen(cmd, cwd=ROOT)))
@@ -1068,7 +1071,7 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
           "This same anchor case — same binary, same host, same `N` — was "
           "measured three times while this file was being produced and came out "
           "at **0.0101 s, 0.0062 s and 0.0056 s** (93.6, 57.2 and 52.2 us/step). "
-          "That near-2x spread is machine load: elizabeth-hpc was carrying "
+          "That near-2x spread is machine load: linux-x86_64 was carrying "
           "~24 other fleet agents. The conclusion the goal needed is robust to "
           "it by three orders of magnitude — a 1-D case costs milliseconds and "
           "the matrix costs tens of seconds, against a 3 h budget — but no "
@@ -1461,16 +1464,16 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w("The third attempt at this goal measured something that would produce "
       "exactly the recorded symptom. Across 2026-12-05T07:11-07:45 both Mac "
       "minis were saturated by the ~24 other agents in the fleet — `mac-run "
-      "--status` reported `mini-1 active=5/4` (over its own stated maximum) and "
-      "`mini-2 active=4/4` — and every `mac-run` call this sweep makes either "
+      "--status` reported `macos-arm64-a active=5/4` (over its own stated maximum) and "
+      "`macos-arm64-b active=4/4` — and every `mac-run` call this sweep makes either "
       "blocked to its ceiling or was killed outright:")
     w("")
     w("| call | `--wait` given | outcome | wall |")
     w("|---|---|---|---|")
-    w("| build on `mini-1` | 600 s | got a slot, built from sccache | 2 s |")
-    w("| build on `mini-2` | 600 s | `rc=-15`, SIGTERM, never got a slot | 449 s |")
-    w("| anchor on `mini-1` (`--no-sync`) | 600 s | `rc=75`, *no free slot within 600 s* | 608 s |")
-    w("| build on `mini-1` (retry) | 2700 s | `rc=-15`, SIGTERM at 313 s | 313 s |")
+    w("| build on `macos-arm64-a` | 600 s | got a slot, built from sccache | 2 s |")
+    w("| build on `macos-arm64-b` | 600 s | `rc=-15`, SIGTERM, never got a slot | 449 s |")
+    w("| anchor on `macos-arm64-a` (`--no-sync`) | 600 s | `rc=75`, *no free slot within 600 s* | 608 s |")
+    w("| build on `macos-arm64-a` (retry) | 2700 s | `rc=-15`, SIGTERM at 313 s | 313 s |")
     w("")
     w("Two things in that table are worth separating. The `rc=75` row is "
       "`mac-run` behaving exactly as documented: it waited out its ceiling and "
@@ -1515,9 +1518,9 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
       "and discarded every line written while the remote jobs ran.")
     w("")
     w("The measured cost of that: in the first reproduction run of this suite "
-      "the committed `STATUS` file lost the `mini-2` build attempt entirely — "
-      "both the \"building once on mini-2\" line and the "
-      "`build on mini-2 failed, rc=-15 (that host is dropped)` line that "
+      "the committed `STATUS` file lost the `macos-arm64-b` build attempt entirely — "
+      "both the \"building once on macos-arm64-b\" line and the "
+      "`build on macos-arm64-b failed, rc=-15 (that host is dropped)` line that "
       "explained why the whole matrix then ran on one Mac. Those lines reached "
       "stdout and *only* stdout. A reader of the artifact would have seen a "
       "single-host run with no record of why. **No measurement was affected** — "
@@ -1608,8 +1611,8 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
           "for the two-Mac `--no-sync` split, and the harness does implement it "
           "(`sweep.py --mac`, one build per host, one `out/<tag>` per batch) — "
           "it was exercised on this benchmark by the earlier reproduction "
-          "recorded in `reference/xplat_mac_vs_hpc.json`, which ran 21 cases on "
-          "`Elizabeths-Mac-Mini` and 19 on `Elizabeths-Mac-Mini-2`. It could "
+          "recorded in `reference/xplat_mac_vs_linux.json`, which ran 21 cases on "
+          "`macos-arm64-a` and 19 on `macos-arm64-b`. It could "
           "not be re-run for *this* file: both minis were saturated by the rest "
           "of the fleet and every `mac-run` call either timed out or was killed "
           "(the table under *Why this goal failed twice* has the measured "
@@ -1679,7 +1682,7 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
     w(f"    {CFG_REL} --anchor")
     w("")
     w("# 2. the whole matrix, gate, recompute, replot, regenerate this README")
-    w("#    $BENCH_PYTHON is ~/.venvs/bench/bin/python on elizabeth-hpc; the system")
+    w("#    $BENCH_PYTHON is ~/.venvs/bench/bin/python on linux-x86_64; the system")
     w("#    python3 there has neither numpy nor matplotlib.")
     w("$BENCH_PYTHON examples/bench_riemann_suite/sweep.py          # local, serial")
     w("$BENCH_PYTHON examples/bench_riemann_suite/sweep.py --mac    # across both Mac minis")
@@ -1705,7 +1708,7 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
       "to write this README if any of those disagree with the Rust gate.")
     w("")
     w("The gate itself runs wherever the binary is. After `--mac` there is no "
-      "release binary on elizabeth-hpc, so `sweep.py` gates on the Mac that built "
+      "release binary on linux-x86_64, so `sweep.py` gates on the Mac that built "
       "one, through a *syncing* `mac-run` — that sync is what carries `out/*.json` "
       "up for the gate to read. With a local binary present it gates locally. "
       "Either way the transcript below is the gate's own output, not a Python "

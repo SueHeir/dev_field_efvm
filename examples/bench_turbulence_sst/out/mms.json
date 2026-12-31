@@ -1,6 +1,6 @@
 {
 "case": "mms_and_positivity",
-"host": "Elizabeths-Mac-Mini-2",
+"host": "macos-arm64-b",
 "arch": "aarch64-macos",
 "wall_secs": 0.0054,
 "h": [6.250000000000e-2, 3.125000000000e-2, 1.562500000000e-2, 7.812500000000e-3],

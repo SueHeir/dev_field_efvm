@@ -34,25 +34,25 @@ All pass bands were declared in [`sweep.py`](sweep.py) and committed before runn
 
 | Case | Description | Grids / Mode | Host (`aarch64-macos`) | Headline Result |
 |---|---|---|---|---|
-| **Case 1 (`mms`)** | MMS spatial convergence of coupled SST diffusion + production + destruction + cross-diffusion + stiff positivity stress test ($\omega_0 = 10^{10}$) | $N_y \in \{16, 32, 64, 128\}$ | `mini-2` (`Elizabeths-Mac-Mini-2`) | $p_k = 1.9986$, $p_\omega = 1.9986$ (band $\ge 1.90$), `positivity_ok = true` |
-| **Case 2a (`flatplate_L1..L3`)** | NASA TMR 2DZP flat plate ($M=0.2, Re/L=5\times 10^6, L=2, T_\infty=300\text{ K}$, Sutherland, adiabatic wall $x\in[0,2]$, upstream symmetry $x\in[-0.333, 0]$), exact nested TMR grids | `35x25`, `69x49`, `137x97` (`SST-Vm`) + `69x49` (`SST-2003m`) | `mini-1`, `mini-2` | Monotone convergence $C_f(0.97)$ err: $8.90\% \to 2.91\% \to \mathbf{0.66\%}$ (band $\le 5\%$); $C_D$ err $\mathbf{0.62\%}$ (band $\le 6\%$); $C_f(x)$ L2 err $\mathbf{0.81\%}$ (band $\le 6\%$); `SST-2003m` vs `SST-Vm` $0.45\%$ |
-| **Case 2b (`flatplate_wf`)** | Same NASA TMR 2DZP flow on a coarse wall-function grid ($y^+_1 \approx 36$) with `WallFunction` vs coarse `IntegrateToWall` negative control | `68x32` ($y^+_1 = 36.25$) | `mini-2` | `wf_on`: $C_f(0.97)$ err $\mathbf{1.47\%}$ (band $\le 12\%$), $C_D$ err $0.38\%$; `wf_off` control: $32.78\%$ error |
-| **Case 3 (`mixing_layer_L1..L3`)** | 2-D planar turbulent free shear layer (Delville 1994 / Pope §5.4.2 conditions: $U_1=41.54, U_2=22.40\text{ m/s}, \lambda=0.2993$, $d=\infty \implies F_1=F_2=0$); run instead of ASJ because cylindrical SST transport/production/diffusion is not yet coupled to `cfd_axisym` | `48x40`, `96x80`, `144x120` | `mini-2` | Grid-converged $C_\omega = \frac{1}{\lambda}\frac{d\delta_\omega}{dx} = \mathbf{0.1568}$ on all 3 grids (band $[0.13, 0.21]$); self-similar profile collapse L2 $= \mathbf{0.0033}$ (band $\le 0.05$) |
+| **Case 1 (`mms`)** | MMS spatial convergence of coupled SST diffusion + production + destruction + cross-diffusion + stiff positivity stress test ($\omega_0 = 10^{10}$) | $N_y \in \{16, 32, 64, 128\}$ | `macos-arm64-b` | $p_k = 1.9986$, $p_\omega = 1.9986$ (band $\ge 1.90$), `positivity_ok = true` |
+| **Case 2a (`flatplate_L1..L3`)** | NASA TMR 2DZP flat plate ($M=0.2, Re/L=5\times 10^6, L=2, T_\infty=300\text{ K}$, Sutherland, adiabatic wall $x\in[0,2]$, upstream symmetry $x\in[-0.333, 0]$), exact nested TMR grids | `35x25`, `69x49`, `137x97` (`SST-Vm`) + `69x49` (`SST-2003m`) | `macos-arm64-a`, `macos-arm64-b` | Monotone convergence $C_f(0.97)$ err: $8.90\% \to 2.91\% \to \mathbf{0.66\%}$ (band $\le 5\%$); $C_D$ err $\mathbf{0.62\%}$ (band $\le 6\%$); $C_f(x)$ L2 err $\mathbf{0.81\%}$ (band $\le 6\%$); `SST-2003m` vs `SST-Vm` $0.45\%$ |
+| **Case 2b (`flatplate_wf`)** | Same NASA TMR 2DZP flow on a coarse wall-function grid ($y^+_1 \approx 36$) with `WallFunction` vs coarse `IntegrateToWall` negative control | `68x32` ($y^+_1 = 36.25$) | `macos-arm64-b` | `wf_on`: $C_f(0.97)$ err $\mathbf{1.47\%}$ (band $\le 12\%$), $C_D$ err $0.38\%$; `wf_off` control: $32.78\%$ error |
+| **Case 3 (`mixing_layer_L1..L3`)** | 2-D planar turbulent free shear layer (Delville 1994 / Pope §5.4.2 conditions: $U_1=41.54, U_2=22.40\text{ m/s}, \lambda=0.2993$, $d=\infty \implies F_1=F_2=0$); run instead of ASJ because cylindrical SST transport/production/diffusion is not yet coupled to `cfd_axisym` | `48x40`, `96x80`, `144x120` | `macos-arm64-b` | Grid-converged $C_\omega = \frac{1}{\lambda}\frac{d\delta_\omega}{dx} = \mathbf{0.1568}$ on all 3 grids (band $[0.13, 0.21]$); self-similar profile collapse L2 $= \mathbf{0.0033}$ (band $\le 0.05$) |
 
 ### Detailed per-run table
 
 | Run ID | Mesh | Stop | Steps | Wall [s] | Host | Key measured values |
 |---|---|---|---:|---:|---|---|
-| `mms` | $N_y=16\dots 128$ | `complete` | — | 0.01 | `mini-2` (`Elizabeths-Mac-Mini-2`) | $p_k = 1.9986$, $p_\omega = 1.9986$, `positivity_ok = true` |
-| `flatplate_L1_sst_vm` | $34\times 24$ (TMR `35x25`) | `complete` | 88,001 | 177.6 | `mini-2` (`Elizabeths-Mac-Mini-2`) | $C_f(0.97) = 2.4513\times 10^{-3}$ ($-8.90\%$), $C_D = 2.5932\times 10^{-3}$, $y^+_1 = 0.725$ |
-| `flatplate_L2_sst_vm` | $68\times 48$ (TMR `69x49`) | `complete` | 28,001 | 347.1 | `mini-1` (`Elizabeths-Mac-Mini`) | $C_f(0.97) = 2.6123\times 10^{-3}$ ($-2.91\%$; between FUN3D $2.6095$ & CFL3D $2.6262$), $C_D = 2.7652\times 10^{-3}$, $y^+_1 = 0.362$ |
-| `flatplate_L2_sst_2003m` | $68\times 48$ (TMR `69x49`) | `complete` | 28,001 | 345.4 | `mini-2` (`Elizabeths-Mac-Mini-2`) | $C_f(0.97) = 2.6006\times 10^{-3}$ ($0.45\%$ vs `SST-Vm`), $C_D = 2.7533\times 10^{-3}$, $y^+_1 = 0.362$ |
-| `flatplate_L3_sst_vm` | $136\times 96$ (TMR `137x97`) | `complete` | 40,001 | 1922.5 | `mini-2` (`Elizabeths-Mac-Mini-2`) | $C_f(0.97) = 2.6729\times 10^{-3}$ ($-0.66\%$ vs finest, $+0.30\%$ vs CFL3D `137x97`), $C_D = 2.8312\times 10^{-3}$ ($-0.62\%$), $C_f$ L2 $= 0.81\%$, $y^+_1 = 0.182$ |
-| `flatplate_wf_on` | $68\times 32$ (wall-func) | `complete` | 51,001 | 283.1 | `mini-2` (`Elizabeths-Mac-Mini-2`) | $C_f(0.97) = 2.6513\times 10^{-3}$ ($-1.47\%$), $C_D = 2.8380\times 10^{-3}$ ($-0.38\%$), $y^+_1 = 36.25$ |
-| `flatplate_wf_off` | $68\times 32$ (control) | `complete` | 37,001 | 194.6 | `mini-2` (`Elizabeths-Mac-Mini-2`) | $C_f(0.97) = 1.8088\times 10^{-3}$ ($-32.78\%$ error), $y^+_1 = 30.05$ |
-| `mixing_layer_L1` | $48\times 40$ | `wall_cap` | 70,440 | 300.0 | `mini-2` (`Elizabeths-Mac-Mini-2`) | $d\delta_\omega/dx = 0.04695$, $C_\omega = 0.1568$, `last_ddw_rel = 5.1e-4` |
-| `mixing_layer_L2` | $96\times 80$ | `wall_cap` | 43,135 | 900.0 | `mini-2` (`Elizabeths-Mac-Mini-2`) | $d\delta_\omega/dx = 0.04694$, $C_\omega = 0.1568$ |
-| `mixing_layer_L3` | $144\times 120$ | `wall_cap` | 27,545 | 1500.0 | `mini-2` (`Elizabeths-Mac-Mini-2`) | $d\delta_\omega/dx = 0.04694$, $C_\omega = 0.1568$, self-sim L2 $= 0.0033$ |
+| `mms` | $N_y=16\dots 128$ | `complete` | — | 0.01 | `macos-arm64-b` | $p_k = 1.9986$, $p_\omega = 1.9986$, `positivity_ok = true` |
+| `flatplate_L1_sst_vm` | $34\times 24$ (TMR `35x25`) | `complete` | 88,001 | 177.6 | `macos-arm64-b` | $C_f(0.97) = 2.4513\times 10^{-3}$ ($-8.90\%$), $C_D = 2.5932\times 10^{-3}$, $y^+_1 = 0.725$ |
+| `flatplate_L2_sst_vm` | $68\times 48$ (TMR `69x49`) | `complete` | 28,001 | 347.1 | `macos-arm64-a` | $C_f(0.97) = 2.6123\times 10^{-3}$ ($-2.91\%$; between FUN3D $2.6095$ & CFL3D $2.6262$), $C_D = 2.7652\times 10^{-3}$, $y^+_1 = 0.362$ |
+| `flatplate_L2_sst_2003m` | $68\times 48$ (TMR `69x49`) | `complete` | 28,001 | 345.4 | `macos-arm64-b` | $C_f(0.97) = 2.6006\times 10^{-3}$ ($0.45\%$ vs `SST-Vm`), $C_D = 2.7533\times 10^{-3}$, $y^+_1 = 0.362$ |
+| `flatplate_L3_sst_vm` | $136\times 96$ (TMR `137x97`) | `complete` | 40,001 | 1922.5 | `macos-arm64-b` | $C_f(0.97) = 2.6729\times 10^{-3}$ ($-0.66\%$ vs finest, $+0.30\%$ vs CFL3D `137x97`), $C_D = 2.8312\times 10^{-3}$ ($-0.62\%$), $C_f$ L2 $= 0.81\%$, $y^+_1 = 0.182$ |
+| `flatplate_wf_on` | $68\times 32$ (wall-func) | `complete` | 51,001 | 283.1 | `macos-arm64-b` | $C_f(0.97) = 2.6513\times 10^{-3}$ ($-1.47\%$), $C_D = 2.8380\times 10^{-3}$ ($-0.38\%$), $y^+_1 = 36.25$ |
+| `flatplate_wf_off` | $68\times 32$ (control) | `complete` | 37,001 | 194.6 | `macos-arm64-b` | $C_f(0.97) = 1.8088\times 10^{-3}$ ($-32.78\%$ error), $y^+_1 = 30.05$ |
+| `mixing_layer_L1` | $48\times 40$ | `wall_cap` | 70,440 | 300.0 | `macos-arm64-b` | $d\delta_\omega/dx = 0.04695$, $C_\omega = 0.1568$, `last_ddw_rel = 5.1e-4` |
+| `mixing_layer_L2` | $96\times 80$ | `wall_cap` | 43,135 | 900.0 | `macos-arm64-b` | $d\delta_\omega/dx = 0.04694$, $C_\omega = 0.1568$ |
+| `mixing_layer_L3` | $144\times 120$ | `wall_cap` | 27,545 | 1500.0 | `macos-arm64-b` | $d\delta_\omega/dx = 0.04694$, $C_\omega = 0.1568$, self-sim L2 $= 0.0033$ |
 
 ---
 
@@ -81,10 +81,10 @@ All NASA TMR reference files and nested flat-plate grid edge coordinates are com
 
 1. **Axisymmetric Subsonic Jet (ASJ) not run:** While `cfd_axisym` (inviscid $r$–$z$ Euler) and `cfd_solver::axisym_viscous` (laminar axisymmetric viscous/conductive operator) are now merged on `main`, `cfd_turbulence` does not yet implement axisymmetric cylindrical SST transport, cylindrical turbulent diffusion $\frac{1}{r}\partial_r(r \mu_{\text{eff}} \partial_r \phi)$, or axisymmetric strain/vorticity invariants ($v_r/r$ terms) coupled to `AxisymmetricMesh`. Per the goal specification, the free-shear validation was therefore conducted on the **2-D planar turbulent mixing layer** ($d = \infty$, outer SST / $k$–$\varepsilon$ mode). Coupling `cfd_turbulence` to `cfd_axisym` and adding NASA TMR ASJ (`jetsubsonic_val.html`) is a follow-up goal.
 2. **Mixing-layer runs hit `wall_cap` rather than strict `rel_tol = 1e-6`:** Although `C_omega = 0.1568` is grid-converged to 4 significant digits across `L1`–`L3` and `L3` self-similar collapse is `0.0033`, the low-Mach ($M \approx 0.12$) explicit acoustic CFL on the mixing layer left `stop_reason = wall_cap` (with `last_ddw_rel ~ 5e-4` on `L1`). Low-Mach preconditioning or implicit pseudo-time stepping would drive the residual to $10^{-10}$ rapidly.
-3. **Finer TMR grids (`273x193`, `545x385`) not run:** On the explicit solver, `L3 (137x97)` took 32 min on `mini-2` and already reached $0.66\%$ of the `545x385` reference; `273x193` (~4× cells, ~2× smaller wall spacing) would exceed the per-goal wall budget without implicit line relaxation.
+3. **Finer TMR grids (`273x193`, `545x385`) not run:** On the explicit solver, `L3 (137x97)` took 32 min on `macos-arm64-b` and already reached $0.66\%$ of the `545x385` reference; `273x193` (~4× cells, ~2× smaller wall spacing) would exceed the per-goal wall budget without implicit line relaxation.
 4. **Wall-function thermal law:** `WallTreatment::WallFunction` injects $\mu_{\text{eff},w}$ via the ghost cell so wall shear $\tau_w$ is exact and adiabatic walls have $q_w = 0$. For *isothermal* high-Mach turbulent walls at $y^+ \gg 1$, a dedicated Kader (1981) / Jayatilleke thermal wall function should be added before relying on coarse-grid turbulent heat flux.
 5. **Compressible extensions untested against hypersonic SWBLI:** `CompressibleExtensions` (`dilatation_dissipation`, `isotropic_normal_stress`) are implemented and unit-tested, and kept **off by default** as specified; validation against Mach 5 turbulent SWBLI (Schülein 2006 / NASA TMR) is a follow-up goal.
-6. **Note on Mac mini host failure during sweep:** `mini-1` hit `No space left on device (os error 28)` mid-sweep (after completing `flatplate_L2_sst_vm`), so `mixing_layer_L1..L3` were run on `mini-2`.
+6. **Note on Mac mini host failure during sweep:** `macos-arm64-a` hit `No space left on device (os error 28)` mid-sweep (after completing `flatplate_L2_sst_vm`), so `mixing_layer_L1..L3` were run on `macos-arm64-b`.
 
 ---
 
@@ -96,9 +96,9 @@ A 3-D quarter-domain subsonic free round-jet verification check (`bench_turbulen
 
 | Run | Mesh | `pope_round_jet` | Steps | Wall [s] | Host | $u_c(8D)/U_e$ | $u_c(10D)/U_e$ | $S = dr_{1/2}/dx$ ($6\text{--}10D$) |
 |---|---|---|---:|---:|---|---:|---:|---:|
-| `round_jet_pope_off_L1` | `48x18x18` | `false` | 7,250 | 362.5 | `Elizabeths-Mac-Mini-2` | `0.6966` | `0.5458` | `0.1035` |
-| `round_jet_pope_on_L1` | `48x18x18` | `true` | 7,000 | 245.3 | `Elizabeths-Mac-Mini` | `0.8072` | `0.6637` | `0.0618` |
-| `round_jet_pope_off_L2` | `60x24x24` | `false` | 8,750 | 629.1 | `Elizabeths-Mac-Mini` | `0.7029` | `0.5491` | `0.1054` |
-| `round_jet_pope_on_L2` | `60x24x24` | `true` | 7,250 | 487.7 | `Elizabeths-Mac-Mini` | `0.8231` | `0.6727` | `0.0614` |
+| `round_jet_pope_off_L1` | `48x18x18` | `false` | 7,250 | 362.5 | `macos-arm64-b` | `0.6966` | `0.5458` | `0.1035` |
+| `round_jet_pope_on_L1` | `48x18x18` | `true` | 7,000 | 245.3 | `macos-arm64-a` | `0.8072` | `0.6637` | `0.0618` |
+| `round_jet_pope_off_L2` | `60x24x24` | `false` | 8,750 | 629.1 | `macos-arm64-a` | `0.7029` | `0.5491` | `0.1054` |
+| `round_jet_pope_on_L2` | `60x24x24` | `true` | 7,250 | 487.7 | `macos-arm64-a` | `0.8231` | `0.6727` | `0.0614` |
 
 **Findings:** Standard SST (`pope_round_jet = false`) exhibits the expected round-jet over-spreading ($u_c(8D)/U_e = 0.697\text{--}0.703$, below the empirical $0.72\text{--}0.77$ band of Wygnanski & Fiedler 1969 / Hussein et al. 1994 / Pope 2000; far-field $S(8\text{--}12D) \approx 0.107$ vs empirical $0.094\text{--}0.096$). Enabling exact untuned Pope (1978) $C_{\varepsilon 3} = 0.79$ eliminates over-spreading and raises $u_c(8D)/U_e$ by $+0.11\text{--}0.12$ (to $0.807\text{--}0.823$, slightly over-correcting relative to $0.72\text{--}0.77$ because Menter SST's outer branch uses $\sigma_{\omega 2} = 0.856$ rather than standard $k$–$\varepsilon$'s $\sigma_\varepsilon = 1.30$). Raw JSON records are committed in `out/round_jet_pope_{off,on}_L{1,2}.json`.

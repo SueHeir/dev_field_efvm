@@ -1,4 +1,4 @@
-# host=mini-2 (Elizabeths-Mac-Mini-2, aarch64-apple-darwin, release)
+# host=macos-arm64-b (macos-arm64-b, aarch64-apple-darwin, release)
 # Gate 2: Taylor-Maccoll cone in r-z
 # M_inf = 8  theta_c = 30 deg  gamma = 1.4  inviscid  flux = muscl_hllc
 # hoop source: ON

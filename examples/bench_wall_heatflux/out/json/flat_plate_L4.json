@@ -17,7 +17,7 @@
 "steps": 127000,
 "rel_residual": 1.152479613833e-4,
 "stop_reason": "complete",
-"host": "Elizabeths-Mac-Mini",
+"host": "macos-arm64-a",
 "arch": "aarch64-macos",
 "wall_secs": 6989.3874,
 "window_re_min": 4000.0,

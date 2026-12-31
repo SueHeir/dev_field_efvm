@@ -77,7 +77,7 @@
 //!   moving bodies). Immersed-body cells record `NaN` for all other fields so
 //!   mirrored ghost states never skew colour scales.
 //! * `meta`: carries plate title, `host` (`MAC_RUN_HOST` on Mac minis, else
-//!   local hostname), `arch`, and `created_unix`.
+//!   `<os>-<arch>`), `arch`, and `created_unix`.
 //!
 //! # Two-layer non-perturbation gate
 //!
@@ -85,7 +85,7 @@
 //!    final `CfdState` as raw bit patterns with vs without `MovieWriterPlugin`.
 //! 2. `examples/_sweeplib/movie_gate.py` runs real bench cases twice (recorded
 //!    vs unrecorded) and diffs every output file byte-for-byte (skipping only
-//!    wall-clock/host lines). Both layers passed on `Elizabeths-Mac-Mini`
+//!    wall-clock/host lines). Both layers passed on `macos-arm64-a`
 //!    (`aarch64-apple-darwin`) on 2026-12-05.
 //!
 //! # Cadence
@@ -299,25 +299,13 @@ pub struct MovieMeta {
 impl MovieMeta {
     /// Title plus the host this process is running on.
     ///
-    /// `MAC_RUN_HOST` is recorded when present (that is the Mac mini's own
-    /// name, which is the host that did the arithmetic) and `host` otherwise
-    /// falls back to `HOSTNAME`/`hostname`. The architecture triple comes from
+    /// `host` is [`crate::bench::host_name`]: `MAC_RUN_HOST` when present (the
+    /// label of the Mac that did the arithmetic), else `<os>-<arch>`. The
+    /// architecture triple comes from
     /// `std::env::consts`, so an aarch64-apple-darwin movie is never mistaken
     /// for an x86_64-linux one — the fleet's rule for any number off a Mac.
     pub fn new(title: impl Into<String>) -> Self {
-        let host = std::env::var("MAC_RUN_HOST")
-            .or_else(|_| std::env::var("HOSTNAME"))
-            .ok()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| {
-                std::process::Command::new("hostname")
-                    .output()
-                    .ok()
-                    .and_then(|o| String::from_utf8(o.stdout).ok())
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "unknown-host".to_string())
-            });
+        let host = crate::bench::host_name();
         let arch = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
         let created = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

@@ -126,7 +126,7 @@ def run_build() -> None:
 def run_sweep(levels: list[int]) -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     selected = [c for c in CASES if c[2] in levels]
-    # Launch independent pairs concurrently across mini-1 and mini-2.
+    # Launch independent pairs concurrently across macos-arm64-a and macos-arm64-b.
     procs: list[tuple[str, subprocess.Popen]] = []
     for name, pope, lvl, max_secs, max_steps in selected:
         rel_out = f"examples/bench_axisym_subsonic_jet/out/{name}.json"

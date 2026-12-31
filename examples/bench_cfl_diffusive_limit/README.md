@@ -108,8 +108,7 @@ solver runs is conduction-limited and the limit is linear in `1/Pr`.
 ## 3. What is gated (four checks, one band each)
 
 All four are in `diffusive_gate.rs`, run by both binaries, written to
-`results_gate.json`. Measured on `Elizabeths-Mac-Mini` (mini-1,
-aarch64-apple-darwin, release), 2 ms wall against a 30 s cap.
+`results_gate.json`. Measured on `macos-arm64-a` (aarch64-apple-darwin, release), 2 ms wall against a 30 s cap.
 
 | | claim | band | measured | verdict |
 |---|---|---|---|---|
@@ -163,10 +162,10 @@ pre-2026-12-05 formula deliberately.
 **The probe.** 3000 steps per probe (a mode amplifying by 1.005 grows 10^6 over
 that), blow-up declared at `|u| > 100 U_wall` or any non-finite state, 12
 geometric bisections of `cfl` on `[1/64, 4]` resolving it to 1.4e-3 relative.
-14 probes per arm, 4 arms, 153 s on mini-1 (aarch64-apple-darwin, release) and
-159 s on mini-2 — and **every bisected digit is identical on the two hosts**
-(`runs/2026-12-05-mini1-gate-and-bisection.log` and
-`runs/2026-12-05-mini2-gate-and-bisection-rerun.log`; only `wall_secs` and the
+14 probes per arm, 4 arms, 153 s on macos-arm64-a (aarch64-apple-darwin, release) and
+159 s on macos-arm64-b — and **every bisected digit is identical on the two hosts**
+(`runs/2026-12-05-macos-arm64-a-gate-and-bisection.log` and
+`runs/2026-12-05-macos-arm64-b-gate-and-bisection-rerun.log`; only `wall_secs` and the
 host name differ in `results.json`). Same architecture and same toolchain, so
 that is a reproducibility statement about the machine and the run, not about
 cross-platform floating point, which is untested here.
@@ -226,12 +225,12 @@ edited by this change — the moves are recorded here as findings.
 
 Whole-suite evidence, all on this branch:
 
-- `cargo test --release --workspace`: **rc 0**, 29 s, mini-2 (aarch64-apple-darwin).
+- `cargo test --release --workspace`: **rc 0**, 29 s, macos-arm64-b (aarch64-apple-darwin).
 - `validation/run.sh smoke` (the every-push set): **ALL VALIDATIONS PASSED**,
-  151 s, mini-2 — and it runs `bench_cfl_diffusive_gate`, which is how the new
+  151 s, macos-arm64-b — and it runs `bench_cfl_diffusive_gate`, which is how the new
   gate is known to be in that set rather than merely declared to be.
 - `tools/registry.py check` and `ci/assert-no-duplicate-rows.py`: rc 0,
-  elizabeth-hpc.
+  linux-x86_64.
 - Clippy at CI's pinned 1.96.1 with CI's exact allow list: rc 0 over
   `cfd_solver`, `cfd_eos`, `cfd_steady` (`--all-targets`) and over both binaries
   of this benchmark. The **whole-workspace** clippy command CI runs is red on
@@ -248,13 +247,13 @@ shared-registry merge is consistent. Full log:
 `runs/2026-12-05-rebase-onto-16c9302-reverification.log`.
 
 - `cargo test --release --workspace`: **rc 0, 284 passed, 0 failed**, 28 s,
-  mini-1.
-- `validation/run.sh smoke`: **ALL VALIDATIONS PASSED**, 120 s, mini-2; all four
+  macos-arm64-a.
+- `validation/run.sh smoke`: **ALL VALIDATIONS PASSED**, 120 s, macos-arm64-b; all four
   gates PASS with every band figure unchanged to the digits in §3.
-- The bisection re-run on the new base (mini-2, 144 s): diffed field-by-field
+- The bisection re-run on the new base (macos-arm64-b, 144 s): diffed field-by-field
   against the committed `results.json`, **50 leaf fields, 46 bit-identical, and
   the only 4 that differ are `wall_secs`**. That makes three runs of these four
-  arms (mini-1 153 s, mini-2 159 s, mini-2 144 s) agreeing on every bisected
+  arms (macos-arm64-a 153 s, macos-arm64-b 159 s, macos-arm64-b 144 s) agreeing on every bisected
   digit.
 - `sweep.py`: rc 0 PASS, and it regenerates **both committed plots
   byte-identically**.

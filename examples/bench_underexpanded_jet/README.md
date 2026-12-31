@@ -388,7 +388,7 @@ Stated honestly, and none of these are fixed by passing the gate.
    pressure ratios are run on relatively coarser orifices. `D_eff/D*` in the
    results table shows exactly how coarse.
 7. **Two different machines.** The uniform arm runs on a Mac mini (Apple M6,
-   aarch64) and the AMR arm on elizabeth-hpc (x86_64), because **p4est is not
+   aarch64) and the AMR arm on linux-x86_64 (x86_64), because **p4est is not
    installed on the Macs**. Gate 4 therefore compares across architectures;
    the agreement band of 5 % is far wider than any plausible floating-point
    difference, but the split is recorded rather than hidden. Every JSON carries
@@ -437,11 +437,11 @@ cargo run --release --features mpi_backend --bin underexpanded_jet -- \
 # the whole ladder: the uniform arm split across both Macs, the AMR arm local
 bash examples/bench_underexpanded_jet/run_uniform_arm.sh a   # on a Mac, 8 cases
 bash examples/bench_underexpanded_jet/run_uniform_arm.sh b   # on the other, 4
-bash examples/bench_underexpanded_jet/run_amr_arm.sh         # on elizabeth-hpc
-# (the two run_uniform_arm.sh halves are what `mac-run --host mini-1|mini-2`
+bash examples/bench_underexpanded_jet/run_amr_arm.sh         # on linux-x86_64
+# (the two run_uniform_arm.sh halves are what `mac-run --host macos-arm64-a|macos-arm64-b`
 #  was given; the header of that script has the exact invocation)
 
-# or, from elizabeth-hpc, let sweep.py dispatch both arms itself
+# or, from linux-x86_64, let sweep.py dispatch both arms itself
 python3 examples/bench_underexpanded_jet/sweep.py --run
 
 # re-derive every verdict and every plot from the committed JSON, anywhere
@@ -452,5 +452,5 @@ python3 examples/bench_underexpanded_jet/sweep.py
 `out/json/*.json`; nothing in the verdict path needs a solver, a Mac or p4est.
 The verdict table needs nothing but the standard library — if `matplotlib` is
 missing it prints the table, says `[plots skipped]` and still returns the right
-exit code. On elizabeth-hpc the interpreter that has `matplotlib` and `numpy` is
+exit code. On linux-x86_64 the interpreter that has `matplotlib` and `numpy` is
 `~/.venvs/bench/bin/python`, which is what regenerated the committed plots.

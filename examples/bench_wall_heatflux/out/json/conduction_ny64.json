@@ -6,7 +6,7 @@
 "time": 9.165451650217e-1,
 "rel_residual": 9.728921550023e-11,
 "stop_reason": "complete",
-"host": "Elizabeths-Mac-Mini",
+"host": "macos-arm64-a",
 "arch": "aarch64-macos",
 "wall_secs": 52.2384,
 "q_exact": -1.415074647887e5,

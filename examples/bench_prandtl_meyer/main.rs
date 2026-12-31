@@ -86,6 +86,9 @@
 //!     --max-secs 1500 --out examples/bench_prandtl_meyer/results
 //! ```
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 mod pm;
 
 use std::time::Instant;
@@ -390,7 +393,7 @@ fn main() {
     );
     println!(
         "  host = {}   arch = {}",
-        std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "unknown".into()),
+        host_label::host_label(),
         std::env::consts::ARCH
     );
 
@@ -946,7 +949,7 @@ fn main() {
 "#,
         label = case.label,
         kind = case.kind,
-        host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "unknown".into()),
+        host = host_label::host_label(),
         arch = std::env::consts::ARCH,
         limiter = case.limiter,
         gamma = json_num(GAMMA),

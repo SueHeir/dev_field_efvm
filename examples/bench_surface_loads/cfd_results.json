@@ -9,7 +9,7 @@
   "tau_drift": [2.93733940679999999e-6, 4.43798963940000020e-6, 5.69292900669999960e-6, 7.68537536289999995e-6],
   "wall_secs": [1.07370000000000005e2, 3.56060999999999979e2, 8.65941000000000031e2, 3.06911499999999978e3],
   "mach_max": [5.29009999999999966e-2, 5.31430000000000027e-2, 5.32649999999999998e-2, 5.33900000000000000e-2],
-  "hosts": ["Elizabeths-Mac-Mini", "Elizabeths-Mac-Mini", "Elizabeths-Mac-Mini", "Elizabeths-Mac-Mini"],
+  "hosts": ["macos-arm64-a", "macos-arm64-a", "macos-arm64-a", "macos-arm64-a"],
   "targets": ["aarch64-macos", "aarch64-macos", "aarch64-macos", "aarch64-macos"],
   "min_t_final_over_tau": 8.00001299999999915e0,
   "min_t_final_over_tau_band": 7.90000000000000036e0,

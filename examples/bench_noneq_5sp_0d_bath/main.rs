@@ -11,6 +11,9 @@
 //! - `n02_air_4000k`, `n02_air_6000k`, `n02_air_10000k`
 //! - `n02_air_6000k_sdirk2`, `n02_air_6000k_soa`
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use std::env;
 use std::fs;
 use std::path::PathBuf;
@@ -25,9 +28,7 @@ use field_efvm_noneq::{
 };
 
 fn host_and_arch() -> (String, String) {
-    let host = env::var("MAC_RUN_HOST")
-        .or_else(|_| env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "unknown".to_string());
+    let host = host_label::host_label();
     let arch = format!("{}-{}", env::consts::ARCH, env::consts::OS);
     (host, arch)
 }

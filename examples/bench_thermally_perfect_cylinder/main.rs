@@ -15,6 +15,9 @@
 //!   - Billig, F. S. (1967). *Shock-Wave Shapes Around Spherical- and
 //!     Cylindrical-Nosed Bodies*, JSR 4(6):822-823.
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -594,14 +597,7 @@ fn main() {
     field_efvm_solver::record_unusable_states(&mut app);
     app.prepare();
 
-    let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| {
-        std::process::Command::new("hostname")
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .map(|s| s.trim().to_string())
-            .unwrap_or_else(|| "unknown".into())
-    });
+    let host = host_label::host_label();
     let arch = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
     let t_ft = (X_HI_R - X_LO_R) * CYL_RADIUS / aref.u_inf;
     let sample_offset = 1.5 * dx;

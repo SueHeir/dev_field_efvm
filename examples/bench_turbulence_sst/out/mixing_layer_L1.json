@@ -6,7 +6,7 @@
 "rel_residual": 9.592509725163e-1,
 "last_ddw_rel": 5.110936659066e-4,
 "stop_reason": "wall_cap",
-"host": "Elizabeths-Mac-Mini-2",
+"host": "macos-arm64-b",
 "arch": "aarch64-macos",
 "wall_secs": 300.0008,
 "u1": 41.540000,

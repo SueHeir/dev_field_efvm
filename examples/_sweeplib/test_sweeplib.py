@@ -13,6 +13,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shlex
 import signal
 import stat
@@ -66,6 +67,8 @@ from pathlib import Path
 
 def main() -> int:
     argv = sys.argv[1:]
+    if argv == ["--status"]:
+        return 0  # lists no host, so every label is passed on unchanged
     host = "unknown"
     no_sync = False
     pulls = []
@@ -353,7 +356,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         stale_path = sweep.json_dir / "case_pass_steps.json"
         stale_path.write_text(json.dumps({"verdict": FAIL, "stale": True}) + "\n")
 
-        rc = sweep.main(["--run", "--hosts", "mini-1,mini-2", "--per-host", "2"])
+        rc = sweep.main(["--run", "--hosts", "macos-arm64-a,macos-arm64-b", "--per-host", "2"])
         self.assertEqual(rc, 0)
 
         invs = self._assert_all_runs_used_no_sync(expected_count=3)
@@ -376,7 +379,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         self.assertEqual(classify(recs["case_pass_tout"]), PASS)
         self.assertEqual(classify(recs["case_fail_breach"]), FAIL)
         for rec in recs.values():
-            self.assertIn(rec["host"], {"mini-1", "mini-2"})
+            self.assertIn(rec["host"], {"macos-arm64-a", "macos-arm64-b"})
             self.assertTrue(rec["target"])
 
     def test_interrupted_subprocess_writes_no_result_stub_without_partial_json(
@@ -422,7 +425,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
 
         def run_sweep() -> None:
             outcome["rc"] = sweep.main(
-                ["--run", "--hosts", "mini-1,mini-2", "--per-host", "2"]
+                ["--run", "--hosts", "macos-arm64-a,macos-arm64-b", "--per-host", "2"]
             )
 
         thread = threading.Thread(target=run_sweep)
@@ -514,7 +517,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
             build_bins=["dummy_bin"],
         )
 
-        rc = sweep.main(["--run", "--hosts", "mini-1", "--per-host", "3"])
+        rc = sweep.main(["--run", "--hosts", "macos-arm64-a", "--per-host", "3"])
         self.assertEqual(rc, 0)
 
         invs = self._assert_all_runs_used_no_sync(expected_count=3)
@@ -575,7 +578,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
             build_bins=["dummy_bin"],
         )
 
-        rc = sweep.main(["--run", "--hosts", "mini-1", "--per-host", "1"])
+        rc = sweep.main(["--run", "--hosts", "macos-arm64-a", "--per-host", "1"])
         self.assertEqual(rc, 1)
 
         self._assert_all_runs_used_no_sync(expected_count=1)
@@ -624,7 +627,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         )
 
         # Simulate a stale committed JSON uploaded by `--build` on the remote host.
-        remote_stale = self.remote_root / "mini-1" / sweep.json_rel(case)
+        remote_stale = self.remote_root / "macos-arm64-a" / sweep.json_rel(case)
         remote_stale.parent.mkdir(parents=True, exist_ok=True)
         remote_stale.write_text(
             json.dumps(
@@ -642,7 +645,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         direct_cmd = sweep.remote_command(case)
         self.assertIn(f"rm -f -- {shlex.quote(sweep.json_rel(case))}", direct_cmd)
 
-        rc = sweep.main(["--run", "--hosts", "mini-1", "--per-host", "1"])
+        rc = sweep.main(["--run", "--hosts", "macos-arm64-a", "--per-host", "1"])
         self.assertEqual(rc, 1)
 
         rec = json.loads((sweep.json_dir / "case_stale_remote.json").read_text())
@@ -686,7 +689,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
             return real_replace(src, dst)
 
         with mock.patch("sweeplib.os.replace", side_effect=spy_replace):
-            rc = sweep.main(["--run", "--hosts", "mini-1", "--per-host", "1"])
+            rc = sweep.main(["--run", "--hosts", "macos-arm64-a", "--per-host", "1"])
 
         self.assertEqual(rc, 1)
         jpath = sweep.json_dir / "case_protected_stub.json"
@@ -709,7 +712,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         self.assertEqual(rec["stop_reason"], "no_json_rc_3")
         self.assertEqual(rec["id"], "case_protected_stub")
         self.assertEqual(rec["case"], "stub_group")
-        self.assertEqual(rec["host"], "mini-1")
+        self.assertEqual(rec["host"], "macos-arm64-a")
         self.assertEqual(rec["harness_rc"], 3)
         self.assertTrue(rec["gated"])
         self.assertEqual(rec["mach"], 6.0)
@@ -758,7 +761,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         self.assertIn(f"timeout -k 10 {10 + sweeplib.TIMEOUT_GRACE}", capped_cmd)
         self.assertIn(f"gtimeout -k 10 {10 + sweeplib.TIMEOUT_GRACE}", capped_cmd)
 
-        rc = sweep.main(["--run", "--hosts", "mini-1", "--per-host", "2"])
+        rc = sweep.main(["--run", "--hosts", "macos-arm64-a", "--per-host", "2"])
         self.assertEqual(rc, 0)
         recs = {r["id"]: r for r in sweep.load_json()}
         self.assertEqual(classify(recs["case_uncapped_zero"]), PASS)
@@ -834,7 +837,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         # Invalid CLI flags fail cleanly without IndexError/ZeroDivisionError/deadlock.
         for bad_cli in (
             ["--run", "--hosts", ""],
-            ["--run", "--hosts", "mini-1", "--per-host", "0"],
+            ["--run", "--hosts", "macos-arm64-a", "--per-host", "0"],
             ["--run", "--local", "--jobs", "0"],
             ["--anchor", "--hosts", "   "],
         ):
@@ -848,7 +851,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             sweep.stage_run([], 1, None)
         with self.assertRaises(ValueError):
-            sweep.stage_run(["mini-1"], 0, None)
+            sweep.stage_run(["macos-arm64-a"], 0, None)
         with self.assertRaises(ValueError):
             sweep.stage_run_local(0, None)
         with self.assertRaises(ValueError):
@@ -873,7 +876,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         )
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            rc = incomplete_sweep.main(["--anchor", "--hosts", "mini-1"])
+            rc = incomplete_sweep.main(["--anchor", "--hosts", "macos-arm64-a"])
         self.assertEqual(rc, 1)
         self.assertIn("refusing to extrapolate", out.getvalue())
         self.assertNotIn("projected wall clock", out.getvalue())
@@ -896,7 +899,7 @@ class SweepLibIntegrationTests(unittest.TestCase):
         )
         out2 = io.StringIO()
         with contextlib.redirect_stdout(out2):
-            rc2 = complete_sweep.main(["--anchor", "--hosts", "mini-1"])
+            rc2 = complete_sweep.main(["--anchor", "--hosts", "macos-arm64-a"])
         self.assertEqual(rc2, 0)
         self.assertIn("projected wall clock", out2.getvalue())
 
@@ -944,6 +947,58 @@ class SweepLibIntegrationTests(unittest.TestCase):
             os.utime(new, (2, 2))
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(sweeplib.not_rewritten(before), ["new.json"])
+
+
+class TestHostNames(unittest.TestCase):
+    def label(self, given, system="Linux", machine="x86_64"):
+        env = {"MAC_RUN_HOST": given, "HOSTNAME": "private-name"}
+        with mock.patch.dict(os.environ, env), \
+                mock.patch("platform.node", return_value="private-name"), \
+                mock.patch("platform.system", return_value=system), \
+                mock.patch("platform.machine", return_value=machine):
+            return sweeplib.host_label()
+
+    def test_the_label_is_the_given_one_or_the_platform(self):
+        self.assertEqual(self.label("node-a"), "node-a")
+        self.assertEqual(self.label(""), "linux-x86_64")
+        self.assertEqual(self.label("", "Darwin", "arm64"), "macos-arm64")
+
+    def test_mac_run_gets_the_name_that_its_status_lists(self):
+        with tempfile.TemporaryDirectory() as d:
+            fake = Path(d) / "mac-run"
+            _write_executable(
+                fake,
+                "print('node-x   macos-arm64-a  OK    active=0/4 load=1.0 free=50G')\n"
+                "print('node-y   macos-arm64-b  DOWN  active=-/4 load= free=G')\n",
+            )
+            with mock.patch.object(sweeplib, "MAC_RUN", fake), \
+                    mock.patch.dict(sweeplib._MAC_HOSTS, clear=True):
+                self.assertEqual(sweeplib.mac_host("macos-arm64-a"), "node-x")
+                self.assertEqual(sweeplib.mac_host("macos-arm64-b"), "node-y")
+                self.assertEqual(sweeplib.mac_host("macos-arm64-c"), "macos-arm64-c")
+                self.assertEqual(sweeplib.mac_host("auto"), "auto")
+
+
+class TestNoMachineName(unittest.TestCase):
+    """Only the host label may say where a record was made."""
+
+    READS = re.compile(r"hostname|nodename|getfqdn|platform\.(node|uname)\b|uname\(\)\[1\]"
+                       r"|\buname +(-[a-z]*[an]|--(all|nodename))", re.I)
+    ALLOWED = {"test_sweeplib.py"}  # fakes a machine name
+
+    def test_no_script_or_program_reads_the_machine_name(self):
+        root = Path(__file__).resolve().parents[2]
+        found, seen = [], 0
+        for path in (p for d in ("examples", "crates", "tests", ".github")
+                     for p in (root / d).rglob("*")):
+            if path.suffix not in (".py", ".rs", ".sh", ".c") or path.name in self.ALLOWED:
+                continue
+            seen += 1
+            for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+                if self.READS.search(line):
+                    found.append(f"{path.relative_to(root)}:{n}: {line.strip()}")
+        self.assertGreater(seen, 0)
+        self.assertEqual(found, [], "use the host label instead")
 
 
 if __name__ == "__main__":

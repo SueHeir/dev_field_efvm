@@ -36,7 +36,7 @@ INDEX=examples/VALIDATION.md
 BAK=$(mktemp -d)
 trap 'rm -rf "$BAK"' EXIT
 fails=0
-echo "host=$(hostname)  python=$($PY -V 2>&1 | tail -1)"
+echo "host=${MAC_RUN_HOST:-$(uname -s | sed 's/Darwin/macos/;s/Linux/linux/')-$(uname -m)}  python=$($PY -V 2>&1 | tail -1)"
 
 # A clean tree first: the index must already be what the fragments generate,
 # or every control below would pass for the wrong reason.

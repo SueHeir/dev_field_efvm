@@ -19,7 +19,7 @@
   "l3_positivity": false,
   "stop_reason": "nonphysical",
   "wall_s": 0.415464459,
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64",
   "id": "vtx_ausm_m0.03_n160",
   "arm": "vortex",

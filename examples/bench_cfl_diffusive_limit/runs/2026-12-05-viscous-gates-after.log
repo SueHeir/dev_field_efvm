@@ -1,5 +1,5 @@
-[mac-run] all slots busy on mini-1 mini-2 (max 4 each); waiting...
-[mac-run] host=mini-1 slot=4/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit
+[mac-run] all slots busy on macos-arm64-a macos-arm64-b (max 4 each); waiting...
+[mac-run] host=macos-arm64-a slot=4/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit
 [mac-run] synced worktree in 0s
   0.266    1.56198    1.56055
   0.297    1.67131    1.66992
@@ -32,8 +32,8 @@ test poiseuille_profile_matches_analytic_parabola ... ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
 
 POISEUILLE_RC=0
-HOST=Elizabeths-Mac-Mini
-[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
+HOST=macos-arm64-a
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (~/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
 [1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.72s
 [1m[92m     Running[0m `target/release/cylinder_drag_validation examples/cylinder_drag_validation/config.toml`
 # Schäfer–Turek 1996 DFG-2D-1 cylinder drag (ghost-cell IBM)
@@ -63,4 +63,4 @@ HOST=Elizabeths-Mac-Mini
 #   first 1.0108e-2 at step 200  ->  last 1.8456e-4 at step 14600
 VALIDATION: PASS  (Cd = 5.6564 vs 5.5795, 1.38% <= 5.0%; ptp 0.28% <= 2.0%; Cl diagnostic 0.0127)
 CYL_RC=0
-[mac-run] exit=0 host=mini-1 wall=607s
+[mac-run] exit=0 host=macos-arm64-a wall=607s

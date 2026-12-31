@@ -35,6 +35,9 @@
 //! is **bitwise** the `rhs` that `field_efvm_solver::assemble_viscous` writes, so there
 //! is no doubt that the thing measured is the shipped operator.
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 mod field;
 
 use field_efvm_eos::{IdealGas, Viscosity};
@@ -589,7 +592,7 @@ fn main() {
         "  bands: fitted order [{FITTED_ORDER_MIN}, {FITTED_ORDER_MAX}], \
          finest pair [{FINEST_PAIR_ORDER_MIN}, {FINEST_PAIR_ORDER_MAX}], monotone required"
     );
-    println!("  host: {}", std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into()));
+    println!("  host: {}", host_label::host_label());
     println!();
 
     // ── Non-vacuity: the analytic reference's own algebra ────────────────────
@@ -904,7 +907,7 @@ fn main() {
     writeln!(
         j,
         "  \"host\": {},",
-        json_str(&std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into()))
+        json_str(&host_label::host_label())
     )
     .unwrap();
     writeln!(

@@ -4,7 +4,7 @@
 #   $1 = tree to build and run in
 #   $2 = output directory
 # Needs mpirun and a p4est install on P4EST_PREFIX. The Mac minis have no
-# p4est, so this one runs on elizabeth-hpc.
+# p4est, so this one runs on linux-x86_64.
 set -u
 source "$HOME/projects/.build-env"
 export P4EST_PREFIX="$HOME/.local/p4est-validation"

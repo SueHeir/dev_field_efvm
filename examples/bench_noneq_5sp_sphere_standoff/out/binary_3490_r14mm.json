@@ -1,6 +1,6 @@
 {
 "case": "binary_3490_r14mm",
-"host": "Elizabeths-Mac-Mini-2",
+"host": "macos-arm64-b",
 "arch": "aarch64-macos",
 "n_ranks": 1,
 "wall_s": 230.116706,

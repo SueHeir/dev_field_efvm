@@ -40,6 +40,9 @@
 //! The two cases are independent, which is the point: `sweep.py` launches them
 //! on the two Mac minis at once and then reduces and gates.
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -410,15 +413,7 @@ fn write_case(dir: &Path, stem: &str, n: usize, r: &CaseResult, ex: &Exact, cfl:
     std::fs::write(dir.join(format!("{stem}.json")), j).expect("cannot write case json");
 }
 
-fn host() -> String {
-    std::process::Command::new("hostname")
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".into())
-}
+use host_label::host_label as host;
 
 struct Loaded {
     x: Vec<f64>,

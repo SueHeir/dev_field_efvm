@@ -6,8 +6,8 @@
     "mac2"
   ],
   "hosts": [
-    "Elizabeths-Mac-Mini",
-    "Elizabeths-Mac-Mini-2"
+    "macos-arm64-a",
+    "macos-arm64-b"
   ],
   "ladder": [
     8,

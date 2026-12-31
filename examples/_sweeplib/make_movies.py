@@ -30,6 +30,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sweeplib import mac_host  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 MAC_RUN = Path.home() / "projects" / "fleet" / "bin" / "mac-run"
@@ -211,7 +214,7 @@ def remote_script(args) -> str:
 def stage_run(args) -> int:
     cmd = [str(MAC_RUN)]
     if args.host:
-        cmd += ["--host", args.host]
+        cmd += ["--host", mac_host(args.host)]
     if args.slots:
         cmd += ["--slots", str(args.slots)]
     cmd += ["--wait", str(args.wait)]

@@ -1,6 +1,6 @@
 """Cross-architecture diff of this bench's two committed record trees.
 
-`out/json/` is the aarch64-macos sweep (mini-1 + mini-2); `out/json-linux-x86_64/`
+`out/json/` is the aarch64-macos sweep (macos-arm64-a + macos-arm64-b); `out/json-linux-x86_64/`
 is the same 22 cases from the earlier x86_64-linux run. Every gated metric and
 every verdict is compared. Reads committed JSON only -- no solver, no network.
 

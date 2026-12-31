@@ -80,14 +80,14 @@ check is not PASS.
 
 | mode | ny | dy [m] | dt [s] | steps | max rel vel err | tau_lo rel err | tau_hi rel err | max all-face tau dev | host | arch | wall [s] |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| exact | 64 | 1.562500e-02 | 9.4271e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 6.072e-15 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
-| exact | 128 | 7.812500e-03 | 3.8157e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 1.301e-14 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
-| exact | 256 | 3.906250e-03 | 1.3552e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 2.689e-14 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
-| exact | 512 | 1.953125e-03 | 4.2645e-07 | 1 | 0.000e+00 | +0.000e+00 | -1.102e-13 | 1.102e-13 | Elizabeths-Mac-Mini-2 | aarch64-macos | 0.0 |
-| relax | 32 | 3.125000e-02 | 2.0593e-05 | 123005 | 9.472e-12 | -2.955e-11 | +3.071e-11 | 3.071e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 10.4 |
-| relax | 64 | 1.562500e-02 | 9.4271e-06 | 268698 | 9.646e-12 | -2.974e-11 | +3.171e-11 | 3.171e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 59.8 |
-| relax | 128 | 7.812500e-03 | 3.8157e-06 | 663836 | 1.013e-11 | -3.156e-11 | +3.655e-11 | 3.655e-11 | Elizabeths-Mac-Mini-2 | aarch64-macos | 242.4 |
-| relax | 256 | 3.906250e-03 | 1.3552e-06 | 1869125 | 6.907e-11 | -1.573e-10 | +3.244e-10 | 3.244e-10 | Elizabeths-Mac-Mini-2 | aarch64-macos | 1501.0 |
+| exact | 64 | 1.562500e-02 | 9.4271e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 6.072e-15 | macos-arm64-b | aarch64-macos | 0.0 |
+| exact | 128 | 7.812500e-03 | 3.8157e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 1.301e-14 | macos-arm64-b | aarch64-macos | 0.0 |
+| exact | 256 | 3.906250e-03 | 1.3552e-06 | 1 | 0.000e+00 | +0.000e+00 | +8.674e-16 | 2.689e-14 | macos-arm64-b | aarch64-macos | 0.0 |
+| exact | 512 | 1.953125e-03 | 4.2645e-07 | 1 | 0.000e+00 | +0.000e+00 | -1.102e-13 | 1.102e-13 | macos-arm64-b | aarch64-macos | 0.0 |
+| relax | 32 | 3.125000e-02 | 2.0593e-05 | 123005 | 9.472e-12 | -2.955e-11 | +3.071e-11 | 3.071e-11 | macos-arm64-b | aarch64-macos | 10.4 |
+| relax | 64 | 1.562500e-02 | 9.4271e-06 | 268698 | 9.646e-12 | -2.974e-11 | +3.171e-11 | 3.171e-11 | macos-arm64-b | aarch64-macos | 59.8 |
+| relax | 128 | 7.812500e-03 | 3.8157e-06 | 663836 | 1.013e-11 | -3.156e-11 | +3.655e-11 | 3.655e-11 | macos-arm64-b | aarch64-macos | 242.4 |
+| relax | 256 | 3.906250e-03 | 1.3552e-06 | 1869125 | 6.907e-11 | -1.573e-10 | +3.244e-10 | 3.244e-10 | macos-arm64-b | aarch64-macos | 1501.0 |
 
 ### Fitted spatial order over the relax ladder — reported, not gated
 
@@ -701,13 +701,13 @@ cargo run --release --bin bench_viscous_couette -- \
 Every case takes `--max-seconds` and writes its own JSON with a `stop_reason`,
 so a cut-short case is recorded as such and is never reported as a PASS.
 `out/json/*.json` are committed; `--plot` needs nothing else — except
-matplotlib, which on `elizabeth-hpc` is in `~/.venvs/bench`
+matplotlib, which on `linux-x86_64` is in `~/.venvs/bench`
 (`~/.venvs/bench/bin/python examples/bench_viscous_analytic/sweep.py --plot`);
 the system `python3` has none, and `--gate` deliberately needs none at all.
 
 **How the committed evidence was actually produced, 2026-12-05.** The committed
-JSONs are the **fourth** full run of the ladder, all eight cases on **mini-2**
-(`Elizabeths-Mac-Mini-2`, aarch64-apple-darwin, release, built there with
+JSONs are the **fourth** full run of the ladder, all eight cases on **macos-arm64-b**
+(aarch64-apple-darwin, release, built there with
 `rc=0`), made with this branch rebased onto `main` at **`10ed87a`** — today's
 `main`, 23 commits ahead of the `7666d5a` the third run was measured on.
 
@@ -730,13 +730,13 @@ preserving.** All **eight** JSONs came back **bit-identical** to the third
 run's committed copies, field by field over the flattened JSON — including
 every one of the `ny + 1` per-face `τ` values at each of the four `exact`
 levels — with the **only** differing field anywhere being `wall_seconds`.
-Not `host` this time, because both runs were on mini-2; literally nothing but
+Not `host` this time, because both runs were on macos-arm64-b; literally nothing but
 the clock. Every case reported `stop_reason = complete`. So the clippy rewrite
 of the viscous operator's loops changed no gated number by one bit, and that
 is now recorded rather than assumed.
 
-mini-1 was unusable again — `mac-run --status` reported
-`mini-1 BAD cargo -V failed/hung: timeout`, the wedged-launcher condition the
+macos-arm64-a was unusable again — `mac-run --status` reported
+`macos-arm64-a BAD cargo -V failed/hung: timeout`, the wedged-launcher condition the
 `mac-fleet` skill documents — so the fan-across-both-Macs split was not
 available and the ladder was run on the one healthy Mac, which is what the
 goal asks for ("run the ladder on a Mac mini").
@@ -759,19 +759,18 @@ controlling terminal, which ran 1501 s to `exit=0` and pulled its JSON. **Four
 attempts at that one case, three of them killed by signals that had nothing to
 do with the simulation.** The gate refusing to pass on a stub JSON through all
 of it is the behaviour being recorded here.
-mini-1 was unusable that afternoon — `mac-run --status` reported
-`mini-1 BAD cargo -V failed/hung: timeout`, the wedged-launcher condition the
+macos-arm64-a was unusable that afternoon — `mac-run --status` reported
+`macos-arm64-a BAD cargo -V failed/hung: timeout`, the wedged-launcher condition the
 `mac-fleet` skill documents — so the fan-across-both-Macs split was not
 available and the ladder was run on the one healthy Mac, which is what the
 goal asks for ("run the ladder on a Mac mini").
 
-The **third** run, for the record, was all eight cases on mini-2 with the
+The **third** run, for the record, was all eight cases on macos-arm64-b with the
 branch rebased onto `main` at `7666d5a`. The **second** run was made after the
 rebase onto `main` at `d642334` (which adds `cfd_steady` and touches no `cfd_*` viscous code —
 `git diff 3d62e40..d642334 -- crates/cfd_solver/src/lib.rs` is empty) and was
 split across both Macs, four cases each: `relax ny = 32/128` and `exact ny =
-128/512` on mini-2, `relax ny = 64/256` and `exact ny = 64/256` on **mini-1**
-(`Elizabeths-Mac-Mini`).
+128/512` on macos-arm64-b, `relax ny = 64/256` and `exact ny = 64/256` on **macos-arm64-a**.
 
 **Every gated number has now reproduced bit-identically four times.** Across
 two rebases and two host swaps, the eight JSONs differ from each other **only**
@@ -779,7 +778,7 @@ in `host`, `wall_seconds` and the two harness caps `max_seconds` — checked
 field by field over the flattened JSON, including all `ny + 1` per-face `τ`
 values at every level. In the third run the complete field-level diff against
 the second run's committed JSONs is exactly seven `host` lines
-(`Elizabeths-Mac-Mini` → `Elizabeths-Mac-Mini-2`) and eight `wall_seconds`
+(`macos-arm64-a` → `macos-arm64-b`) and eight `wall_seconds`
 lines, and nothing else: `relax ny = 64/128/256` and `exact ny = 64/256/512`
 changed machine and did not move by one bit, while wall clocks moved by up to
 −19 % (`relax ny = 256`: 1568 s → 1277 s) under different fleet load. That is a
@@ -788,8 +787,8 @@ nominally the same hardware, and it is why weakness (8) is about the *target
 triple* and not about the individual mini.
 
 The first run's own history is kept, because it is a harness lesson rather than
-a result. In that session mini-2 was slot-saturated by other fleet jobs and
-never freed one, so all eight cases ran on mini-1; three attempts at the two
+a result. In that session macos-arm64-b was slot-saturated by other fleet jobs and
+never freed one, so all eight cases ran on macos-arm64-a; three attempts at the two
 finest `relax` levels acquired a slot and were then killed by `SIGINT` /
 `SIGTERM` reaching `mac-run` from outside the benchmark (`mac-run: interrupted;
 stopping remote job`, `rc=130`), and both only completed once the same
@@ -803,7 +802,7 @@ were **not** reported as passes on the strength of the older JSON: `run_one`
 deletes a stale JSON before each case and writes a
 `stop_reason = "killed_by_harness_timeout"` stub when none comes back, so
 `--gate` returned **WITHHELD (fail=0 withheld=14)** and exited non-zero until
-both were genuinely re-run (foreground `mac-run --host mini-2 --no-sync`, each
+both were genuinely re-run (foreground `mac-run --host macos-arm64-b --no-sync`, each
 `exit=0` with its JSON pulled). The gate refusing to pass on missing evidence
 is the behaviour being recorded here.
 
@@ -815,7 +814,7 @@ agent's shell did **not** help, which rules out the second run's diagnosis.
 What correlates exactly is that an agent's own polling shell died at the same
 instant with exit 144. `mac-run` carries `trap on_signal INT TERM HUP` and
 announces `interrupted; stopping remote job` before exiting 130, so some other
-process on `elizabeth-hpc` is signalling processes **matched by name**: the
+process on `linux-x86_64` is signalling processes **matched by name**: the
 fleet tells every agent to "kill your remote runs before you finish", and a
 sibling agent doing that with a pattern as broad as `pkill -f mac-run` takes
 out every other agent's `mac-run` too — and any shell whose own command line
@@ -827,13 +826,13 @@ produce a `killed_by_harness_timeout` stub and a WITHHELD — and it is recorded
 as a FOLLOWUP rather than worked around in `sweep.py`.
 
 The rebased tree was also checked not to have broken anything else it shares a
-workspace with: `cargo test --release --workspace` on mini-2 gives **137
+workspace with: `cargo test --release --workspace` on macos-arm64-b gives **137
 passed, 0 failed, 3 ignored**. That figure is from the run made right after the
 rebase onto `7666d5a` — i.e. on exactly this tree — and was **not** re-measured
-during the third ladder run, because mini-2 had 4/4 slots held by other fleet
+during the third ladder run, because macos-arm64-b had 4/4 slots held by other fleet
 agents and the workspace test was dropped so the last outstanding ladder case
 could have the slot. `cargo build --release --bin bench_viscous_couette` on
-mini-2 is green (`rc=0`), which is what `--build` does and what the third run
+macos-arm64-b is green (`rc=0`), which is what `--build` does and what the third run
 did re-measure,
 and `validation/run.sh`'s new line — `sweep.py --gate` over the committed JSON,
 no compute — exits 0 with `[gate] verdict: PASS (fail=0 withheld=0)`.

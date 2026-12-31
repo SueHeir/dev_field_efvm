@@ -8,7 +8,7 @@ manifest_id = "equilibrium_air"
 table = "validations"
 label = '''[bench_equilibrium_air](bench_equilibrium_air/README.md)'''
 col2 = '''analytical + tabulated (NASA RP-1181 equilibrium-air EOS, M=4-15 Rankine-Hugoniot, NACA 1135 & NASA-9 controls)'''
-col3 = '''full (standalone driver, mini-1 aarch64-macos)'''
+col3 = '''full (standalone driver, macos-arm64-a aarch64-macos)'''
 evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_equilibrium_air/README.md (Elizabeths-Mac-Mini, aarch64-apple-darwin, release)."
+transcript_note = "Transcribed from examples/bench_equilibrium_air/README.md (macos-arm64-a, aarch64-apple-darwin, release)."
 result = '''**PASS (9/9 gates)** — NASA RP-1181 thermodynamic consistency, M=4-15 normal-shock Rankine-Hugoniot jumps, 1-D shock-tube positivity across HLLC/Rusanov/AUSM+-up, and viscous isothermal-wall heat flux.'''

@@ -187,7 +187,7 @@ Nothing else in `cfd_boundary` changed. In particular `SubsonicInflow` is owned
 by `cfd-efvm-subsonic-inflow-stagnation-bc` and is untouched here.
 
 The FIELD pin moves `8732e027 → 2d9e56c8` to pick up `HaloPeriodicity`. That
-bump and this predicate change were verified together on `mini-1`:
+bump and this predicate change were verified together on `macos-arm64-a`:
 `cargo build --release --workspace` clean, `cargo test --release --workspace`
 **215 tests passed, 0 failed, across 56 test binaries** — including the 15 in
 `cfd_boundary` (6 of them the new truth table). `cargo fmt --check` is red
@@ -495,7 +495,7 @@ and the domain's energy budget is short by the mismatch.
 `--mode seam` measures exactly that, with **no time integration inside the
 measurement**: it takes 160 steps to get the field off the analytic IC's special
 structure, then evaluates both copies of every seam face directly.
-`n = 16³`, `mini-1`:
+`n = 16³`, `macos-arm64-a`:
 
 | axis | seam faces | `max|ΔF_energy|` | relative | `max|Δτ|` |
 |---|---|---|---|---|

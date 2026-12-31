@@ -185,12 +185,7 @@ struct Output {
     history: Vec<(u64, f64)>,
 }
 
-/// Which machine produced this record.
-///
-/// `HOSTNAME` is a bash *shell* variable, not an exported environment variable,
-/// so it is absent under `bash script.sh` and every record written by the sweep
-/// scripts said "unknown". `/etc/hostname` is the reliable fallback on Linux;
-/// `mac-run` exports `MAC_RUN_HOST` when the run is on a Mac mini.
+/// The label of the machine that produced this record.
 use field_efvm_verify::case_runner::host as host_name;
 
 #[allow(clippy::too_many_arguments)]

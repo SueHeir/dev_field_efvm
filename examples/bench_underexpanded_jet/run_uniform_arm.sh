@@ -9,16 +9,16 @@
 # makes that explicit.
 #
 # This arm does NOT need p4est, so it builds on the default feature set. The AMR
-# arm (run_amr_arm.sh) does need p4est and therefore runs on elizabeth-hpc.
+# arm (run_amr_arm.sh) does need p4est and therefore runs on linux-x86_64.
 #
 # Usage, from the worktree root:
 #     bash examples/bench_underexpanded_jet/run_uniform_arm.sh a    # cheap half
 #     bash examples/bench_underexpanded_jet/run_uniform_arm.sh b    # costly half
 # or, to drive both Macs at once (what the recorded run did):
 #     MR=~/projects/fleet/bin/mac-run
-#     $MR --host mini-1 --wait 1200 --pull examples/bench_underexpanded_jet/out/json \
+#     $MR --host macos-arm64-a --wait 1200 --pull examples/bench_underexpanded_jet/out/json \
 #         -- "bash examples/bench_underexpanded_jet/run_uniform_arm.sh a" &
-#     $MR --host mini-2 --wait 1200 --pull examples/bench_underexpanded_jet/out/json \
+#     $MR --host macos-arm64-b --wait 1200 --pull examples/bench_underexpanded_jet/out/json \
 #         -- "bash examples/bench_underexpanded_jet/run_uniform_arm.sh b" &
 #     wait
 set -u
@@ -45,4 +45,4 @@ case "$HALF" in
   *) echo "usage: $0 [a|b]"; exit 64 ;;
 esac
 wait
-echo "UNIFORM ARM $HALF DONE on ${MAC_RUN_HOST:-$(hostname)}"
+echo "UNIFORM ARM $HALF DONE on ${MAC_RUN_HOST:-$(uname -s | sed 's/Darwin/macos/;s/Linux/linux/')-$(uname -m)}"

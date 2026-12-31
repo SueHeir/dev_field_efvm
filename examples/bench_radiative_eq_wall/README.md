@@ -13,7 +13,7 @@ All wall heat fluxes reported here are extracted directly through `cfd_solver::v
 
 ```bash
 python3 examples/bench_radiative_eq_wall/sweep.py --plan              # print 20-case matrix & pre-declared pass bands
-python3 examples/bench_radiative_eq_wall/sweep.py --build             # release build on mini-1 and mini-2 (or --local)
+python3 examples/bench_radiative_eq_wall/sweep.py --build             # release build on macos-arm64-a and macos-arm64-b (or --local)
 python3 examples/bench_radiative_eq_wall/sweep.py --run               # run 20 cases in parallel on Macs (or --local via qsub)
 uv run --with matplotlib python3 examples/bench_radiative_eq_wall/sweep.py --plot  # gate + regenerate plots
 ```

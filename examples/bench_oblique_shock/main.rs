@@ -75,6 +75,9 @@
 //!     --max-secs 70 --out examples/bench_oblique_shock/results
 //! ```
 //!
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 mod oblique;
 
 use std::time::Instant;
@@ -620,7 +623,7 @@ fn main() {
     );
     println!(
         "  host = {}   arch = {}",
-        std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "unknown".into()),
+        host_label::host_label(),
         std::env::consts::ARCH
     );
 
@@ -1038,7 +1041,7 @@ fn main() {
 }}
 "#,
         label = case.label,
-        host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "unknown".into()),
+        host = host_label::host_label(),
         arch = std::env::consts::ARCH,
         mach = json_num(case.mach),
         theta_deg = json_num(case.theta_deg),

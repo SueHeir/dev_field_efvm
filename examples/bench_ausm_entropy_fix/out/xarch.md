@@ -3,11 +3,11 @@
 Regenerate with `python3 examples/bench_ausm_entropy_fix/xarch.py > out/xarch.md`
 (reads the two committed record trees only -- no solver, no Mac, no network).
 
-* `out/json/`            -- 22 cases, **aarch64-macos**, mini-1 + mini-2, release,
+* `out/json/`            -- 22 cases, **aarch64-macos**, macos-arm64-a + macos-arm64-b, release,
   2026-12-05, dispatched by `sweep.py --run`. Release builds on both hosts
-  returned rc=0 (`out/log/build_mini-1.log`, `out/log/build_mini-2.log`).
+  returned rc=0 (`out/log/build_macos-arm64-a.log`, `out/log/build_macos-arm64-b.log`).
 * `out/json-linux-x86_64/` -- the same 22 cases, **x86_64-linux** on
-  elizabeth-hpc through the qsub build queue, from the earlier run made when
+  linux-x86_64 through the qsub build queue, from the earlier run made when
   both Macs were unavailable (`out/log/mac-run-build*.log`).
 
 Every gated metric on both architectures is **bit-identical**, and every one of
@@ -15,8 +15,8 @@ the 22 verdicts agrees. Two consequences worth stating:
 
 1. No verdict in this benchmark depends on the host or the architecture.
 2. The arm-3 control agreement is now **cross-host as well**: the unmodified
-   `bench_carbuncle_quirk` binary ran on mini-2 and this bench's replicate on
-   mini-1, and the two still agree on `Dmax` to all 13 printed digits. The
+   `bench_carbuncle_quirk` binary ran on macos-arm64-b and this bench's replicate on
+   macos-arm64-a, and the two still agree on `Dmax` to all 13 printed digits. The
    earlier run could only claim that same-host.
 
 Only `wall_seconds`, `host` and `target` differ between the trees. The Macs are

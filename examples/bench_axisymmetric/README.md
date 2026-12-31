@@ -87,7 +87,7 @@ the signature of round-off rather than of an `O(Δr)` source error. Full table i
 > **Correction, made by this pass.** Earlier versions of this file, of
 > `validation/manifest.toml` and of `examples/VALIDATION.md` quoted
 > `E = 2.74e-14` / `E_axis = 2.36e-14` and attributed them to an
-> `elizabeth-hpc`, `x86_64-linux` run. Those numbers are not the ones in the
+> `linux-x86_64`, `x86_64-linux` run. Those numbers are not the ones in the
 > committed `out/freestream.json`, and that run's artifact is not in the repo, so
 > they were not checkable; the artifact that *is* committed does not record its
 > host either. The quoted figures are therefore replaced by the committed
@@ -96,7 +96,7 @@ the signature of round-off rather than of an `O(Δr)` source error. Full table i
 > magnitude, so the verdict is unchanged — only its traceability is.
 >
 > One positive piece of evidence on provenance: re-running
-> `bench_axisym_freestream` on mini-2 against this branch merged onto `main`
+> `bench_axisym_freestream` on macos-arm64-b against this branch merged onto `main`
 > reproduces the committed `out/freestream.json` **digit-for-digit in all 16
 > cases**, which is what an `aarch64` artifact would do and is not what the
 > dropped `x86_64-linux` attribution would predict.
@@ -176,12 +176,12 @@ a PASS — it reports `stop_reason = wall_clock` and is WITHHELD.
 
 **Result: the ladder, run on the Mac minis.** Every case below is MUSCL-HLLC with
 the monotonized-central limiter, 6 free-stream flow-throughs at CFL 0.4, run as
-one `mac-run` job per case on **mini-1 / mini-2 (Apple M6, `aarch64-apple-darwin`,
+one `mac-run` job per case on **macos-arm64-a / macos-arm64-b (Apple M6, `aarch64-apple-darwin`,
 release)** with a per-case wall-clock cap (600 s at `nr = 40`, 1200–1800 s at
 `nr = 80`, 2400–3900 s at `nr = 160`), plus a **second pass** that re-ran the
-`nr = 160` rungs the first pass had not finished, on **mini-2 only**, with a
+`nr = 160` rungs the first pass had not finished, on **macos-arm64-b only**, with a
 5200 s (`M = 4`) / 5600 s (`M = 8`) cap — see *Where the runs ran* below for why
-mini-1 could not be used for it. No band and no physics was changed from
+macos-arm64-a could not be used for it. No band and no physics was changed from
 the declaration above; this was a run-and-record pass. `ord(·)` is
 `log₂(e(h)/e(h/2))` against the previous rung of the same `(M, θ_c)` column.
 
@@ -365,15 +365,15 @@ explained away, with two qualifications a reviewer should weigh:
 
 **Where the runs ran, and one host that was not usable.** The `nr = 40` and
 `nr = 80` rungs, and the `nr = 160` rungs of the `M = 2` column and of
-`M = 4`, `θ_c = 30°`, were measured on mini-1 and mini-2 in the first pass. For
-the second pass **mini-1 was not usable**: `mac-run`'s health probe reported
+`M = 4`, `θ_c = 30°`, were measured on macos-arm64-a and macos-arm64-b in the first pass. For
+the second pass **macos-arm64-a was not usable**: `mac-run`'s health probe reported
 `cargo -V failed/hung`, and a direct check showed this is not load — the box was
 idle at load 1.6 — but the failure `mac-run`'s probe exists to catch. Every
 *newly placed* user binary there hangs at `exec` with 0 % CPU and never emits a
 line (a trivial `nr = 16` case sat for 60 s at `0.00s user` and wrote nothing),
 while binaries already resident from earlier runs still ran. That is the wedged
 code-signing-daemon state, and it needs a reboot of that machine, which is not
-something this goal does. So every second-pass number is a **mini-2** number,
+something this goal does. So every second-pass number is a **macos-arm64-b** number,
 and wall-clock times are not comparable between the two passes to better than
 the contention each saw on a shared host.
 
@@ -404,7 +404,7 @@ also doing other work, with a 7200 s limit for every case. The table above and t
 cap (24 PASS, 1 FAIL). The 2 that did not are listed individually, with how far
 each got (`sweep.py` reports the same breakdown: `24 PASS, 1 FAIL, 2 WITHHELD (1 wall_clock, 1 not run)`):
 
-* `M = 8`, `θ_c = 20°`, `nr = 160` — **stopped by its 7200 s cap** on mini-2 (`aarch64-apple-darwin`, release) at `t = 0.6446` of `0.7500` (86 % of the declared march, 34 817 steps, 266 400 cells). Its partial numbers are in `out/cone_m8_t20_n160.json` with `stop_reason = wall_clock`; per the declared protocol a capped run is never a PASS, so it is WITHHELD and **not** counted above, and shown in parentheses in the table. At the measured rate (`1.29e6` cell-steps/s on Apple M6) the full march requires ~8 380 s (~2.33 CPU-hours serial).
+* `M = 8`, `θ_c = 20°`, `nr = 160` — **stopped by its 7200 s cap** on macos-arm64-b (`aarch64-apple-darwin`, release) at `t = 0.6446` of `0.7500` (86 % of the declared march, 34 817 steps, 266 400 cells). Its partial numbers are in `out/cone_m8_t20_n160.json` with `stop_reason = wall_clock`; per the declared protocol a capped run is never a PASS, so it is WITHHELD and **not** counted above, and shown in parentheses in the table. At the measured rate (`1.29e6` cell-steps/s on Apple M6) the full march requires ~8 380 s (~2.33 CPU-hours serial).
 * `M = 8`, `θ_c = 10°`, `nr = 160` — **not run.** See the cost arithmetic below.
 
 The arithmetic that decides this is worth writing down, because it is the reason
@@ -423,7 +423,7 @@ and a follow-up goal carries both remaining `M = 8`, `nr = 160` cases.
 
 **Cross-platform repeatability, for free.** The `M = 2` and `M = 4` `nr = 40`
 cases were re-run here on `aarch64-apple-darwin` having previously been measured
-on `x86_64-linux` (elizabeth-hpc). `M = 2`, `θ_c = 10°`, `nr = 40` reproduces
+on `x86_64-linux` (linux-x86_64). `M = 2`, `θ_c = 10°`, `nr = 40` reproduces
 `E_p = −0.01387`, `Δβ = −0.8105°`, spread `0.2185°`, `L1_smooth = 1.5019e-3` —
 identical to the committed Linux figures in every digit printed. So the FAIL
 being investigated is not a platform artefact, and nothing in this gate is

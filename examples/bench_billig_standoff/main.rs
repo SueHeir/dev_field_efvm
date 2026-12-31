@@ -83,6 +83,9 @@
 // that loses that behaviour.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use field_efvm_boundary::{
     BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow,
 };
@@ -769,14 +772,7 @@ fn main() {
     // The host is the first thing printed and the first column of every CSV: a
     // grid-convergence ladder is only a ladder if every rung came off the same
     // machine, and the only way a reader can check that is if every row says so.
-    let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| {
-        std::process::Command::new("hostname")
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .map(|s| s.trim().to_string())
-            .unwrap_or_else(|| "unknown".into())
-    });
+    let host = host_label::machine_label();
     let target = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
 
     println!("# Billig (1967) bow-shock standoff — 2-D cylinder, ghost-cell IBM");

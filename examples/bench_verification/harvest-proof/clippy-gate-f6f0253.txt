@@ -1,5 +1,5 @@
 # cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings (CI's exact flag set,
-# plus CI's four -A exceptions). 2026-12-05, elizabeth-hpc, base main @ f6f0253.
+# plus CI's four -A exceptions). 2026-12-05, linux-x86_64, base main @ f6f0253.
 # Pristine 'git clone --local' of main vs this branch.
 
 ## pristine main f6f0253

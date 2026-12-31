@@ -103,7 +103,7 @@
   "cases": {
     "nonaka_3160_rhoR17e4": {
       "case": "nonaka_3160_rhoR17e4",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 265.047733,
@@ -158,7 +158,7 @@
     },
     "nonaka_3190_rhoR4e4": {
       "case": "nonaka_3190_rhoR4e4",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 244.677315,
@@ -213,7 +213,7 @@
     },
     "nonaka_3490_rhoR4e4": {
       "case": "nonaka_3490_rhoR4e4",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 233.589396,
@@ -268,7 +268,7 @@
     },
     "nonaka_3850_rhoR1e4": {
       "case": "nonaka_3850_rhoR1e4",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 248.194252,
@@ -323,7 +323,7 @@
     },
     "lobb_4500_rhoR1e4": {
       "case": "lobb_4500_rhoR1e4",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 239.082114,
@@ -378,7 +378,7 @@
     },
     "lobb_5000_rhoR1e4": {
       "case": "lobb_5000_rhoR1e4",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 209.087433,
@@ -433,7 +433,7 @@
     },
     "lobb_6000_rhoR1e4": {
       "case": "lobb_6000_rhoR1e4",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 170.934741,
@@ -488,7 +488,7 @@
     },
     "frozen_3160": {
       "case": "frozen_3160",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 20.430466,
@@ -543,7 +543,7 @@
     },
     "frozen_3490": {
       "case": "frozen_3490",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 20.873326,
@@ -598,7 +598,7 @@
     },
     "frozen_3850": {
       "case": "frozen_3850",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 20.061961,
@@ -653,7 +653,7 @@
     },
     "frozen_4500": {
       "case": "frozen_4500",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 20.049861,
@@ -708,7 +708,7 @@
     },
     "frozen_5000": {
       "case": "frozen_5000",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 19.907799,
@@ -763,7 +763,7 @@
     },
     "frozen_6000": {
       "case": "frozen_6000",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 20.244857,
@@ -818,7 +818,7 @@
     },
     "binary_3490_r14mm": {
       "case": "binary_3490_r14mm",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 230.116706,
@@ -873,7 +873,7 @@
     },
     "grid_32": {
       "case": "grid_32",
-      "host": "Elizabeths-Mac-Mini",
+      "host": "macos-arm64-a",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 28.187429,
@@ -928,7 +928,7 @@
     },
     "grid_128": {
       "case": "grid_128",
-      "host": "Elizabeths-Mac-Mini",
+      "host": "macos-arm64-a",
       "arch": "aarch64-macos",
       "n_ranks": 4,
       "wall_s": 647.246147,
@@ -983,7 +983,7 @@
     },
     "flux_hllc_64": {
       "case": "flux_hllc_64",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 234.577302,
@@ -1038,7 +1038,7 @@
     },
     "flux_rusanov_64": {
       "case": "flux_rusanov_64",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 252.44813,
@@ -1093,7 +1093,7 @@
     },
     "mpi_np1": {
       "case": "mpi_np1",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 1,
       "wall_s": 20.604525,
@@ -1148,7 +1148,7 @@
     },
     "mpi_np2": {
       "case": "mpi_np2",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 2,
       "wall_s": 13.309166,
@@ -1203,7 +1203,7 @@
     },
     "mpi_np4": {
       "case": "mpi_np4",
-      "host": "Elizabeths-Mac-Mini-2",
+      "host": "macos-arm64-b",
       "arch": "aarch64-macos",
       "n_ranks": 4,
       "wall_s": 8.783192,

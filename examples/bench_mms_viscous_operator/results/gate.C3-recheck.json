@@ -1,7 +1,7 @@
 {
   "bench": "bench_mms_viscous_operator",
   "tag": "C3-recheck",
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "ladder": [8, 16, 32],
   "cases": ["trig3d-uniform", "taylor-green-uniform", "trig3d-stretched", "trig3d-stretched-sutherland"],
   "bands": {

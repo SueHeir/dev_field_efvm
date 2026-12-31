@@ -1,6 +1,6 @@
 bench_oblique_shock  label=ladder_m3_t20_n096  M=3  theta=20 deg  nx=96 ny=40  (3840 cells)
   exact: beta = 37.7636 deg   p2/p1 = 3.771257  rho2/rho1 = 2.418066  M2 = 1.994132   (theta_max = 34.073 deg at beta = 65.241 deg, theta/theta_max = 0.5870)
-  host = Elizabeths-Mac-Mini-2   arch = aarch64
+  host = macos-arm64-b   arch = aarch64
     step     200  t = 3.5775e-4 s (0.34 flow-throughs)  resid/resid0 = 5.073e-1  [0 s elapsed]
     step     400  t = 7.1550e-4 s (0.69 flow-throughs)  resid/resid0 = 3.119e-1  [1 s elapsed]
     step     600  t = 1.0733e-3 s (1.03 flow-throughs)  resid/resid0 = 1.448e-1  [2 s elapsed]

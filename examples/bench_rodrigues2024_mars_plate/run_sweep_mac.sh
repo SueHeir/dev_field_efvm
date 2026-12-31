@@ -5,7 +5,7 @@
 # = 18 runs, plus 2-D time-averaged field dumps on the finest (n=24) grid for
 # shock-structure comparison against Rodrigues et al. (2024) Fig. 3 PLIF images.
 #
-# Split into 4 balanced arms (a, b, c, d) so mini-1 and mini-2 can run
+# Split into 4 balanced arms (a, b, c, d) so macos-arm64-a and macos-arm64-b can run
 # concurrently across slots.
 #
 # Usage:

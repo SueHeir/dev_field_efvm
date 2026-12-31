@@ -10,7 +10,7 @@ All wall shear stresses $\tau_w$ and heat fluxes $q_{\text{lo}}, q_{\text{hi}}$ 
 
 ```bash
 python3 examples/bench_sutherland_couette/sweep.py --plan
-python3 examples/bench_sutherland_couette/sweep.py --build   # release build on mini-1 and mini-2
+python3 examples/bench_sutherland_couette/sweep.py --build   # release build on macos-arm64-a and macos-arm64-b
 python3 examples/bench_sutherland_couette/sweep.py --run     # parallel sweep via mac-run (or --run --local via qsub fallback)
 python3 examples/bench_sutherland_couette/sweep.py --gate    # evaluate all 16 pre-declared gates
 uv run --with matplotlib python3 examples/bench_sutherland_couette/sweep.py --plot

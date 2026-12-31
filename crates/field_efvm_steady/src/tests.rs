@@ -11,7 +11,7 @@
 //! (`grass_mpi` bootstraps with plain `MPI_Init`), but libtest runs these tests
 //! one per core, so without serialisation several threads sit inside
 //! `PMPI_Allreduce` at once and OpenMPI corrupts its own heap. Measured on
-//! elizabeth-hpc before this fix, on this binary, under `mpi_backend`:
+//! linux-x86_64 before this fix, on this binary, under `mpi_backend`:
 //! `free(): invalid size` / `double free or corruption (!prev)` and SIGABRT.
 //!
 //! So [`cfd_test_harness::serialize_mpi`] is taken as the **first** statement of

@@ -19,7 +19,7 @@
   "l3_positivity": true,
   "stop_reason": "t_final_reached",
   "wall_s": 128.600564,
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "arch": "aarch64",
   "id": "vtx_hllc_m0.01_n160",
   "arm": "vortex",

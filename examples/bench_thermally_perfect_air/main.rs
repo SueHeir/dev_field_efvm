@@ -18,6 +18,9 @@
 //!     an `IsothermalWall::stationary(300.0)` (`T_stag,TP < T_stag,CP`, finite
 //!     wall heat flux and clean positivity).
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::PathBuf;
@@ -669,10 +672,7 @@ fn run_stagnation_end_wall(thermally_perfect: bool) -> StagnationEndWallMetrics 
 
 fn main() {
     let dir = out_dir();
-    let host = std::env::var("MAC_RUN_HOST")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .or_else(|_| fs::read_to_string("/etc/hostname").map(|s| s.trim().to_string()))
-        .unwrap_or_else(|_| "unknown".into());
+    let host = host_label::host_label();
     println!("=== bench_thermally_perfect_air (host={host}) ===");
 
     let air_tp = ThermallyPerfectGas::air();

@@ -14,7 +14,7 @@ All wall heat fluxes reported here are evaluated directly through the solver's o
 ```bash
 python3 examples/bench_wall_heatflux/generate_reference.py  # regenerate analytic reference tables
 python3 examples/bench_wall_heatflux/sweep.py --plan        # print 20-case matrix & pre-declared pass bands
-python3 examples/bench_wall_heatflux/sweep.py --build       # release build on mini-1 and mini-2
+python3 examples/bench_wall_heatflux/sweep.py --build       # release build on macos-arm64-a and macos-arm64-b
 python3 examples/bench_wall_heatflux/sweep.py --run         # run 20 cases in parallel across both Macs
 uv run --with matplotlib python3 examples/bench_wall_heatflux/sweep.py --plot  # gate + regenerate plots
 ```
@@ -31,36 +31,36 @@ All pass bands below were declared in `sweep.py` **before** running the solver a
 
 | Case | Description | Levels | Host(s) (`aarch64-macos`) | Gate tally | Headline result |
 |---|---|---|---|---|---|
-| **Case 1a** (`conduction`) | Steady 1-D quiescent channel conduction, `IsothermalWall` ($T_0=300\text{ K}, T_1=400\text{ K}$) | $N_y \in \{16, 32, 64, 128\}$ | `mini-1`, `mini-2` | **12 PASS, 0 FAIL** | $|q_w/q_{\text{ex}}-1| = 1.43\times 10^{-9} \dots 1.54\times 10^{-8}$ (band $\le 10^{-5}$) |
-| **Case 1b** (`conduction_ibm`) | Same conduction with isothermal `cfd_ibm` lower wall (face-aligned) | $N_y \in \{16, 32, 64, 128\}$ | `mini-1`, `mini-2` | **12 PASS, 0 FAIL** | Matches body-fitted `IsothermalWall` bit-for-bit; `compute_wall_heat_flux` vs solver $= 0.000$ |
-| **Case 1b diag** (`conduction_ibm_offset`) | Non-body-fitted offset IBM wall ($y_w = 0.25\,\Delta y$, diagnostic) | $N_y \in \{16, 32, 64, 128\}$ | `mini-1`, `mini-2` | *diagnostic (4/4 complete)* | $|q_{\text{ibm}}/q_{\text{ex}}-1| = 1.60\times 10^{-4} \to 2.55\times 10^{-6}$ ($O(h^2)$, 2–5 orders worse than body-fitted) |
-| **Case 2** (`couette`) | Compressible Couette with viscous heating ($U=400\text{ m/s}, M_1\approx 1.07, \mathrm{Br}=2.261>2$) | $N_y \in \{16, 32, 64, 128\}$ | `mini-1`, `mini-2` | **18 PASS, 0 FAIL** | $T$ spatial order **2.000** (band $\ge 1.8$), $q_w$ err $4.05\times 10^{-8} \dots 3.16\times 10^{-7}$, exact sign reversal ($q_{\text{lo}}<0, q_{\text{hi}}>0$), energy balance $6.40\times 10^{-10}$ |
-| **Case 3** (`flat_plate`) | Laminar flat plate with $0.25\,L$ upstream symmetry buffer ($\mathrm{Pr}=0.71, M_\infty=0.15, \mathrm{Re}_L=5\times 10^4$, decade $\mathrm{Re}_x \in [4000, 40000]$) | $40\times 20 \to 320\times 160$ ($32\times 20 \to 256\times 160$ plate + $8\times 20 \to 64\times 160$ buffer) | `mini-1`, `mini-2` | **4 PASS, 0 FAIL** (`L1`–`L4` complete) | $\mathrm{L2}(C_f) = 2.28\% \to 2.15\% \to 2.29\% \to 2.16\%$ (bias removed; was $3.78\% \to 3.07\% \to 3.91\% \to 5.35\%$), $\mathrm{L2}(\mathrm{Nu}_x) = 3.05\% \to 0.86\% \to 1.18\% \to 1.44\%$ (band $\le 6\%$), $\overline{\theta'(0)} = 0.28996$ vs exact $0.29416$, $\mathrm{GCI}(L3\to L4) = 0.31\%$ (band $\le 3\%$) |
+| **Case 1a** (`conduction`) | Steady 1-D quiescent channel conduction, `IsothermalWall` ($T_0=300\text{ K}, T_1=400\text{ K}$) | $N_y \in \{16, 32, 64, 128\}$ | `macos-arm64-a`, `macos-arm64-b` | **12 PASS, 0 FAIL** | $|q_w/q_{\text{ex}}-1| = 1.43\times 10^{-9} \dots 1.54\times 10^{-8}$ (band $\le 10^{-5}$) |
+| **Case 1b** (`conduction_ibm`) | Same conduction with isothermal `cfd_ibm` lower wall (face-aligned) | $N_y \in \{16, 32, 64, 128\}$ | `macos-arm64-a`, `macos-arm64-b` | **12 PASS, 0 FAIL** | Matches body-fitted `IsothermalWall` bit-for-bit; `compute_wall_heat_flux` vs solver $= 0.000$ |
+| **Case 1b diag** (`conduction_ibm_offset`) | Non-body-fitted offset IBM wall ($y_w = 0.25\,\Delta y$, diagnostic) | $N_y \in \{16, 32, 64, 128\}$ | `macos-arm64-a`, `macos-arm64-b` | *diagnostic (4/4 complete)* | $|q_{\text{ibm}}/q_{\text{ex}}-1| = 1.60\times 10^{-4} \to 2.55\times 10^{-6}$ ($O(h^2)$, 2–5 orders worse than body-fitted) |
+| **Case 2** (`couette`) | Compressible Couette with viscous heating ($U=400\text{ m/s}, M_1\approx 1.07, \mathrm{Br}=2.261>2$) | $N_y \in \{16, 32, 64, 128\}$ | `macos-arm64-a`, `macos-arm64-b` | **18 PASS, 0 FAIL** | $T$ spatial order **2.000** (band $\ge 1.8$), $q_w$ err $4.05\times 10^{-8} \dots 3.16\times 10^{-7}$, exact sign reversal ($q_{\text{lo}}<0, q_{\text{hi}}>0$), energy balance $6.40\times 10^{-10}$ |
+| **Case 3** (`flat_plate`) | Laminar flat plate with $0.25\,L$ upstream symmetry buffer ($\mathrm{Pr}=0.71, M_\infty=0.15, \mathrm{Re}_L=5\times 10^4$, decade $\mathrm{Re}_x \in [4000, 40000]$) | $40\times 20 \to 320\times 160$ ($32\times 20 \to 256\times 160$ plate + $8\times 20 \to 64\times 160$ buffer) | `macos-arm64-a`, `macos-arm64-b` | **4 PASS, 0 FAIL** (`L1`–`L4` complete) | $\mathrm{L2}(C_f) = 2.28\% \to 2.15\% \to 2.29\% \to 2.16\%$ (bias removed; was $3.78\% \to 3.07\% \to 3.91\% \to 5.35\%$), $\mathrm{L2}(\mathrm{Nu}_x) = 3.05\% \to 0.86\% \to 1.18\% \to 1.44\%$ (band $\le 6\%$), $\overline{\theta'(0)} = 0.28996$ vs exact $0.29416$, $\mathrm{GCI}(L3\to L4) = 0.31\%$ (band $\le 3\%$) |
 
 ### Detailed per-run table
 
 | Run ID | Mesh | Stop | Steps | Wall [s] | Host | Key measured errors |
 |---|---|---|---:|---:|---|---|
-| `conduction_ny16` | $3\times 16$ | `complete` | 57,000 | 2.3 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{err}} = 1.434\times 10^{-9}$, $T_{\text{err}} = 4.816\times 10^{-10}$ |
-| `conduction_ny32` | $3\times 32$ | `complete` | 123,800 | 10.5 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{err}} = 3.948\times 10^{-9}$, $T_{\text{err}} = 1.330\times 10^{-9}$ |
-| `conduction_ny64` | $3\times 64$ | `complete` | 302,600 | 52.2 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{err}} = 6.967\times 10^{-9}$, $T_{\text{err}} = 2.350\times 10^{-9}$ |
-| `conduction_ny128` | $3\times 128$ | `complete` | 817,200 | 275.4 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{err}} = 1.536\times 10^{-8}$, $T_{\text{err}} = 5.180\times 10^{-9}$ |
-| `conduction_ibm_ny16` | $3\times 18$ | `complete` | 57,000 | 3.4 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{ibm,err}} = 1.434\times 10^{-9}$, $T_{\text{err}} = 4.816\times 10^{-10}$ |
-| `conduction_ibm_ny32` | $3\times 34$ | `complete` | 123,800 | 12.5 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{ibm,err}} = 3.948\times 10^{-9}$, $T_{\text{err}} = 1.330\times 10^{-9}$ |
-| `conduction_ibm_ny64` | $3\times 66$ | `complete` | 302,600 | 54.4 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{ibm,err}} = 6.967\times 10^{-9}$, $T_{\text{err}} = 2.350\times 10^{-9}$ |
-| `conduction_ibm_ny128` | $3\times 130$ | `complete` | 817,200 | 286.7 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{ibm,err}} = 1.536\times 10^{-8}$, $T_{\text{err}} = 5.180\times 10^{-9}$ |
-| `conduction_ibm_offset_ny16` | $3\times 18$ | `complete` | 55,600 | 2.8 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{ibm,err}} = 1.603\times 10^{-4}$, $T_{\text{err}} = 1.577\times 10^{-4}$ |
-| `conduction_ibm_offset_ny32` | $3\times 34$ | `complete` | 122,600 | 11.1 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{ibm,err}} = 4.038\times 10^{-5}$, $T_{\text{err}} = 4.006\times 10^{-5}$ |
-| `conduction_ibm_offset_ny64` | $3\times 66$ | `complete` | 300,600 | 53.6 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{ibm,err}} = 1.014\times 10^{-5}$, $T_{\text{err}} = 1.009\times 10^{-5}$ |
-| `conduction_ibm_offset_ny128` | $3\times 130$ | `complete` | 814,400 | 334.6 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{ibm,err}} = 2.553\times 10^{-6}$, $T_{\text{err}} = 2.533\times 10^{-6}$ |
-| `couette_ny16` | $3\times 16$ | `complete` | 170,000 | 7.2 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{err}} = 4.054\times 10^{-8}$, $T_{\text{err}} = 1.104\times 10^{-3}$, $E_{\text{bal}} = 8.56\times 10^{-11}$ |
-| `couette_ny32` | $3\times 32$ | `complete` | 372,500 | 35.5 | mini-2 (`Elizabeths-Mac-Mini-2`) | $q_{\text{err}} = 5.162\times 10^{-8}$, $T_{\text{err}} = 2.760\times 10^{-4}$, $E_{\text{bal}} = 1.08\times 10^{-10}$ |
-| `couette_ny64` | $3\times 64$ | `complete` | 840,000 | 149.9 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{err}} = 1.559\times 10^{-7}$, $T_{\text{err}} = 6.901\times 10^{-5}$, $E_{\text{bal}} = 3.17\times 10^{-10}$ |
-| `couette_ny128` | $3\times 128$ | `complete` | 2,141,000 | 865.2 | mini-1 (`Elizabeths-Mac-Mini`) | $q_{\text{err}} = 3.156\times 10^{-7}$, $T_{\text{err}} = 1.726\times 10^{-5}$, $E_{\text{bal}} = 6.40\times 10^{-10}$ |
-| `flat_plate_L1` | $40\times 20$ ($32\times 20$ plate + $8\times 20$ buf) | `complete` | 44,000 | 28.6 | mini-2 (`Elizabeths-Mac-Mini-2`) | $\mathrm{L2}(\mathrm{Nu}_x) = 3.05\%$, $\overline{\theta'(0)} = 0.30070$, $\mathrm{L2}(C_f) = 2.28\%$ |
-| `flat_plate_L2` | $80\times 40$ ($64\times 40$ plate + $16\times 40$ buf) | `complete` | 41,000 | 127.7 | mini-2 (`Elizabeths-Mac-Mini-2`) | $\mathrm{L2}(\mathrm{Nu}_x) = 0.86\%$, $\overline{\theta'(0)} = 0.29374$, $\mathrm{L2}(C_f) = 2.15\%$ |
-| `flat_plate_L3` | $160\times 80$ ($128\times 80$ plate + $32\times 80$ buf) | `complete` | 57,000 | 886.0 | mini-2 (`Elizabeths-Mac-Mini-2`) | $\mathrm{L2}(\mathrm{Nu}_x) = 1.18\%$, $\overline{\theta'(0)} = 0.29084$, $\mathrm{L2}(C_f) = 2.29\%$ |
-| `flat_plate_L4` | $320\times 160$ ($256\times 160$ plate + $64\times 160$ buf) | `complete` | 127,000 | 6989.4 | mini-1 (`Elizabeths-Mac-Mini`) | $\mathrm{L2}(\mathrm{Nu}_x) = 1.44\%$, $\overline{\theta'(0)} = 0.28996$, $\mathrm{L2}(C_f) = 2.16\%$, $\mathrm{GCI}(L3\to L4) = 0.31\%$ |
+| `conduction_ny16` | $3\times 16$ | `complete` | 57,000 | 2.3 | macos-arm64-a | $q_{\text{err}} = 1.434\times 10^{-9}$, $T_{\text{err}} = 4.816\times 10^{-10}$ |
+| `conduction_ny32` | $3\times 32$ | `complete` | 123,800 | 10.5 | macos-arm64-a | $q_{\text{err}} = 3.948\times 10^{-9}$, $T_{\text{err}} = 1.330\times 10^{-9}$ |
+| `conduction_ny64` | $3\times 64$ | `complete` | 302,600 | 52.2 | macos-arm64-a | $q_{\text{err}} = 6.967\times 10^{-9}$, $T_{\text{err}} = 2.350\times 10^{-9}$ |
+| `conduction_ny128` | $3\times 128$ | `complete` | 817,200 | 275.4 | macos-arm64-a | $q_{\text{err}} = 1.536\times 10^{-8}$, $T_{\text{err}} = 5.180\times 10^{-9}$ |
+| `conduction_ibm_ny16` | $3\times 18$ | `complete` | 57,000 | 3.4 | macos-arm64-a | $q_{\text{ibm,err}} = 1.434\times 10^{-9}$, $T_{\text{err}} = 4.816\times 10^{-10}$ |
+| `conduction_ibm_ny32` | $3\times 34$ | `complete` | 123,800 | 12.5 | macos-arm64-a | $q_{\text{ibm,err}} = 3.948\times 10^{-9}$, $T_{\text{err}} = 1.330\times 10^{-9}$ |
+| `conduction_ibm_ny64` | $3\times 66$ | `complete` | 302,600 | 54.4 | macos-arm64-a | $q_{\text{ibm,err}} = 6.967\times 10^{-9}$, $T_{\text{err}} = 2.350\times 10^{-9}$ |
+| `conduction_ibm_ny128` | $3\times 130$ | `complete` | 817,200 | 286.7 | macos-arm64-a | $q_{\text{ibm,err}} = 1.536\times 10^{-8}$, $T_{\text{err}} = 5.180\times 10^{-9}$ |
+| `conduction_ibm_offset_ny16` | $3\times 18$ | `complete` | 55,600 | 2.8 | macos-arm64-a | $q_{\text{ibm,err}} = 1.603\times 10^{-4}$, $T_{\text{err}} = 1.577\times 10^{-4}$ |
+| `conduction_ibm_offset_ny32` | $3\times 34$ | `complete` | 122,600 | 11.1 | macos-arm64-a | $q_{\text{ibm,err}} = 4.038\times 10^{-5}$, $T_{\text{err}} = 4.006\times 10^{-5}$ |
+| `conduction_ibm_offset_ny64` | $3\times 66$ | `complete` | 300,600 | 53.6 | macos-arm64-a | $q_{\text{ibm,err}} = 1.014\times 10^{-5}$, $T_{\text{err}} = 1.009\times 10^{-5}$ |
+| `conduction_ibm_offset_ny128` | $3\times 130$ | `complete` | 814,400 | 334.6 | macos-arm64-a | $q_{\text{ibm,err}} = 2.553\times 10^{-6}$, $T_{\text{err}} = 2.533\times 10^{-6}$ |
+| `couette_ny16` | $3\times 16$ | `complete` | 170,000 | 7.2 | macos-arm64-a | $q_{\text{err}} = 4.054\times 10^{-8}$, $T_{\text{err}} = 1.104\times 10^{-3}$, $E_{\text{bal}} = 8.56\times 10^{-11}$ |
+| `couette_ny32` | $3\times 32$ | `complete` | 372,500 | 35.5 | macos-arm64-b | $q_{\text{err}} = 5.162\times 10^{-8}$, $T_{\text{err}} = 2.760\times 10^{-4}$, $E_{\text{bal}} = 1.08\times 10^{-10}$ |
+| `couette_ny64` | $3\times 64$ | `complete` | 840,000 | 149.9 | macos-arm64-a | $q_{\text{err}} = 1.559\times 10^{-7}$, $T_{\text{err}} = 6.901\times 10^{-5}$, $E_{\text{bal}} = 3.17\times 10^{-10}$ |
+| `couette_ny128` | $3\times 128$ | `complete` | 2,141,000 | 865.2 | macos-arm64-a | $q_{\text{err}} = 3.156\times 10^{-7}$, $T_{\text{err}} = 1.726\times 10^{-5}$, $E_{\text{bal}} = 6.40\times 10^{-10}$ |
+| `flat_plate_L1` | $40\times 20$ ($32\times 20$ plate + $8\times 20$ buf) | `complete` | 44,000 | 28.6 | macos-arm64-b | $\mathrm{L2}(\mathrm{Nu}_x) = 3.05\%$, $\overline{\theta'(0)} = 0.30070$, $\mathrm{L2}(C_f) = 2.28\%$ |
+| `flat_plate_L2` | $80\times 40$ ($64\times 40$ plate + $16\times 40$ buf) | `complete` | 41,000 | 127.7 | macos-arm64-b | $\mathrm{L2}(\mathrm{Nu}_x) = 0.86\%$, $\overline{\theta'(0)} = 0.29374$, $\mathrm{L2}(C_f) = 2.15\%$ |
+| `flat_plate_L3` | $160\times 80$ ($128\times 80$ plate + $32\times 80$ buf) | `complete` | 57,000 | 886.0 | macos-arm64-b | $\mathrm{L2}(\mathrm{Nu}_x) = 1.18\%$, $\overline{\theta'(0)} = 0.29084$, $\mathrm{L2}(C_f) = 2.29\%$ |
+| `flat_plate_L4` | $320\times 160$ ($256\times 160$ plate + $64\times 160$ buf) | `complete` | 127,000 | 6989.4 | macos-arm64-a | $\mathrm{L2}(\mathrm{Nu}_x) = 1.44\%$, $\overline{\theta'(0)} = 0.28996$, $\mathrm{L2}(C_f) = 2.16\%$, $\mathrm{GCI}(L3\to L4) = 0.31\%$ |
 
 ---
 

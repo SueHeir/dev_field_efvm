@@ -1,4 +1,4 @@
-[mac-run] host=mini-1 slot=1/9 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete
+[mac-run] host=macos-arm64-a slot=1/9 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete
 [mac-run] synced worktree in 0s
 mac-run: child setpgid (80310 to 80310): Operation not permitted
 # Gate 2: Taylor-Maccoll cone in r-z
@@ -19,4 +19,4 @@ beta_num = 23.1811 deg (spread 0.0070 deg)   beta_ref = 23.1727 deg   d = +0.008
 L1(p)/p_inf: all = 2.961645e-1  smooth(excl. 3 cells at shock) = 2.429975e-1
 # VERDICT: PASS
 # wrote /tmp/rr_cone_m8_t20_n80.json
-# host=Elizabeths-Mac-Mini rc=0
+# host=macos-arm64-a rc=0

@@ -14,7 +14,7 @@ so a cap or a kill cannot destroy the cases that already completed. Use
 Plots are written to `plots/` and read ONLY the committed CSVs in `out/`, so
 `--plot` reproduces the committed figures without re-running anything.
 
-`--plot` needs matplotlib, which the system python3 on elizabeth-hpc does not
+`--plot` needs matplotlib, which the system python3 on linux-x86_64 does not
 have. Use the fleet's benchmark interpreter:
 
     source ~/projects/.build-env && "$BENCH_PYTHON" .../sweep.py --plot
@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+import sweeplib  # noqa: E402
 from sweeplib import not_rewritten, record_stamps  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -89,7 +90,7 @@ def run_cfd(use_mac, mac_host="auto"):
         # after a case has produced output -- which also makes it safe to add a
         # rung to a ladder that is already running, and to pin all the cases to
         # one host so their wall times are comparable.
-        r = sh([mac, "--host", mac_host, "--", "cargo", "build", "--release",
+        r = sh([mac, "--host", sweeplib.mac_host(mac_host), "--", "cargo", "build", "--release",
                 "--example", BIN])
         if r.returncode:
             print(f"mac-run build failed with {r.returncode}; not launching the ladder",
@@ -106,7 +107,7 @@ def run_cfd(use_mac, mac_host="auto"):
             # absolute path does not exist. Passing `str(OUT)` here failed every
             # rung instantly on 2026-12-05 with
             # `create output dir: Os { code: 45, kind: Unsupported }` --
-            # macOS refusing to mkdir `/home/suehr/...`. Local runs use the same
+            # macOS refusing to mkdir `~/...`. Local runs use the same
             # relative path because `sh()`/`Popen` both run with `cwd=ROOT`.
             "--out", str(OUT.relative_to(ROOT)),
         ]
@@ -114,7 +115,7 @@ def run_cfd(use_mac, mac_host="auto"):
             # One mac-run job per case, each pulling out/ when it finishes.
             # `--slots` is the number of cases so they all start together
             # rather than queueing behind one another.
-            cmd = [mac, "--host", mac_host, "--no-sync",
+            cmd = [mac, "--host", sweeplib.mac_host(mac_host), "--no-sync",
                    "--slots", str(len(CFD_NYS)), "--pull",
                    "examples/bench_surface_loads/out", "--", " ".join(inner)]
         else:
@@ -387,7 +388,7 @@ def main():
     ap.add_argument("--run-cfd", action="store_true", help="the CFD grid ladder")
     ap.add_argument("--mac-run", action="store_true", help="push CFD cases to a Mac mini")
     ap.add_argument("--mac-host", default="auto",
-                    help="which Mac the CFD ladder runs on (mini-1 | mini-2 | auto). "
+                    help="which Mac the CFD ladder runs on (macos-arm64-a | macos-arm64-b | auto). "
                          "Pin it to one host so the wall times in the README are "
                          "comparable to each other.")
     ap.add_argument("--plot", action="store_true")

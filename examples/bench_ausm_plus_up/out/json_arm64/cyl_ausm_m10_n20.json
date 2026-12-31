@@ -36,7 +36,7 @@
   "billig_standoff": 0.2022268706,
   "nonphysical_at": null,
   "p_wall_over_pinf": 114.1400786,
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "target": "aarch64",
   "stagline": [
     [

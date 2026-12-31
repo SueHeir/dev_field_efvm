@@ -1,6 +1,6 @@
 {
 "case": "grid_32",
-"host": "Elizabeths-Mac-Mini",
+"host": "macos-arm64-a",
 "arch": "aarch64-macos",
 "n_ranks": 1,
 "wall_s": 28.187429,

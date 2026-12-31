@@ -1,6 +1,6 @@
 {
   "case_id": "h05_n24",
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "arch": "aarch64",
   "limiter": "minmod",
   "h_over_de": 5,

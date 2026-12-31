@@ -136,8 +136,8 @@ quoted sha256 89e33de0... on main @ d642334; that sha is superseded, because
 the index on main was never the index the fragments generate -- it had five
 bench_sedov_blast rows in it.
 
-elizabeth-hpc (x86_64-unknown-linux-gnu, python 3.14.4) and mini-2
-(Elizabeths-Mac-Mini-2, arm64, python 3.12 via uv) both regenerate
+linux-x86_64 (x86_64-unknown-linux-gnu, python 3.14.4) and macos-arm64-b
+(arm64, python 3.12 via uv) both regenerate
 examples/VALIDATION.md to the same sha256, byte-identical to the committed file
 and to each other -- which is the point: the generator is a pure text transform
 over committed files, so the host cannot change its output. That sha was
@@ -147,7 +147,7 @@ hosts were measured; the final rebase onto main picked up
 and NO row in the committed index -- the silent drop again, in the three days
 the generator was unrunnable -- so the committed index is now
 92fa571db5e08ff469ee901b73f241d0d6bb2cc30a16351e9c16065bcbdabfe3, regenerated
-and re-checked on elizabeth-hpc only. mini-1 stayed saturated by the rest of
+and re-checked on linux-x86_64 only. macos-arm64-a stayed saturated by the rest of
 the fleet (active=5/4, then 4/4, for the whole window) and is NOT claimed.
 On both hosts, `check` exited 0, `check --require-json` exited 1, and
 `tools/registry_selftest.sh` passed all ELEVEN controls (nine fail-loud paths,

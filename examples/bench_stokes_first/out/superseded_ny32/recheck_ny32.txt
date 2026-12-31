@@ -2,7 +2,7 @@
 ==============================================================================
 bench_stokes_first — independent re-check of every gate
 ==============================================================================
-hosts: Elizabeths-Mac-Mini, Elizabeths-Mac-Mini-2   arch: aarch64
+hosts: macos-arm64-a, macos-arm64-b   arch: aarch64
 Gate 1 — spatial order on a 4-level wall-normal ladder
   [PASS] ny=64 completed: stop_reason='complete'
   [PASS] ny=64 erfc reference: worst self-check residual 1.780e-10 < 1e-09

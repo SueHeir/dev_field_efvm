@@ -43,7 +43,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
-from sweeplib import not_rewritten, record_stamps  # noqa: E402
+from sweeplib import host_label, mac_host, not_rewritten, record_stamps  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -57,7 +57,7 @@ MAC_RUN = Path.home() / "projects" / "fleet" / "bin" / "mac-run"
 # and `plots/<t>`, and makes `--plot` write `out/results_<t>.md` instead of
 # rewriting the README's RESULTS block. That is what makes the cross-architecture
 # re-measurement possible WITHOUT destroying the primary evidence: every number
-# in this bench's README was produced on elizabeth-hpc (x86_64-linux), so an
+# in this bench's README was produced on linux-x86_64 (x86_64-linux), so an
 # aarch64 re-run of the same matrix has to land beside it to be comparable at
 # all, not on top of it. An untagged run is byte-for-byte the old behaviour.
 TAG = ""
@@ -277,7 +277,7 @@ def stage_build(hosts: list[str]) -> int:
     rcs: dict[str, int] = {}
 
     def one(host: str) -> None:
-        argv = [str(MAC_RUN), "--host", host, "--", BUILD_CMD]
+        argv = [str(MAC_RUN), "--host", mac_host(host), "--", BUILD_CMD]
         print(f"[build] {host}: {BUILD_CMD}", flush=True)
         log = LOG_DIR / f"build_{host}.log"
         with log.open("w") as fh:
@@ -350,7 +350,7 @@ def run_one(c: dict, host: str, local: bool) -> dict:
     if local:
         argv = ["bash", "-lc", f"cd {REPO} && " + remote_command(c)]
     else:
-        argv = [str(MAC_RUN), "--host", host, "--no-sync",
+        argv = [str(MAC_RUN), "--host", mac_host(host), "--no-sync",
                 "--pull", jrel, "--pull", lrel, "--", remote_command(c)]
     with driver_log.open("w") as fh:
         rc = subprocess.call(argv, stdout=fh, stderr=subprocess.STDOUT)
@@ -850,7 +850,7 @@ def stage_standoff() -> int:
     the same `GradientMax` + `billig_blunt_body` window + `0.1 rho_inf/dx` floor
     that `bench_billig_standoff` declared.
 
-    This runs on elizabeth-hpc rather than through mac-run on purpose: it is a
+    This runs on linux-x86_64 rather than through mac-run on purpose: it is a
     few hundred microseconds of arithmetic per case on data that is already in
     the repository, so shipping a worktree to a Mac for it would cost more than
     it measures. Nothing it produces is a timing.
@@ -901,7 +901,7 @@ def stage_standoff() -> int:
         rec["gated"] = False
         # Where this arithmetic ran, and on which run's data. Nothing here is a
         # timing, but the record still has to say where it came from.
-        rec["host"] = os.environ.get("MAC_RUN_HOST") or platform.node()
+        rec["host"] = host_label()
         rec["arch"] = platform.machine()
         rec["source_json"] = f"{OUT_JSON_SUB}/{cid}.json"
         rec["source_host"] = r.get("host")
@@ -992,10 +992,10 @@ def main() -> int:
     ap.add_argument("--plot", action="store_true")
     ap.add_argument("--standoff", action="store_true",
                     help="re-measure arm (C) sub-cell from the committed cylinder JSON")
-    ap.add_argument("--hosts", default="mini-1,mini-2")
+    ap.add_argument("--hosts", default="macos-arm64-a,macos-arm64-b")
     ap.add_argument("--per-host", type=int, default=2)
     ap.add_argument("--local", action="store_true",
-                    help="run on elizabeth-hpc instead of the Macs (mac-run exit 75)")
+                    help="run on linux-x86_64 instead of the Macs (mac-run exit 75)")
     ap.add_argument("--only", default="", help="comma-separated case ids")
     ap.add_argument("--tag", default="",
                     help="put this run's evidence in out/json_<tag>, out/log_<tag>, "

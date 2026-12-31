@@ -526,11 +526,11 @@ short is **never** scored as a pass: part (a) gates it as a K-A4 FAIL and part
 ### 7.1 How this run was actually executed
 
 Both Macs were unusable when part (a) started — `mac-run --status` reported
-`mini-1 BAD cargo -V failed/hung: timeout` (the known wedged-launcher fault) and
-`mini-2 active=4/4`, all slots taken by other fleet workers; `mac-run` exited
-with *"no free slot on mini-2 within 900s — run locally via qsub instead"*. So
-the production matrix ran on **elizabeth-hpc (x86_64-linux)** through
-`qsub -q sim`, 8 + 6 + 1 concurrent jobs. mini-2 freed a slot later and was used
+`macos-arm64-a BAD cargo -V failed/hung: timeout` (the known wedged-launcher fault) and
+`macos-arm64-b active=4/4`, all slots taken by other fleet workers; `mac-run` exited
+with *"no free slot on macos-arm64-b within 900s — run locally via qsub instead"*. So
+the production matrix ran on **linux-x86_64 (x86_64-linux)** through
+`qsub -q sim`, 8 + 6 + 1 concurrent jobs. macos-arm64-b freed a slot later and was used
 for the cross-architecture check in [§3.6](#36-reproduced-on-a-second-architecture).
 Per-column wall times are in `summary.json` (`secs_total`); the whole 300-cell
 part (a) matrix is 1872 s (31.2 min) of single-core time and part (b) 528 s

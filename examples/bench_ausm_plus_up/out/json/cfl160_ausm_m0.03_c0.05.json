@@ -19,7 +19,7 @@
   "l3_positivity": true,
   "stop_reason": "t_final_reached",
   "wall_s": 1223.916225633,
-  "host": "elizabeth-hpc",
+  "host": "linux-x86_64",
   "arch": "x86_64",
   "id": "cfl160_ausm_m0.03_c0.05",
   "arm": "cflsweep",

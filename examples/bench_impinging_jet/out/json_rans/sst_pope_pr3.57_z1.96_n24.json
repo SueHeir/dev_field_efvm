@@ -3,7 +3,7 @@
   "physics": "sst-pope",
   "pope_round_jet": true,
   "mode": "impinging_plate",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64",
   "limiter": "minmod",
   "pr_exit": 3.57,

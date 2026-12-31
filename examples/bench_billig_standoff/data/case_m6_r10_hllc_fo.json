@@ -1,6 +1,6 @@
 {
   "tag": "m6_r10_hllc_fo",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64",
   "target": "aarch64-macos",
   "scheme": "hllc+fo",

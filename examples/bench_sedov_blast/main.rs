@@ -970,9 +970,7 @@ use field_efvm_verify::case_runner::jarr;
 
 fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
     let mut j = String::new();
-    let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| {
-        std::env::var("HOSTNAME").unwrap_or_else(|_| "unknown".into())
-    });
+    let host = field_efvm_verify::case_runner::host();
     let _ = writeln!(j, "{{");
     let _ = writeln!(j, "  \"label\": \"{}\",", a.label);
     let _ = writeln!(
@@ -1153,7 +1151,7 @@ fn write_json(a: &Args, exact: &ExactBins, out: &CaseOut, h_fine: f64) {
         out.steps,
         out.t_final,
         out.wall_s,
-        std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into()),
+        field_efvm_verify::case_runner::host(),
         std::env::consts::ARCH
     );
     println!("  min_rho {:.6e}  min_p {:.6e}  violation {}", out.min_rho, out.min_p, out.violation.is_some());

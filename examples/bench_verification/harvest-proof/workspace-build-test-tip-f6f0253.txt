@@ -2,25 +2,25 @@
 # with and without mpi_backend. Every exit code written to a file with 'echo rc=$?', never a pipe.
 # 2026-12-05. Base: main @ f6f0253.
 
-## mini-2 (Elizabeths-Mac-Mini-2, aarch64-apple-darwin, rustc 1.100.1), default features
+## macos-arm64-b (aarch64-apple-darwin, rustc 1.100.1), default features
    cargo test --release --locked --workspace
-[mac-run] exit=0 host=mini-2 wall=24s
+[mac-run] exit=0 host=macos-arm64-b wall=24s
    tests passed: 257   ok binaries: 61   FAILED binaries: 0
 
-## elizabeth-hpc (x86_64-unknown-linux-gnu), default features
+## linux-x86_64 (x86_64-unknown-linux-gnu), default features
    cargo test --release --locked --workspace
 test_default rc=0
    tests passed: 257   ok binaries: 61   FAILED binaries: 0
    -> the two architectures agree exactly.
 
-## elizabeth-hpc, --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
+## linux-x86_64, --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend
    cargo build --release --locked --workspace --all-targets
 build_mpi_alltargets rc=0
    cargo test --release --locked --workspace ... -- --test-threads=1   (the repo's documented serial control)
 test_mpi rc=0
    tests passed: 264   ok binaries: 70   FAILED binaries: 0
 
-## elizabeth-hpc, CI's build step and clippy on the two crates this goal touches
+## linux-x86_64, CI's build step and clippy on the two crates this goal touches
 clippy_my_crates rc=0
 build_alltargets rc=0
 

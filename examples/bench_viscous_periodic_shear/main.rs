@@ -57,6 +57,9 @@
 
 #![allow(clippy::needless_range_loop)]
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 #[cfg(not(feature = "mpi_uniform"))]
 fn main() {
     eprintln!(
@@ -931,11 +934,7 @@ mod shear {
         println!("  wrote {}", path.display());
     }
 
-    fn host_tag() -> String {
-        std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| {
-            std::env::var("HOSTNAME").unwrap_or_else(|_| "unknown".into())
-        })
-    }
+    use crate::host_label::host_label as host_tag;
 
     // ─── CLI ─────────────────────────────────────────────────────────────────
 

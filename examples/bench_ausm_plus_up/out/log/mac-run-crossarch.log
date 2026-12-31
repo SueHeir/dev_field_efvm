@@ -1,9 +1,9 @@
-[mac-run] all slots busy on mini-2 (max 4 each); waiting...
-[mac-run] host=mini-2 slot=4/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch
+[mac-run] all slots busy on macos-arm64-b (max 4 each); waiting...
+[mac-run] host=macos-arm64-b slot=4/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch
 [mac-run] synced worktree in 1s
-[1m[92m   Compiling[0m cfd_state v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_state)
-[1m[92m   Compiling[0m cfd_eos v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_eos)
-[1m[92m   Compiling[0m cfd_riemann v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_riemann)
+[1m[92m   Compiling[0m cfd_state v0.1.0 (~/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_state)
+[1m[92m   Compiling[0m cfd_eos v0.1.0 (~/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_eos)
+[1m[92m   Compiling[0m cfd_riemann v0.1.0 (~/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_riemann)
 [1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.48s
 [1m[92m     Running[0m unittests src/lib.rs (target/release/build/cfd_riemann/5510d454b1a684d9/out/cfd_riemann-5510d454b1a684d9)
 
@@ -34,10 +34,10 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-[1m[92m   Compiling[0m cfd_test_harness v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_test_harness)
-[1m[92m   Compiling[0m cfd_boundary v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_boundary)
-[1m[92m   Compiling[0m cfd_solver v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_solver)
-[1m[92m   Compiling[0m cfd_output v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_output)
+[1m[92m   Compiling[0m cfd_test_harness v0.1.0 (~/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_test_harness)
+[1m[92m   Compiling[0m cfd_boundary v0.1.0 (~/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_boundary)
+[1m[92m   Compiling[0m cfd_solver v0.1.0 (~/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_solver)
+[1m[92m   Compiling[0m cfd_output v0.1.0 (~/compute/work/dev_field_efvm-fleet-cfd-efvm-ausm-land-finished-branch/crates/cfd_output)
 [1m[92m    Finished[0m `release` profile [optimized] target(s) in 1.21s
 [1m[92m     Running[0m tests/sod_exact_convergence.rs (target/release/build/cfd_solver/9b33ef3303f59c73/out/sod_exact_convergence-9b33ef3303f59c73)
 
@@ -64,5 +64,5 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 negative control @ N=400: correct-γ L1 = 6.782194e-3, wrong-γ L1 = 2.432698e-2, tol = 1.250000e-2
 total mass: air = 5.62500000e-5, γ=1.67 = 5.62500000e-5 (identical to round-off — mass conservation is blind to the wrong physics)
-[mac-run] exit=0 host=mini-2 wall=3s
+[mac-run] exit=0 host=macos-arm64-b wall=3s
 EXIT=0

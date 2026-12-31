@@ -1,5 +1,5 @@
-[mac-run] all slots busy on mini-1 mini-2 (max 4 each); waiting...
-[mac-run] host=mini-2 slot=4/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit
+[mac-run] all slots busy on macos-arm64-a macos-arm64-b (max 4 each); waiting...
+[mac-run] host=macos-arm64-b slot=4/4 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit
 [mac-run] synced worktree in 1s
   muscl-hllc-minmod/periodic         initial_rho_spread         1.8509e0  precondition  PASS
   muscl-hllc-minmod/periodic         dynamics_nonvacuous       2.7565e-1  precondition  PASS
@@ -20,7 +20,7 @@ wrote examples/bench_verification/results/conservation.csv
 
 conservation_negative_control: 0/1 checks passed  -> FAIL
 wrote examples/bench_verification/results/conservation_negative_control.csv
-[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (~/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
 [1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.36s
 [1m[92m     Running[0m `target/release/bench_cfl_dt_agreement examples/bench_cfl_consistency/results_dt.json`
 === bench_cfl_dt_agreement ===
@@ -37,7 +37,7 @@ GATE: cfl_system vs cfl_generic_system, same UniformMesh, same state
   wrote examples/bench_cfl_consistency/results_dt.json
 
 cfl_consistency_dt_agreement: PASS
-[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (/Users/suehr/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
+[1m[92m   Compiling[0m dev_field_efvm v0.1.0 (~/compute/work/dev_field_efvm-fleet-cfd-efvm-cfl-fourier-conduction-limit)
 [1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.39s
 [1m[92m     Running[0m `target/release/bench_cfl_diffusive_gate examples/bench_cfl_diffusive_limit/results_gate.json`
 === bench_cfl_diffusive_gate ===
@@ -62,4 +62,4 @@ GATE: diffusive dt limit — 1/Pr scaling, conduction-off reduction, both CFL pa
 cfl_diffusive_limit_gate: PASS
 ALL VALIDATIONS PASSED (mode=smoke)
 SMOKE_RC=0
-[mac-run] exit=0 host=mini-2 wall=151s
+[mac-run] exit=0 host=macos-arm64-b wall=151s

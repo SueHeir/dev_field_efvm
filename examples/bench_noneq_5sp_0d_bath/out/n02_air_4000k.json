@@ -2,7 +2,7 @@
   "case_id": "n02_air_4000k",
   "family": "n02_reacting_air",
   "integrator": "ROS2",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64-macos",
   "wall_s": 0.124622,
   "t0": 4000.000000,

@@ -12,7 +12,7 @@
   "dy_max_m": 1.90500000e-3,
   "aspect_ratio_stag": 1.62286764e1,
   "cfl": 4.00000000e-1,
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64-macos",
   "stop_reason": "wall_cap",
   "steps": 69000,

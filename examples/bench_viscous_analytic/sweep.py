@@ -130,7 +130,7 @@ def stage_build(hosts: list[str]) -> int:
     rcs: dict[str, int] = {}
 
     def one(host: str) -> None:
-        argv = [str(MAC_RUN), "--host", host, "--", cmd]
+        argv = [str(MAC_RUN), "--host", sweeplib.mac_host(host), "--", cmd]
         print(f"[build] {host}: {cmd}", flush=True)
         log = LOG_DIR / f"build_{host}.log"
         with log.open("w") as fh:
@@ -178,7 +178,7 @@ def run_one(c: dict, host: str) -> dict:
     jpath = REPO / jrel
     before = sweeplib.record_stamps([jpath])
     argv = [
-        str(MAC_RUN), "--host", host, "--no-sync",
+        str(MAC_RUN), "--host", sweeplib.mac_host(host), "--no-sync",
         "--pull", jrel, "--pull", lrel,
         "--", remote_command(c),
     ]
@@ -531,7 +531,7 @@ def main() -> int:
     ap.add_argument("--plot", action="store_true")
     ap.add_argument("--gate", action="store_true",
                     help="re-gate the committed JSON; writes nothing")
-    ap.add_argument("--hosts", default="mini-1,mini-2")
+    ap.add_argument("--hosts", default="macos-arm64-a,macos-arm64-b")
     ap.add_argument("--slots", type=int, default=2,
                     help="concurrent mac-run jobs per host")
     a = ap.parse_args()

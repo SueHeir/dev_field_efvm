@@ -58,7 +58,7 @@ Commands (run from anywhere):
                                  # `[json]` lines in macrun_*.log, for a sweep
                                  # that was killed before `mac-run --pull` ran
 
-`graph` needs matplotlib + numpy, which on elizabeth-hpc live in $BENCH_PYTHON
+`graph` needs matplotlib + numpy, which on linux-x86_64 live in $BENCH_PYTHON
 ($HOME/.venvs/bench/bin/python3) and not in the system python. `graph` re-execs
 itself under $BENCH_PYTHON automatically when the imports are missing.
 """
@@ -76,6 +76,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(SCRIPT_DIR), "_sweeplib"))
+from sweeplib import mac_host  # noqa: E402
 REL_DIR = os.path.relpath(SCRIPT_DIR, REPO_ROOT)  # examples/bench_billig_standoff
 
 SWEEP_DIR = os.path.join(SCRIPT_DIR, "sweep")
@@ -191,7 +193,7 @@ OSC_CONFIRM_SAMPLES = 120
 # HARD per-case wall-clock cap, by resolution. The cap exists to stop a
 # PATHOLOGICAL case eating the sweep, not to truncate a merely large one, so it
 # is scaled to the measured cost of a settling run at each resolution rather
-# than fixed. Measured on mini-2 (Apple M6, 12 cores, one process, 2026-12-05):
+# than fixed. Measured on macos-arm64-b (Apple M6, 12 cores, one process, 2026-12-05):
 # 2.3e6 cell-updates/s, and a settling run needs ~630 * (R/dx)/20 steps per
 # domain flow-through with a 10-flow-through floor, i.e. ~5 s at R/dx = 10 and
 # ~1800 s at R/dx = 80 for the M = 6 ladder. Each cap below is 2-4x that.
@@ -443,7 +445,7 @@ def cmd_harvest(args):
 
 
 def usable_macs():
-    """Hosts from `mac-run --status` that are OK and have a free slot."""
+    """The labels of the Macs from `mac-run --status` that are OK and have a free slot."""
     try:
         out = subprocess.run([MAC_RUN, "--status"], cwd=REPO_ROOT,
                              capture_output=True, text=True, timeout=120).stdout
@@ -452,7 +454,7 @@ def usable_macs():
         return []
     hosts = []
     for line in out.splitlines():
-        m = re.match(r"\s*(\S+)\s+(OK|BAD)\s+active=(\d+)/(\d+)", line)
+        m = re.match(r"\s*\S+\s+(\S+)\s+(OK|BAD)\s+active=(\d+)/(\d+)", line)
         if not m:
             continue
         host, state, active, slots = m.group(1), m.group(2), int(m.group(3)), int(m.group(4))
@@ -476,7 +478,7 @@ def cmd_start(args):
     # ONE HOST, ONE SHARD, on purpose.
     #
     # The first run of this benchmark sharded the Mach numbers across both Mac
-    # minis and then fell back to elizabeth-hpc when no Mac slot opened, so the
+    # minis and then fell back to linux-x86_64 when no Mac slot opened, so the
     # committed ladder mixed aarch64-darwin and x86_64-linux rows. A
     # grid-convergence ladder is a difference of differences: two Richardson
     # extrapolations are compared at the 2% level, and a last-bits difference in
@@ -529,7 +531,7 @@ def cmd_start(args):
     jobs = args.jobs or SWEEP_JOBS
     remote = (f"python3 {REL_DIR}/sweep.py exec --jobs {jobs} "
               f"--tags {','.join(shard)}")
-    cmd = [MAC_RUN, "--host", host, "--pull", REL_DATA_DIR,
+    cmd = [MAC_RUN, "--host", mac_host(host), "--pull", REL_DATA_DIR,
            "--pull", os.path.join(REL_DIR, "logs"), "--", remote]
     print(f"[start] {len(shard)} cases on {host}, {jobs}-way, one job"
           f"\n         {remote}", flush=True)

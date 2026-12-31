@@ -7,7 +7,7 @@
   "clip_rho_frac": 1.0000000000e-1,
   "clip_p_frac": 1.0000000000e-1,
   "limiter": "MonotonizedCentral",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64",
   "mach": 5.0000000000e0,
   "theta_deg": 2.5000000000e1,

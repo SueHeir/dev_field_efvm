@@ -116,7 +116,7 @@ PASS iff  L1 density error < 0.25/√N  at N = 100, 200, 400
 
 Both schemes' errors are printed side by side on the same three grids, so the
 "report each against HLLC" comparison is in the test output, not just here.
-Measured (release, elizabeth-hpc, `x86_64-linux`, 2026-12-05 — this table is
+Measured (release, linux-x86_64, `x86_64-linux`, 2026-12-05 — this table is
 the test's own stderr, transcribed):
 
 | N | HLLC L1 | AUSM⁺-up L1 | AUSM/HLLC | band `0.25/√N` | AUSM⁺-up verdict |
@@ -275,7 +275,7 @@ agents, whereas the 80² rows were measured under a lighter load.
 
 **The third sitting re-ran exactly those two cases at `CAP_CFL160_LOWMACH =
 4800 s` and two-way concurrency, and both reached their output time** — 3105 s
-for AUSM⁺-up and 3576 s for HLLC on elizabeth-hpc, i.e. the extrapolation that
+for AUSM⁺-up and 3576 s for HLLC on linux-x86_64, i.e. the extrapolation that
 sized the budget was right to within 8 %. The cap change is a **budget**, the
 same kind as `CAP_VORTEX_N160` before it: no pass band in this benchmark moved
 and arm (D) is reported-only in the first place. Both numbers are recorded,
@@ -346,17 +346,17 @@ Verdict vocabulary is `bench_carbuncle`'s, for the same reasons: **PASS**
 third sitting below, which re-measured the whole matrix on the Macs and found
 every verdict unchanged. `mac-run` was
 tried first, as the mac-fleet rule requires: a `--build` was launched on both
-minis and sat at `all slots busy on mini-{1,2} (max 4 each); waiting...` for
+minis and sat at `all slots busy on macos-arm64-{a,b} (max 4 each); waiting...` for
 ~15 minutes while other fleet agents held all 8 slots. Rather than burn the
-budget waiting, the whole matrix was run on **elizabeth-hpc**
+budget waiting, the whole matrix was run on **linux-x86_64**
 (`x86_64-linux`, release, through the `qsub` build queue) — the documented
 fallback. Every JSON records its host; the vortex driver's records say
 `unknown` because it read `MAC_RUN_HOST`, which a local run does not set (now
-fixed to fall back to the hostname, so a re-run records `elizabeth-hpc`).
+fixed to fall back to the hostname, so a re-run records `linux-x86_64`).
 **No number here is a timing or a throughput**, so the host affects only
 last-bit floating point; nothing below sits near a tolerance edge. That is now
 measured rather than argued for the two arms it was cheap to measure it on: the
-unit tests and the Sod/Toro arm were re-run on mini-2 (Apple M6,
+unit tests and the Sod/Toro arm were re-run on macos-arm64-b (Apple M6,
 `aarch64-apple-darwin`) and reproduce the x86_64-linux numbers in every printed
 digit — see weakness 9. The Quirk
 duct wall times (199 s vs 184 s) are *not* comparable to `bench_carbuncle`'s
@@ -367,11 +367,11 @@ records and changed no band.** Six are arm (D)'s third refinement rung
 (`cfl160_{ausm,hllc}_m{0.1,0.03,0.01}_c0.05`), which the first pass declared
 and deferred; two are re-runs of the arm (A) 160² cases at `M = 0.01` that the
 first pass recorded INCOMPLETE at a 900 s cap (`vtx_hllc_m0.01_n160`,
-`vtx_rusanov_m0.01_n160`), re-run at 2400 s. All eight ran on **elizabeth-hpc**
-again, for two reasons: `mini-1` was `BAD` and `mini-2` was 4/4 the whole time
+`vtx_rusanov_m0.01_n160`), re-run at 2400 s. All eight ran on **linux-x86_64**
+again, for two reasons: `macos-arm64-a` was `BAD` and `macos-arm64-b` was 4/4 the whole time
 (a `mac-run --wait 300` build exited **75**,
 `out/log/mac-run-build-attempt.log`), *and* the ladder's 40² and 80² rungs are
-elizabeth-hpc numbers, so putting its third rung on a different architecture
+linux-x86_64 numbers, so putting its third rung on a different architecture
 would place a platform step inside one fitted order. Four of the eight reached
 their output time; **the two 160² `M = 0.01` arm-(D) cases hit the 2400 s cap**
 and are recorded INCOMPLETE rather than entered as numbers — see §3.6 and
@@ -390,8 +390,8 @@ changed nothing else.** Both were pure run-and-record; no band, no physics, no
 verdict text and no case definition moved.
 
 *Hole 1 — arm (D)'s 160² rung at `M = 0.01`.* Re-run at `CAP_CFL160_LOWMACH =
-4800 s`, two-way concurrent on **elizabeth-hpc** (not the Macs: the ladder's
-40² and 80² rungs are elizabeth-hpc numbers, so its third rung has to be too or
+4800 s`, two-way concurrent on **linux-x86_64** (not the Macs: the ladder's
+40² and 80² rungs are linux-x86_64 numbers, so its third rung has to be too or
 there is a platform step inside one fitted order). Both fluxes completed; see
 §3.6 for both numbers and reading 2 for what they do to the fitted order.
 
@@ -402,7 +402,7 @@ with `sweep.py --tag arm64 --build --run --plot`, into `out/json_arm64/`. The
 case's JSON before launching it, so an untagged aarch64 sweep would have
 destroyed the x86_64 evidence it was supposed to be compared against. Arm (C)'s
 eight sub-cell records were regenerated from the aarch64 cylinder JSONs by
-`--tag arm64 --standoff`, which re-runs no physics and runs on elizabeth-hpc in
+`--tag arm64 --standoff`, which re-runs no physics and runs on linux-x86_64 in
 both columns, so the arm-(C) comparison is the aarch64 *flow solution* through
 an identical locator.
 
@@ -419,12 +419,12 @@ exposes the last bits. The seven cases that go non-physical go non-physical on
 state is deliberately not compared.
 
 Two honest notes on that run. (1) Six of the 67 cases produced no JSON on their
-first attempt: four `mac-run` processes bound for `mini-2` were killed by a
+first attempt: four `mac-run` processes bound for `macos-arm64-b` were killed by a
 trapped signal (`rc=130`, "interrupted; stopping remote job") about 74 s in, and
-two more were `SIGTERM`ed while still queued for a `mini-2` slot (`rc=-15`).
-Every one was re-run — four across both minis, the last two on `mini-1` alone —
+two more were `SIGTERM`ed while still queued for a `macos-arm64-b` slot (`rc=-15`).
+Every one was re-run — four across both minis, the last two on `macos-arm64-a` alone —
 and all 67 records in `out/json_arm64/` are real results with **no `NO_RESULT`
-stub left**. Nothing bound for `mini-1` was ever touched. The cause was not
+stub left**. Nothing bound for `macos-arm64-a` was ever touched. The cause was not
 diagnosed; it is a harness/host statement, not a statement about either flux,
 and nothing was quoted from an interrupted attempt. The stubs and the driver
 output are kept verbatim in
@@ -432,10 +432,10 @@ output are kept verbatim in
 against this directory's "no committed logs" convention and for the reason that
 convention already names: a README claim rests on it and it cannot be
 re-measured. (2) The minis are much faster at this workload — 3057 s of total case
-wall clock over the 67 cases against 14858 s for the same 67 on elizabeth-hpc
-(4.9x), and `cfl160_hllc_m0.01_c0.05` specifically in **846 s on `mini-1`
-against 3576 s on elizabeth-hpc**. That is a
-*throughput* number and nothing more: the elizabeth-hpc figures were measured
+wall clock over the 67 cases against 14858 s for the same 67 on linux-x86_64
+(4.9x), and `cfl160_hllc_m0.01_c0.05` specifically in **846 s on `macos-arm64-a`
+against 3576 s on linux-x86_64**. That is a
+*throughput* number and nothing more: the linux-x86_64 figures were measured
 under heavy fleet concurrency, so it is not a per-core comparison, and no
 accuracy claim anywhere in this README rests on a wall clock.
 
@@ -458,7 +458,7 @@ while that sweep ran; this branch was rebased onto it (one conflict, in
 `examples/VALIDATION.md`, where `main` had added a `bench_viscous_analytic` row
 beside the one this bench owns — resolved by keeping `main`'s row and
 re-applying the one-string `col3` edit to this bench's row only). On the
-rebased tree, through `mac-run` on **mini-2 (`aarch64-apple-darwin`, release)**:
+rebased tree, through `mac-run` on **macos-arm64-b (`aarch64-apple-darwin`, release)**:
 `cargo build --release --workspace` plus `cargo test --release -p cfd_riemann`
 (43 passed, 0 failed), `-p cfd_solver --test sod_exact_convergence` (3 passed,
 0 failed) and `-p cfd_diag` (57 passed, 0 failed over its four test binaries)
@@ -780,10 +780,10 @@ Every half-jump column above was checked against the `standoff` field the driver
    Chief of Staff's review flags minmod as the repo's worst accuracy choice
    (Druguet, Candler & Nompelis 2005, Table 2); pairing AUSM⁺-up with a better
    limiter is a separate goal.
-9. **The sweep is from elizabeth-hpc, not the Macs; the unit and Sod/Toro arms
-   are confirmed on both.** `mini-1` has been `BAD` (`cargo -V failed/hung`,
+9. **The sweep is from linux-x86_64, not the Macs; the unit and Sod/Toro arms
+   are confirmed on both.** `macos-arm64-a` has been `BAD` (`cargo -V failed/hung`,
    the wedged-launcher mode the mac-fleet skill describes) for the whole of both
-   sittings, and `mini-2` was at 4/4 slots held by other fleet agents for the
+   sittings, and `macos-arm64-b` was at 4/4 slots held by other fleet agents for the
    whole window of the production sweep — a `mac-run --wait 300 -- cargo build
    --release` launched at the start of this sitting exited **75**, logged in
    `out/log/mac-run-build-attempt.log`. So arms (A), (B) and (D) ran on
@@ -791,13 +791,13 @@ Every half-jump column above was checked against the `standoff` field the driver
 
    There is a second reason that happens to point the same way, and it is the
    stronger one for arm (D): the ladder's 40² and 80² rungs were measured on
-   elizabeth-hpc, so running its new 160² rung on a different architecture
+   linux-x86_64, so running its new 160² rung on a different architecture
    would put a platform step inside one fitted order. Same host is the right
    choice there regardless of slot availability.
 
    The cross-architecture check **was** re-run at the current `main`, once a
-   `mini-2` slot freed: `cargo test --release -p cfd_riemann` and the Sod/Toro
-   gate on **mini-2 (Apple M6, `aarch64-apple-darwin`, release)**, logged in
+   `macos-arm64-b` slot freed: `cargo test --release -p cfd_riemann` and the Sod/Toro
+   gate on **macos-arm64-b (Apple M6, `aarch64-apple-darwin`, release)**, logged in
    `out/log/mac-run-crossarch.log`. **Every printed digit is identical to the
    x86_64-linux run of the same commit**: 17/17 `cfd_riemann` tests pass; the
    Sod table is `1.729423e-2 / 1.094240e-2 / 6.782194e-3` for HLLC and
@@ -808,7 +808,7 @@ Every half-jump column above was checked against the `standoff` field the driver
    `2.647831e-2` and `2.432698e-2`.
 
    Note what that check is **not**: the predecessor's version of this weakness
-   quoted a mini-2 run against the *pre-TimeTarget* Sod numbers
+   quoted a macos-arm64-b run against the *pre-TimeTarget* Sod numbers
    (`1.733831e-2 …`), which `main` has since moved. That older agreement is
    superseded, not evidence for the table above; the agreement quoted here is
    measured at this commit.
@@ -826,13 +826,13 @@ Every half-jump column above was checked against the `standoff` field the driver
      with the same LLVM backend family and the same Rust release profile; it
      would not catch an issue that needs a third ABI, a different `libm`, or
      `-ffast-math`-style reassociation.
-   * Arm (C) runs its locator on elizabeth-hpc in both columns by design, so
+   * Arm (C) runs its locator on linux-x86_64 in both columns by design, so
      what agrees there is the aarch64 *flow solution* through an identical
      locator, not the locator arithmetic itself.
    * The seven non-physical cases agree on *being* non-physical and on nothing
      after that, which is the only agreement a divergence can honestly claim.
    * Arm (D)'s 160² rung at `M = 0.01` is the one case where the x86_64 column
-     deliberately came from elizabeth-hpc in the third sitting too, for the
+     deliberately came from linux-x86_64 in the third sitting too, for the
      platform-step reason above — so for that rung the architectures are
      compared, but the x86_64 number is not independent of the host that
      produced the rungs below it.
@@ -847,7 +847,7 @@ Every half-jump column above was checked against the `standoff` field the driver
    ways.** Measuring from the committed `stagline` arrays is why the re-
    measurement cost no compute and why the half-jump cross-check is exact. It
    also means the sub-cell numbers inherit every property of those runs,
-   including that they came from elizabeth-hpc (weakness 9) and that the
+   including that they came from linux-x86_64 (weakness 9) and that the
    stagnation row is the single `y = 0` row rather than a pair average: the
    cylinder mesh here has odd `ny`, so there *is* a row on the axis and
    `cfd_diag::stagnation_pair_average` is not needed, but a front that is
@@ -869,7 +869,7 @@ python3 sweep.py --plot                       # rewrites §5 and plots/ from out
     cargo test --release -p cfd_solver --test sod_exact_convergence'
 ```
 
-`sweep.py --local` falls back to elizabeth-hpc if `mac-run` reports no usable
+`sweep.py --local` falls back to linux-x86_64 if `mac-run` reports no usable
 Mac (exit 75) — which is how every case in `out/json` was actually produced, in
 all three sittings. To re-run only part of the matrix, `--only` takes a
 comma-separated list of case ids from `--plan`, and `--per-host N` sets the
@@ -897,8 +897,8 @@ its aarch64 replacement, and the comparison would have nothing left to compare
 against:
 
 ```bash
-python3 sweep.py --tag arm64 --build --hosts mini-1,mini-2
-python3 sweep.py --tag arm64 --run   --hosts mini-1,mini-2 --per-host 4
+python3 sweep.py --tag arm64 --build --hosts macos-arm64-a,macos-arm64-b
+python3 sweep.py --tag arm64 --run   --hosts macos-arm64-a,macos-arm64-b --per-host 4
 python3 sweep.py --tag arm64 --standoff      # arm (C) from the aarch64 cylinder JSONs
 python3 sweep.py --tag arm64 --plot          # out/results_arm64.md + plots/arm64/
 python3 xarch.py > XARCH-x86-vs-aarch64.md   # every verdict, both ways
@@ -921,7 +921,7 @@ git add -f examples/bench_ausm_plus_up/out/json_arm64/*.json \
 `--plot` reading a table a reviewer's clone cannot reproduce; that has already
 happened once in this benchmark's history.
 
-`--standoff` shells out to `cargo run`, so on elizabeth-hpc it needs the build
+`--standoff` shells out to `cargo run`, so on linux-x86_64 it needs the build
 environment that `mpi-sys`' bindgen step wants:
 
 ```bash

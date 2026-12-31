@@ -1,4 +1,4 @@
-# host=Elizabeths-Mac-Mini-2 target=aarch64-macos tag=m6_r40_rusanov_fo stop_reason=plateau
+# host=macos-arm64-b target=aarch64-macos tag=m6_r40_rusanov_fo stop_reason=plateau
 step,sim_time,flowthroughs,delta_over_r,xs_p1_over_r,xs_m1_over_r,p_base_over_p_inf,resid_rho,ptp_rel,drift_rel,osc_rel
 25,6.445870364e-5,2.043151e-2,5.000000000e-2,-2.722793689e-1,-2.722793689e-1,9.496999184e-1,NaN,inf,inf,inf
 50,1.249513749e-4,3.960590e-2,6.534745700e-2,-5.110461477e-1,-5.110461477e-1,5.582706613e-1,7.714447e-1,inf,inf,inf

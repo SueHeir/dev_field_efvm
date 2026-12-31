@@ -12,5 +12,5 @@
   "min_p": 1.0000000000e0,
   "positivity_violation": false,
   "wall_seconds": 594.005,
-  "host": "Elizabeths-Mac-Mini-2.local"
+  "host": "macos-arm64-b"
 }

@@ -1,4 +1,4 @@
-# host=Elizabeths-Mac-Mini-2 target=aarch64-macos tag=m8_r40_hllc_fo stop_reason=plateau
+# host=macos-arm64-b target=aarch64-macos tag=m8_r40_hllc_fo stop_reason=plateau
 y_over_r,xs_over_r,w_cells
 -2.987500000e0,nan,nan
 -2.962500000e0,nan,nan

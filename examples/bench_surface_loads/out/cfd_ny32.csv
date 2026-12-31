@@ -1,2 +1,2 @@
 ny,steps,t_final_over_tau,tau_err_1pt,tau_err_2pt,p_err,tau_drift,wall_secs,mach_max,tau_err_1pt_wrong_fpp0,host,target
-32,74378,8.000064,6.0740304036e-3,2.6540059344e-2,2.0015586742e-5,2.9373394068e-6,107.370,0.052901,1.3264053868e-1,Elizabeths-Mac-Mini,aarch64-macos
+32,74378,8.000064,6.0740304036e-3,2.6540059344e-2,2.0015586742e-5,2.9373394068e-6,107.370,0.052901,1.3264053868e-1,macos-arm64-a,aarch64-macos

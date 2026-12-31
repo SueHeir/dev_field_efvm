@@ -1,7 +1,7 @@
 {
   "bench": "bench_mms_viscous_operator",
   "tag": "mac2",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "ladder": [8, 16, 32, 64, 128],
   "cases": ["trig3d-stretched", "trig3d-stretched-sutherland"],
   "bands": {

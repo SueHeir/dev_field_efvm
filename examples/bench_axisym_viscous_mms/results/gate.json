@@ -1,5 +1,5 @@
 {
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "arch": "aarch64",
   "os": "macos",
   "levels": [16, 32, 64, 128],

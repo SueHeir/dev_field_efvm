@@ -19,7 +19,7 @@
   "l3_positivity": false,
   "stop_reason": "nonphysical",
   "wall_s": 0.022507542,
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64",
   "id": "cfl_ausm_m0.01_c0.1",
   "arm": "cflsweep",

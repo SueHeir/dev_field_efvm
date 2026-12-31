@@ -328,7 +328,7 @@ looser one was taken.
 * **Both Macs at once.** The 12 cases were split into independent `mac-run`
   jobs — the single expensive n_x = 384 rung alone, the three Mach pairs, the
   two strong-expansion diagnostics, and the cheap coarse rungs together —
-  launched concurrently across `mini-1` and `mini-2`. Each job's host and
+  launched concurrently across `macos-arm64-a` and `macos-arm64-b`. Each job's host and
   architecture are recorded in every JSON it produced. The whole set was then
   run a second time on x86_64 Linux; see
   [`results_linux/`](results_linux/README.md).
@@ -592,13 +592,13 @@ actually been run against the committed evidence rather than asserted about it.
 
 | check | command | result |
 |---|---|---|
-| exact solution pinned to the book | `cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer` on `mini-2` via `mac-run` | **16 passed, 0 failed** (1.9 s), run twice — before and after the doc edits in this commit |
+| exact solution pinned to the book | `cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer` on `macos-arm64-b` via `mac-run` | **16 passed, 0 failed** (1.9 s), run twice — before and after the doc edits in this commit |
 | the gate | `python3 examples/bench_prandtl_meyer/sweep.py --judge-only` | exit **0**: 12/12 cases present, 343 checks, **0 gated failures**, 42 out-of-band checks on the withheld point and its two diagnostics (26 with the records of 2026-12-31) |
 | RESULTS.md is generated, not written | the same command rewrites it | **byte-identical** to the committed file |
-| every plot comes from the JSON | `$BENCH_PYTHON examples/bench_prandtl_meyer/sweep.py` on elizabeth-hpc | all **seven** PNGs rewritten, every one **byte-identical** to the committed copy |
+| every plot comes from the JSON | `$BENCH_PYTHON examples/bench_prandtl_meyer/sweep.py` on linux-x86_64 | all **seven** PNGs rewritten, every one **byte-identical** to the committed copy |
 | the judge can still fail | `sweep.py --results examples/bench_prandtl_meyer/results_linux` | exit **1**, exactly one gated failure: `grid_n384 stop_reason is residual_converged` — the documented negative test, and `RESULTS.md` was not overwritten by it |
 | the cross-platform claim, counted independently | every scalar outside `phi_profile` / `residual_history` / `run` compared Mac vs Linux over the eleven cases that completed on both | **1954 of 1956 exact to all 11 digits**; the two that differ are the same two `results_linux/README.md` names — `m2_t20 downstream/p2_rel` and `m5_t10 upstream/angle_err_deg` — at 7.9e-11 relative |
-| the merge with `main` does not break the repo | `cargo build --release --workspace` on `mini-2`, then `cargo test --release --workspace` on `mini-1` via `mac-run` | build exit **0**; tests exit **0**, **153 passed, 0 failed** across 47 test targets in 193 s |
+| the merge with `main` does not break the repo | `cargo build --release --workspace` on `macos-arm64-b`, then `cargo test --release --workspace` on `macos-arm64-a` via `mac-run` | build exit **0**; tests exit **0**, **153 passed, 0 failed** across 47 test targets in 193 s |
 | no band moved after the data arrived | `git diff a44efcf HEAD -- sweep.py` on the band block | every number in `MATRIX`, `STRONG`, `COARSE`, `LADDER_MONOTONE_TOL` (1.10), `LADDER_TOTAL_REDUCTION` (3.0 over 8×) and `LADDER_MIN_ORDER` (0.8) is **unchanged** from `a44efcf`, the commit that declared them before any case JSON existed |
 
 The last row is the one worth checking by hand if you check only one: `a44efcf`

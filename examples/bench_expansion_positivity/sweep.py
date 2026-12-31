@@ -377,7 +377,7 @@ def write_results_md(recs, checks):
     # does), so this is the commit the LEDGER was generated at, which is a
     # weaker claim and is labelled as one. `host` comes from MAC_RUN_HOST, the
     # repo's convention, and reads `unknown` for a run launched directly on
-    # elizabeth-hpc rather than through mac-run.
+    # linux-x86_64 rather than through mac-run.
     try:
         import subprocess
         judged_at = subprocess.run(

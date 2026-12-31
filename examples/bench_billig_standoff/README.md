@@ -11,7 +11,7 @@ below holds for the no-slip wall only.
 **Status:** VALIDATION — gated against an independent reference
 **Evidence tier:** empirical correlation (the weakest of the useful tiers)
 **Result:** <!-- STATUS-RESULT -->0 PASS, 0 FAIL, 3 WITHHELD of 3 Mach points — M = 4 WITHHELD, M = 6 WITHHELD, M = 8 WITHHELD<!-- /STATUS-RESULT -->
-**Host:** <!-- STATUS-HOST -->**Elizabeths-Mac-Mini-2** (`aarch64-macos`) — every one of the 13 committed case rows, on one machine<!-- /STATUS-HOST -->
+**Host:** <!-- STATUS-HOST -->**macos-arm64-b** (`aarch64-macos`) — every one of the 13 committed case rows, on one machine<!-- /STATUS-HOST -->
 
 <!-- STATUS-HEADLINE -->
 **Headline:** `WITHHELD` at **all three** Mach numbers, and the reason is the
@@ -70,7 +70,7 @@ at `M = 6` only. Fourteen cases total, **every one of them on one Mac mini**,
 with `MAC_RUN_HOST` in every CSV row and every per-case JSON.
 
 `M = 6` and its two cross-checks are the first rung and are **not re-run here**:
-their six committed cases came off `Elizabeths-Mac-Mini-2` and the eight new
+their six committed cases came off `macos-arm64-b` and the eight new
 cases were deliberately sent to the **same** machine, so the three-Mach table is
 still a single-host table. `sweep.py graph` refuses to emit a verdict at all if
 that stops being true.
@@ -96,7 +96,7 @@ because this rung is sized by what happened to them.
   three stations — **did not finish**. It produced no verdict for any Mach
   number; its committed `Results` section read *"NO VERDICT. All five Mach
   points are `WITHHELD` because the sweep is incomplete"*, and its rows came off
-  `elizabeth-hpc` rather than a Mac because no Mac slot opened in time.
+  `linux-x86_64` rather than a Mac because no Mac slot opened in time.
 - The **single-Mach form** that replaced it ran `M = 6` and its two scheme
   cross-checks on one Mac mini and **closed**: `WITHHELD`, with a measured
   carbuncle as the reason. That is the first rung, and its six cases are
@@ -744,7 +744,7 @@ guess.
 #### `m6_r20_hllc_fo` re-reported against the derived tolerance
 
 This is the case the previous worker left open, measured on
-`Elizabeths-Mac-Mini-2` (`aarch64-macos`), 7 925 steps, 12.57 flow-throughs,
+`macos-arm64-b` (`aarch64-macos`), 7 925 steps, 12.57 flow-throughs,
 `stop_reason = plateau`:
 
 | quantity | value | meaning |
@@ -794,17 +794,17 @@ lose them:
 
 ```bash
 MAC_RUN_SLOTS=5 python3 examples/bench_billig_standoff/sweep.py start \
-    --hosts mini-2 --jobs 8 \
+    --hosts macos-arm64-b --jobs 8 \
     --tags m4_r10_hllc_fo,m4_r20_hllc_fo,m4_r40_hllc_fo,m4_r80_hllc_fo,\
 m8_r10_hllc_fo,m8_r20_hllc_fo,m8_r40_hllc_fo,m8_r80_hllc_fo
 ```
 
-`mini-2` is named rather than left to `auto` for the reason in the next section:
-the `M = 6` rows came off `Elizabeths-Mac-Mini-2`, so a three-Mach *single-host*
-table requires that host and no other. On 2026-12-05 `mini-1` was `BAD` in
+`macos-arm64-b` is named rather than left to `auto` for the reason in the next section:
+the `M = 6` rows came off `macos-arm64-b`, so a three-Mach *single-host*
+table requires that host and no other. On 2026-12-05 `macos-arm64-a` was `BAD` in
 `mac-run --status` (the wedged-launcher failure the mac-fleet skill documents:
 ssh answers, every non-system binary hangs at `_dyld_start`), so there was no
-choice to make in any case. `MAC_RUN_SLOTS=5` was needed because `mini-2` was
+choice to make in any case. `MAC_RUN_SLOTS=5` was needed because `macos-arm64-b` was
 already at its default 4/4 slots with four other fleet jobs — each of them a
 *single* process, with 8 of the Mac's 12 cores idle, so the slot count was the
 binding constraint and not the hardware.
@@ -819,8 +819,8 @@ table. That is not fastidiousness. A grid-convergence ladder is a
 difference of differences: the gate compares two independent Richardson
 extrapolations at the **2 %** level, and nothing in that comparison bounds a
 last-bits libm or FMA-contraction difference between two machines. The first run
-of this benchmark sharded Mach numbers across `mini-1`/`mini-2` and then fell
-back to `elizabeth-hpc` when no Mac slot opened, so its committed ladder mixed
+of this benchmark sharded Mach numbers across `macos-arm64-a`/`macos-arm64-b` and then fell
+back to `linux-x86_64` when no Mac slot opened, so its committed ladder mixed
 `aarch64-darwin` and `x86_64-linux` rows. Every CSV row and every per-case JSON
 now carries `host` (from `MAC_RUN_HOST`) and `target`, and
 [`data/summary.csv`](data/summary.csv) carries them too, so the claim is checkable
@@ -833,7 +833,7 @@ from the data rather than from this paragraph.
 The 30-case form had to split into two sequential `mac-run` phases, because five
 `R/Δx = 80` cases (230 400 cells, ~150 MB resident each) alongside fifteen
 `R/Δx = 40` cases on one 12-core Mac mini is memory-bandwidth-bound: the finest
-cases dropped to **~4.5 steps/s** (measured on `mini-2`, 2026-12-05), slow enough
+cases dropped to **~4.5 steps/s** (measured on `macos-arm64-b`, 2026-12-05), slow enough
 to hit their own wall cap without converging. This rung's eight cases carry
 **two** `R/Δx = 80` cases and six smaller ones, ~0.6 M cells and well under a
 gigabyte in total, so they still run as one job eight-way — one rsync, one slot,
@@ -856,7 +856,7 @@ JSON record into the **streamed** `mac-run` log the moment that case finishes
 record of every case that had already completed, even though `--pull` only copies
 `data/` back at job end.
 
-`graph` needs numpy + matplotlib, which on elizabeth-hpc live in `$BENCH_PYTHON`
+`graph` needs numpy + matplotlib, which on linux-x86_64 live in `$BENCH_PYTHON`
 (`~/.venvs/bench/bin/python3`) rather than the system python; it re-execs itself
 there automatically.
 
@@ -864,13 +864,13 @@ there automatically.
 
 Three `mac-run` dispatches, not one, and the reason is on the record because the
 committed CSVs are the evidence and a reader should know how each row got there.
-**Every case still ran on `Elizabeths-Mac-Mini-2`, from the same synced tree and
+**Every case still ran on `macos-arm64-b`, from the same synced tree and
 the same release binary**, which is the property the single-host gate is about;
 what varied is the launcher.
 
 | rows | how |
 |---|---|
-| the six `R/Δx = 10/20/40` cases | `sweep.py start --hosts mini-2 --jobs 8`, the documented path |
+| the six `R/Δx = 10/20/40` cases | `sweep.py start --hosts macos-arm64-b --jobs 8`, the documented path |
 | `m8_r20` re-run, `m4_r20` repeat | a second `mac-run` job with `--no-sync`, after the `R/Δx = 20` cap was raised |
 | the two `R/Δx = 80` cases | `sweep.py exec` launched **directly on the Mac** under `nohup`, with `MAC_RUN_HOST` exported by hand |
 
@@ -958,7 +958,7 @@ fresh measurement, and its own header says so at length.** It belongs to the no-
 `CASE-STATUS:` line of the committed sweep's own `hllc_muscl` run as harvested
 at the time, recovered from `data/crosschecks.csv` and the README table of that
 sweep — the only surviving copies. Two attempts to re-run that single case on
-`mini-2` on 2026-12-05 were killed before it finished (`mac-run` exit `-15` and
+`macos-arm64-b` on 2026-12-05 were killed before it finished (`mac-run` exit `-15` and
 `130`, both while queued behind other fleet jobs), so there is no new log to
 derive it from. It is the only artifact in
 `data/` that is a transcription rather than a measurement, and therefore the
@@ -970,8 +970,8 @@ transcription but is not independent evidence of the run.
 
 ## Results
 
-**Host for every number below: `Elizabeths-Mac-Mini-2`
-(`aarch64-macos`, release).** Not `elizabeth-hpc`, and not two machines — the
+**Host for every number below: `macos-arm64-b`
+(`aarch64-macos`, release).** Not `linux-x86_64`, and not two machines — the
 `M = 6` rung's six cases and this rung's eight were deliberately sent to the
 same machine. The `host` and `target` columns of
 [`data/summary.csv`](data/summary.csv) and of every `data/case_*.json` say so,
@@ -1222,7 +1222,7 @@ plateaued in 68.9 s, so the cap never bound and its result is unaffected; the
 `max_wall_s` column of `data/case_m6_r20_hllc_fo.csv` still reads 600, which is
 what that case actually ran with.
 
-Cost of the `M = 6` rung, measured on `Elizabeths-Mac-Mini-2`, six cases
+Cost of the `M = 6` rung, measured on `macos-arm64-b`, six cases
 concurrently:
 
 | `R/Δx` | cells | steps to plateau | flow-throughs to plateau | wall [s] | cap [s] | cap / cost |
@@ -1258,7 +1258,7 @@ Steadiness and carbuncle diagnostics on the finest grid (R/Δx = 80). The roughn
 | 6 | False | `wall_cap` | 9.9 | 1.6e-03 | 2.0e-03 | 5.6e-04 | 4.151 | 0.128 | 32.49x | 0.639 | 7.016 | 1.41 | 25964 | 3600 |
 | 8 | False | `wall_cap` | 10.1 | 3.0e-03 | 3.4e-03 | 2.1e-03 | 4.247 | 0.130 | 32.67x | 0.650 | 7.803 | 1.37 | 25702 | 3600 |
 
-Every row above, and every row of every table in this file, was measured on **Elizabeths-Mac-Mini-2** (`aarch64-macos`) in one `mac-run` job. `sweep.py graph` refuses to emit this file at all if the case rows disagree about the host.
+Every row above, and every row of every table in this file, was measured on **macos-arm64-b** (`aarch64-macos`) in one `mac-run` job. `sweep.py graph` refuses to emit this file at all if the case rows disagree about the host.
 
 Carbuncle diagnostics on **every** rung, which is where the interesting behaviour is. `rough/floor` is the row-to-row roughness divided by THAT CASE's own measured locator quantisation floor, so it is a signal-to-noise ratio and is comparable across resolutions; the flag fires at 5x. `asym` is the front's `+y` against its exact mirror row, flagged above 0.5 cell, and it has no quantisation floor to subtract because the two rows are located identically:
 

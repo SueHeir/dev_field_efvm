@@ -579,7 +579,7 @@ Stated plainly, in the spirit of DIRT's `VALIDATION.md`.
       the band, so it does not dominate, but it is unverified and a scheme that
       really did leak one `eps` per update would pass.
    d. **It is still a single-rank, single-platform fit.** Every number is from
-      `Elizabeths-Mac-Mini-2`, aarch64. Summation round-off depends on
+      `macos-arm64-b`, aarch64. Summation round-off depends on
       accumulation order, so the coefficient is specific to this cell ordering
       and would have to be refit under MPI (weakness 6) or on x86_64.
 9. **`gamma = 1.4` ideal gas, inviscid, no real-gas effects.** The long-run
@@ -822,7 +822,7 @@ these numbers have a known expiry date.
 owns, it was measured rather than taken on trust: the same binary was built
 twice against a read-only clone of FIELD at `fdbfbe7^` (`73bb9ab`) and at
 `fdbfbe7`, with nothing else changed, and the two AMR cases run on
-`Elizabeths-Mac-Mini` (mini-1). The pre-fix arm reproduces the committed numbers
+`macos-arm64-a`. The pre-fix arm reproduces the committed numbers
 exactly, which is what licenses the comparison:
 
 | `amr_n400` at `t = 1` | pre-fix (`73bb9ab`) | post-fix (`fdbfbe7`) | |
@@ -876,8 +876,8 @@ case returned the same `energy_drift` as its committed JSON**, and the same
 
 | attempt | what it was | outcome |
 |---|---|---|
-| 5 | all 13 cases on the re-derived G5 band, two concurrent drivers on mini-2 | all 13 at `t = 1.0`, `timed_out: false`; every pre-declared margin reproduced |
-| **6, this run** | **all 13 cases with the mass reduction compensated too**, four concurrent streams on mini-2 | **all 13 at `t = 1.0`, `timed_out: false`**; every gated number bit-identical to attempt 5 (6.0) |
+| 5 | all 13 cases on the re-derived G5 band, two concurrent drivers on macos-arm64-b | all 13 at `t = 1.0`, `timed_out: false`; every pre-declared margin reproduced |
+| **6, this run** | **all 13 cases with the mass reduction compensated too**, four concurrent streams on macos-arm64-b | **all 13 at `t = 1.0`, `timed_out: false`**; every gated number bit-identical to attempt 5 (6.0) |
 
 The second sweep's history, below, is unchanged.
 
@@ -896,7 +896,7 @@ JSON had it.
 | 1 | 600 s cap, `qsub` fallback on a loaded 32-core box (both Macs saturated) | 6 of 13 cases capped short |
 | 2 | Macs, 600–2400 s caps, three cases per `mac-run` slot | 5 of the 6 reclaimed; `hllc_n800` capped at `t = 0.9086` |
 | 3 | `hllc_n800` alone on an idle M6 core, `--max-secs 3600` | 4-level ladder complete; **this is what diagnosed G1** |
-| **4, this run** | **all 13 cases on the corrected locator**, 6 concurrent on mini-2, `--max-secs 3600` each | **all 13 at `t = 1.0`, `timed_out: false`** |
+| **4, this run** | **all 13 cases on the corrected locator**, 6 concurrent on macos-arm64-b, `--max-secs 3600` each | **all 13 at `t = 1.0`, `timed_out: false`** |
 
 **`hllc_n800` was not a missing rung by the time this run started.** The goal
 this run was given expected to add it; attempt 3 had already landed it
@@ -1231,7 +1231,7 @@ cross-platform.**
   | what differs | committed rows | this rerun |
   |---|---|---|
   | architecture | x86_64/Linux for 7 of the 13 (`arch` in their JSON), aarch64 for 6 | aarch64/macOS for all 13 |
-  | toolchain | mixed; elizabeth-hpc runs Rust 1.96.1 | Rust stable 1.100.1 |
+  | toolchain | mixed; linux-x86_64 runs Rust 1.96.1 | Rust stable 1.100.1 |
   | solver | the 7 x86_64 rows were produced before a `main` that has since gained a 617-line `cfd_solver` change, `crates/cfd_diag`, `crates/cfd_steady`, the movie recorder and the time-target harness | all 13 on the current tree, rebased onto `origin/main` `10ed87a` |
 
   So no FMA, libm, toolchain or `cfd_solver` difference is visible in any gated
@@ -1245,14 +1245,14 @@ cross-platform.**
 ### 6.4 Provenance of these numbers
 
 **This sweep (attempt 6, the compensated mass reduction and the two stale-number
-findings).** All 13 cases on `Elizabeths-Mac-Mini-2` (`aarch64-apple-darwin`,
+findings).** All 13 cases on `macos-arm64-b` (`aarch64-apple-darwin`,
 Apple M6, 12 cores), from one `cargo build --release --bin bench_sedov_blast`
 on that host through `mac-run` (exit 0, 8.99 s against the shared `sccache`),
 on this branch's tree, which is `origin/main` `b502219` plus the mass-reduction
 commit. The cases ran as four concurrent streams from a detached `nohup bash`
 over `ssh` in the `mac-run`-shaped workdir — avoiding by construction, not by
 re-measuring, the stdin-close kill attempt 5 recorded below — holding
-`~/compute/slots/slot-3` and `slot-5` on mini-2 by hand so other agents'
+`~/compute/slots/slot-3` and `slot-5` on macos-arm64-b by hand so other agents'
 `mac-run` jobs saw the load. `--max-secs 3600` for every case; **no case reached
 its cap**, and the longest (`hllc_n800`, 10 875 steps, 2011.8 s) left 1588 s
 (44%) of margin.
@@ -1267,17 +1267,17 @@ its cap**, and the longest (`hllc_n800`, 10 875 steps, 2011.8 s) left 1588 s
 | `rdepfix_n200` | 1 039 | 10.6 | | `rdep8_n200` | 681 | 6.9 |
 | `rdepfix_n400` | 2 088 | 107.0 | | | | |
 
-**No wall time in that table is performance data.** mini-2 carried two to three
-other fleet agents' `mac-run` jobs throughout (and mini-1 was saturated at 4/4
+**No wall time in that table is performance data.** macos-arm64-b carried two to three
+other fleet agents' `mac-run` jobs throughout (and macos-arm64-a was saturated at 4/4
 by a single other agent when this sweep's build was first dispatched there, so
-the build was moved to mini-2), and four of these cases ran
+the build was moved to macos-arm64-b), and four of these cases ran
 concurrently with each other; every `wall_seconds` is an upper bound under
 contention. They are *higher* than attempt 5's for the same reason attempt 5's
 were lower than attempt 4's — a different number of concurrent jobs, not a
 different speed.
 
 **The repo's own gates, on this branch.** Both Macs were oversubscribed (6/4
-and 7/4 claimed slots) when the test gate was due, so it ran on elizabeth-hpc
+and 7/4 claimed slots) when the test gate was due, so it ran on linux-x86_64
 through `qsub` — the documented fallback — on `x86_64` under the toolchain CI
 pins, Rust 1.96.1. `cargo build --locked --release --workspace --all-targets` is
 clean; `cargo test --locked --release --workspace` reports **210 passed, 0
@@ -1287,7 +1287,7 @@ its four named `-A`s) exits 0. The `Neumaier` type this change adds is the only
 new code in the workspace.
 
 **The pre-fix/post-fix AMR arms (6.0, finding 1) are a separate provenance.**
-They ran on `Elizabeths-Mac-Mini` (mini-1, same hardware), from two builds of
+They ran on `macos-arm64-a` (same hardware), from two builds of
 *this same worktree* against a read-only clone of FIELD checked out at
 `fdbfbe7^` and then at `fdbfbe7`, patched in through a `.cargo/config.toml`
 written on the Mac so that nothing in this repo points at an unmerged branch.
@@ -1296,7 +1296,7 @@ written on the Mac so that nothing in this repo points at an unmerged branch.
 today's-base run, and the arms are reported in 6.0 only.
 
 **Attempt 5 (the G5 re-declaration), retained.** All 13 cases on
-`Elizabeths-Mac-Mini-2` (`aarch64-apple-darwin`, Apple M6, 12 cores), from one
+`macos-arm64-b` (`aarch64-apple-darwin`, Apple M6, 12 cores), from one
 `cargo build --release --bin bench_sedov_blast` on that host (Rust stable,
 9.75 s against the shared `sccache`), on the tree of the commit
 "bench_sedov_blast: re-declare G5 before rerunning it, not after" — **the commit
@@ -1316,7 +1316,7 @@ longest left 819 s (30%) of margin.
 | `rdepfix_n200` | 1 039 | 6.6 | 0.0064 | | `rdep8_n200` | 681 | 4.3 | 0.0063 |
 | `rdepfix_n400` | 2 088 | 74.0 | 0.0354 | | | | | |
 
-**None of those are performance data either.** mini-2 carried four other fleet
+**None of those are performance data either.** macos-arm64-b carried four other fleet
 agents' jobs throughout, including another agent running its own copy of
 `hllc_n800`, so every `wall_seconds` is an upper bound under contention. They
 are lower than the second sweep's (1881 s against 2316 s for `hllc_n800`) only
@@ -1339,7 +1339,7 @@ are now printed to 17 digits, and it is why the numbers in this sweep's G5 row
 differ slightly from the last one's even though the runs are identical.
 
 **Not launched through `mac-run`, for the reason already recorded below.**
-`mac-run` was used for the build (slot 3 of 6 on mini-2, exit 0) and its remote
+`mac-run` was used for the build (slot 3 of 6 on macos-arm64-b, exit 0) and its remote
 runner killed the simulation jobs three times when the local caller's stdin
 closed — once under `nohup`, twice under a held-open pipe. The sweep then ran as
 a detached `nohup bash` over `ssh` in the `mac-run`-shaped workdir, claiming and
@@ -1347,7 +1347,7 @@ releasing `~/compute/slots/slot-3` and `slot-4` by hand so the other agents'
 `mac-run` jobs still saw the load. Both slots were released on exit; nothing of
 this goal's was left running on either Mac.
 
-**mini-1 was again unusable**, with the same wedged-launcher fault recorded
+**macos-arm64-a was again unusable**, with the same wedged-launcher fault recorded
 below: `mac-run --status` reports `BAD cargo -V failed/hung: timeout`. It has
 now failed this way on 2026-12-04 and 2026-12-05.
 
@@ -1364,7 +1364,7 @@ second sweep recorded, so the instrumentation added here breaks nothing.
 **One host, one build, one sweep — which is new.** The first sweep was
 mixed-host (x86_64/Linux for seven cases, both Macs for the rest) and its wall
 times were not comparable row to row. This rerun put **all 13 cases on
-`Elizabeths-Mac-Mini-2`** (`aarch64-apple-darwin`, Apple M6, 12 cores), from one
+`macos-arm64-b`** (`aarch64-apple-darwin`, Apple M6, 12 cores), from one
 `cargo build --release` of one tree, so the matrix is internally consistent for
 the first time.
 
@@ -1378,9 +1378,9 @@ the first time.
   `wall_seconds`** (0.74 s → 0.42 s and 11.96 s → 6.13 s, the Mac being less
   loaded by then). Nothing in `9d2bc18` moves this benchmark; the only
   `cfd_solver` change in it is a doc comment.
-- **Build.** `cargo build --release --bin bench_sedov_blast` on mini-2,
+- **Build.** `cargo build --release --bin bench_sedov_blast` on macos-arm64-b,
   2026-12-05, Rust stable 1.100.1, 7.87 s against the shared `sccache`.
-- **Runs.** All 13 cases, `--max-secs 3600` each, **6 concurrent** on mini-2's
+- **Runs.** All 13 cases, `--max-secs 3600` each, **6 concurrent** on macos-arm64-b's
   12 cores, from one driver script.
 
 | case | steps | wall s | s/step | | case | steps | wall s | s/step |
@@ -1399,7 +1399,7 @@ whole run, and the box's load average reached 16 on 12 cores, so every
 `wall_seconds` is an upper bound measured under contention. `hllc_n800` held a
 full core throughout (98.7–100% CPU, checked during the run) but the smaller
 cases did not, which is why `hllc_n400` reads 194.2 s here against 157.5 s on an
-idle mini-1 in the first sweep. The 3600 s cap left 1284 s (36%) of margin on
+idle macos-arm64-a in the first sweep. The 3600 s cap left 1284 s (36%) of margin on
 the longest case.
 
 **Not launched through `mac-run`.** `mac-run`'s remote runner kills the job tree
@@ -1411,13 +1411,13 @@ earlier attempt, so the sweep ran under a detached `nohup` over `ssh` in the
 variable and macOS leaves `HOSTNAME` unset in a non-interactive shell. The first
 launch of this sweep recorded `host: "unknown"` for exactly that reason; it was
 **discarded and relaunched**, not patched, which is why every row above says
-`Elizabeths-Mac-Mini-2` rather than `unknown`.
+`macos-arm64-b` rather than `unknown`.
 
-**mini-1 was unusable, and it is a machine fault, not a build fault.** It
+**macos-arm64-a was unusable, and it is a machine fault, not a build fault.** It
 answers `ssh` and is idle (load average 1.77), and `/usr/bin/true` runs, but
 every non-system binary hangs: `cargo -V` times out at 20 s. That is the wedged
 `amfid`/`syspolicyd` failure mode the `mac-fleet` skill records for this host.
-It needs a local login or reboot, so this sweep used mini-2 only, and that is
+It needs a local login or reboot, so this sweep used macos-arm64-b only, and that is
 recorded here as a finding rather than worked around.
 
 **Reproduction of the committed rows.** Every one of the 13 cases already had a

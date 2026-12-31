@@ -47,7 +47,7 @@ from pathlib import Path
 from queue import Queue
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
-from sweeplib import not_rewritten, record_stamps  # noqa: E402
+from sweeplib import mac_host, not_rewritten, record_stamps  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -132,7 +132,7 @@ def stage_build(hosts: list[str]) -> int:
     rcs: dict[str, int] = {}
 
     def one(host: str) -> None:
-        argv = [str(MAC_RUN), "--host", host, "--", cmd]
+        argv = [str(MAC_RUN), "--host", mac_host(host), "--", cmd]
         print(f"[build] {host}: {cmd}", flush=True)
         log = LOG_DIR / f"build_{host}.log"
         with log.open("w") as fh:
@@ -255,7 +255,7 @@ def run_one_mac(c: dict, host: str) -> int:
     pulls = ["--pull", jrel, "--pull", lrel]
     if c["csv"]:
         pulls += ["--pull", crel]
-    argv = ([str(MAC_RUN), "--host", host, "--no-sync"] + pulls
+    argv = ([str(MAC_RUN), "--host", mac_host(host), "--no-sync"] + pulls
             + ["--", remote_command(c)])
     t0 = time.time()
     print(f"[run ] {c['id']:32} -> {host}", flush=True)
@@ -279,7 +279,7 @@ def run_one_local(c: dict) -> int:
     env = dict(os.environ)
     env.pop("MAC_RUN_HOST", None)
     t0 = time.time()
-    print(f"[run ] {c['id']:32} -> local (elizabeth-hpc)", flush=True)
+    print(f"[run ] {c['id']:32} -> local (linux-x86_64)", flush=True)
     with lpath.open("w") as fh:
         rc = subprocess.call(argv, cwd=REPO, stdout=fh, stderr=subprocess.STDOUT, env=env)
     if not_rewritten(before) and jpath.exists():
@@ -481,8 +481,8 @@ def main() -> int:
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--plot", action="store_true")
     ap.add_argument("--local", action="store_true",
-                    help="run on elizabeth-hpc instead of the Macs (mac-fleet fallback)")
-    ap.add_argument("--hosts", default="mini-1,mini-2")
+                    help="run on linux-x86_64 instead of the Macs (mac-fleet fallback)")
+    ap.add_argument("--hosts", default="macos-arm64-a,macos-arm64-b")
     ap.add_argument("--slots", type=int, default=2)
     ap.add_argument("--only", default=None,
                     help="comma-separated case ids, or an arm number")

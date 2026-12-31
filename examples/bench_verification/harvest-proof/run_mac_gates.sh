@@ -8,7 +8,7 @@
 # `mac-run` ships the *current git worktree*, so the tree is `cd`-ed into first
 # and must be a git checkout of its own (the before tree is a `git clone
 # --local` of this one). The Macs have no p4est, so only the default-feature
-# gates run here; `run_mpi_gates.sh` covers the rest on elizabeth-hpc.
+# gates run here; `run_mpi_gates.sh` covers the rest on linux-x86_64.
 set -u
 TREE="$1"
 HOST="${2:-auto}"
@@ -22,7 +22,7 @@ cd "$TREE" || exit 1
     ./target/release/examples/bench_verification "$g" --out proof-out
     echo "EXITCODE $g = $?"
   done
-  echo "MACHOST=$(hostname -s) ARCH=$(uname -m)"
+  echo "MACHOST=$MAC_RUN_HOST ARCH=$(uname -m)"
   rustc -V
 '
 echo "mac-run rc=$?"

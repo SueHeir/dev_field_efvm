@@ -22,7 +22,7 @@
   "stop_reason": "steps_complete",
   "nonphysical_at": null,
   "wall_s": 0.117,
-  "host": "elizabeth-hpc",
+  "host": "linux-x86_64",
   "target": "x86_64",
   "verdict": "PASS"
 }

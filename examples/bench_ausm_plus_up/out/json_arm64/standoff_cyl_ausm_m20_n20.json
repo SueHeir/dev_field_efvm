@@ -27,8 +27,8 @@
   "driver_standoff": 0.325,
   "id": "standoff_cyl_ausm_m20_n20",
   "gated": false,
-  "host": "elizabeth-hpc",
+  "host": "linux-x86_64",
   "arch": "x86_64",
   "source_json": "out/json_arm64/cyl_ausm_m20_n20.json",
-  "source_host": "Elizabeths-Mac-Mini"
+  "source_host": "macos-arm64-a"
 }

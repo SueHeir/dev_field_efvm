@@ -8,7 +8,7 @@ experiment, no other code's output, no table lookup, nothing from
 **Status: GATE PASS — 10/10 gated cases, 8/8 bands each** (6-case Mach–θ matrix
 at n_x = 64 + a 4-level grid ladder at M₁ = 3, θ = 20°), plus a near-detachment
 probe at θ/θ_max = 0.98 that also passed 8/8 and is **not part of the gate** by
-the declaration in §5.1 made before it ran. Run 2026-12-05 on mini-2.
+the declaration in §5.1 made before it ran. Run 2026-12-05 on macos-arm64-b.
 
 **The M₁ = 5 column is now a test of β, and was not before.** Attempt 6
 (`cfd-efvm-oblique-shock-m5-row-floor`, 2026-12-05) fixed the mesh rule that made
@@ -17,7 +17,7 @@ it one. The old rule clamped the wall-normal extent and floored `ny` at 24 with
 β fit window and the detector's own spread was **1.012°/1.064°** — 4× band B1's
 0.25°, i.e. the instrument error exceeded the band it was being judged against.
 `main.rs` now sizes the wall-normal extent *and* resolution from the exact wave
-so the shock crosses a **declared 32 rows** at every (M₁, θ). Re-run on mini-2:
+so the shock crosses a **declared 32 rows** at every (M₁, θ). Re-run on macos-arm64-b:
 
 | M₁ = 5, n_x = 64 | rows crossed | detector spread | Δβ | fit columns |
 |---|---|---|---|---|
@@ -105,7 +105,7 @@ downstream chooses a budget.
   solver's dt rule ever changes, that assert fires rather than the table
   silently drifting.
 * **Cost, and the cap.** 5.742 × 10⁻⁷ s per cell-step, from the landed
-  `wall_secs` on Elizabeths-Mac-Mini. Each case's hard cap is 8× its predicted
+  `wall_secs` on macos-arm64-a. Each case's hard cap is 8× its predicted
   cost (floor 60 s). A case that hits the cap stops with
   `stop_reason = wall_clock_cap`, which **fails band B8** — so the cap can never
   rescue a result or be mistaken for a completed budget. It exists so one
@@ -580,17 +580,17 @@ examples/bench_oblique_shock/run_matrix.sh matrix_m5_t10_n64 matrix_m5_t20_n64
 examples/bench_oblique_shock/run_case.sh
 
 # 2. regenerate RESULTS.md and the committed plots from the JSONs
-$BENCH_PYTHON examples/bench_oblique_shock/sweep.py   # ~/.venvs/bench/bin/python on elizabeth-hpc (matplotlib)
+$BENCH_PYTHON examples/bench_oblique_shock/sweep.py   # ~/.venvs/bench/bin/python on linux-x86_64 (matplotlib)
 ```
 
 On the Macs, build once and then run the groups against that one build:
 
 ```bash
-mac-run --host mini-2 -- cargo build --release --bin bench_oblique_shock
+mac-run --host macos-arm64-b -- cargo build --release --bin bench_oblique_shock
 for g in matrix ladder detach; do
-  mac-run --host mini-2 --no-sync -- "examples/bench_oblique_shock/run_matrix.sh $g" &
+  mac-run --host macos-arm64-b --no-sync -- "examples/bench_oblique_shock/run_matrix.sh $g" &
 done; wait
-mac-run --host mini-2 --no-sync --pull examples/bench_oblique_shock/results -- true
+mac-run --host macos-arm64-b --no-sync --pull examples/bench_oblique_shock/results -- true
 ```
 
 `run_matrix.sh` passes each case the **mesh-sizing rule from the table**, never

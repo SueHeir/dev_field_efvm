@@ -49,13 +49,13 @@ follow-up in the PR); until they do, this script holds the last measured values
 so the READMEs at least state them honestly. Re-running this script would
 clobber the better artifact, so it does not touch that case.
 
-Measurements below were taken on 2026-11-28 (elizabeth-hpc, x86_64, release
+Measurements below were taken on 2026-11-28 (linux-x86_64, x86_64, release
 build) and re-run on 2026-12-05, when every one of them reproduced to the digits
 quoted here. The 2026-12-05 run of the CPU gates was on the Mac minis
-(aarch64-apple-darwin) and of the p4est/MPI gates on elizabeth-hpc, which is the
+(aarch64-apple-darwin) and of the p4est/MPI gates on linux-x86_64, which is the
 only host here with p4est; see the provenance note in validation/manifest.toml.
 cylinder_drag_validation no longer carries a "not re-run" caveat: it was re-run
-(mini-1, 456 s) and printed Cd 5.6312 / 0.93% / ptp 0.19% again.
+(macos-arm64-a, 456 s) and printed Cd 5.6312 / 0.93% / ptp 0.19% again.
 
 4. **2026-12-05, later the same day: the viscous-operator revalidation.** The
    conservative viscous energy flux (commit eabf27d) replaced the momentum stress
@@ -92,7 +92,7 @@ ROOT = Path(__file__).resolve().parent
 # ---------------------------------------------------------------------------
 
 # `cargo run --release --example sphere_drag_validation -- examples/sphere_drag_validation/config.toml`
-#   2026-12-05, under the full Newtonian stress (mini-1, aarch64-apple-darwin,
+#   2026-12-05, under the full Newtonian stress (macos-arm64-a, aarch64-apple-darwin,
 #   2983 s): Cd (marker, averaged over last 20%) 2.5413 vs correlation 2.6095
 #   -> 2.61% (tol 5.0%); Cd peak-to-peak over the window 2.57% (steady gate
 #   3.0%). Was 2.5402 / 2.66% / 2.65% under tau_ij = mu du_i/dx_j.
@@ -115,7 +115,7 @@ SPHERE_RESULT = (
     "A live 3-D Navier-Stokes solve past a `field_efvm_ibm::Sphere` at Re = 20 on a "
     "D/dx = 12 grid, with the marker-integrated drag averaged over a converged "
     "window. Re-run 2026-12-05 under the full Newtonian viscous stress "
-    "(mini-1, aarch64-apple-darwin, 2983 s). Measured **Cd 2.5413 vs the "
+    "(macos-arm64-a, aarch64-apple-darwin, 2983 s). Measured **Cd 2.5413 vs the "
     "Schiller-Naumann correlation 2.6095, 2.61% error (tolerance 5.0%), and a "
     "Cd peak-to-peak of 2.57% over the averaging window (steady gate 3.0%) — "
     "PASS**, plus a reported-but-not-gated steady-state density residual of "
@@ -148,8 +148,8 @@ SPHERE_INDEX = (
 
 # `cargo run --release --example dkt_sedimentation -- examples/dkt_sedimentation/config.toml`
 #   Measured 2026-12-05 twice, on both Macs, and the two agree on every
-#   printed digit: mini-2 (aarch64-apple-darwin, release, 1164 s) in the
-#   viscous-revalidation goal, and mini-1 (Apple M6, release, 1245 s, exit 0),
+#   printed digit: macos-arm64-b (aarch64-apple-darwin, release, 1164 s) in the
+#   viscous-revalidation goal, and macos-arm64-a (Apple M6, release, 1245 s, exit 0),
 #   62000/62000 steps, stop_reason = reached_t_out, in the TimeTarget harvest.
 #   DRAFTING 50.6% (gate >= 40%); KISSING min gap 3.53 cells (gate <= 5.0) at
 #   t.u_g/d = 10.24; TUMBLING 5.463 d (gate >= 0.50); max Mach 0.269
@@ -174,8 +174,8 @@ DKT_RESULT = (
     "Two circular particles settling in a viscous fluid, resolved by the "
     "sharp-interface ghost-cell IBM at D/dx = 10, with the published "
     "dimensionless groups (density ratio 1.5, Galileo number 40). Measured "
-    "2026-12-05 on mini-2 (aarch64-apple-darwin, 1164 s) in the viscous "
-    "revalidation and independently reproduced on mini-1 (1245 s, "
+    "2026-12-05 on macos-arm64-b (aarch64-apple-darwin, 1164 s) in the viscous "
+    "revalidation and independently reproduced on macos-arm64-a (1245 s, "
     "62000/62000 steps, stop_reason = reached_t_out): **drafting closes "
     "50.6% of the maximum approach gap (gate >= 40%) with the trailing "
     "particle catching up; kissing reaches a minimum gap of 0.353d = 3.53 "
@@ -201,7 +201,7 @@ DKT_INDEX = (
 )
 
 # `cargo run --release --example cylinder_drag_validation -- examples/cylinder_drag_validation/config.toml`
-#   2026-12-05, under the full Newtonian stress (mini-2, aarch64-apple-darwin,
+#   2026-12-05, under the full Newtonian stress (macos-arm64-b, aarch64-apple-darwin,
 #   725 s): Cd 5.6564 vs 5.5795 -> 1.38% (tol 5.0%); ptp 0.16% (steady gate
 #   2.0%); Cl diagnostic 0.0129 (not gated). Was 5.6312 / 0.93% / 0.19% / 0.0124.
 CYLINDER_INDEX = (
@@ -212,7 +212,7 @@ CYLINDER_INDEX = (
 
 # `cargo run --release --example sphere_drag_resolved -- examples/sphere_drag_resolved/config.toml`
 #   Unchanged by the viscous-stress fix: this case runs no flow solve. Re-run
-#   2026-12-05 (mini-1, 0.22 s) and reproduced every digit.
+#   2026-12-05 (macos-arm64-a, 0.22 s) and reproduced every digit.
 RESOLVED_INDEX = "PASS — 0.10% / 4.3e-12 / 0.58% (unchanged by the viscous-stress fix: no flow solve)"
 
 STATUS_LABEL = {
@@ -403,7 +403,7 @@ def main():
         "validation",
         "Schaefer-Turek DFG 2D-1 flow around a cylinder at Re = 20, ghost-cell IBM, "
         "marker-integrated drag. Re-run 2026-12-05 under the full Newtonian viscous "
-        "stress (mini-2, aarch64-apple-darwin, 725 s). Measured **Cd 5.6564 vs "
+        "stress (macos-arm64-b, aarch64-apple-darwin, 725 s). Measured **Cd 5.6564 vs "
         "reference 5.5795, 1.38% error, peak-to-peak 0.16% over the averaging "
         "window, PASS**, plus a reported-but-not-gated steady-state density "
         "residual of 1.77 orders of RMS d(rho) reduction over 145 samples "
@@ -495,7 +495,7 @@ def main():
         "into the net force on a `field_efvm_ibm::Sphere`, checked against two closed-form "
         "answers at D/dx = 16. Measured **solid volume error 0.10%, uniform-pressure "
         "null-force residual 4.3e-12, Archimedes buoyancy error 0.58% — all PASS**. "
-        "Re-run 2026-12-05 under the full Newtonian viscous stress (mini-1, "
+        "Re-run 2026-12-05 under the full Newtonian viscous stress (macos-arm64-a, "
         "aarch64-apple-darwin, 0.22 s) and **every digit reproduced**: this case "
         "performs no flow solve, so the momentum stress model cannot reach it, and "
         "the re-run is the evidence for that rather than an argument for it.",
@@ -589,7 +589,7 @@ def main():
                  "from a paper. Without a sub-grid lubrication model the approach "
                  "halts near 0.35d, so the 0.5d kissing threshold is the "
                  "near-contact film scale rather than true contact. Longest case in "
-                 "the set: 62000 steps on 120x390 (1164 s on mini-2).\n\nTwo "
+                 "the set: 62000 steps on 120x390 (1164 s on macos-arm64-b).\n\nTwo "
                  "further weaknesses, named by the 2026-12-05 viscous "
                  "revalidation:\n\n"
                  "1. **The thresholds are loose enough to hide the physics they "

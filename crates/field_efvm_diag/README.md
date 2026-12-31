@@ -127,7 +127,7 @@ grid, through the benchmark's own search window, and reports what the transverse
 diagnostics read on a front that is exactly smooth and exactly symmetric by
 construction — i.e. their noise floor.
 
-### Measured, 2026-12-05, x86_64 (elizabeth-hpc)
+### Measured, 2026-12-05, x86_64 (linux-x86_64)
 
 Regenerate with `cargo run --release -p field_efvm_diag --example noise_floor`; every
 number below is that example's output, and the crate's tests pin it.

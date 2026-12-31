@@ -215,11 +215,11 @@ would be fitting the band to the result.
 
 ## 4. Results
 
-Machine: **elizabeth-hpc** (Linux x86_64), single rank, through the fleet queue.
+Machine: **linux-x86_64** (Linux x86_64), single rank, through the fleet queue.
 Whole matrix (36 gated cases + 6 diagnostic cases): **336.9 s** wall clock in one
 process on the first run, **360.0 s** on the first 2026-12-05 re-run on a loaded
 box, **394.1 s / 322.6 s** on the x86_64 before/after pair recorded in §4.0
-below, and **241 s / 234 s** on the aarch64 before/after pair run on **mini-1**,
+below, and **241 s / 234 s** on the aarch64 before/after pair run on **macos-arm64-a**,
 also in §4.0.
 Regenerate with `sweep.py --build && sweep.py --run`; re-judge the committed JSON
 with no solver via `sweep.py --gate`; regenerate the tables and plots from it
@@ -227,15 +227,15 @@ alone with `sweep.py --plot`.
 
 Earlier revisions of this section said the Macs could not run this benchmark at
 all, because `~/.claude/skills/mac-fleet/SKILL.md` recorded that neither mini had
-p4est, and that was checked on 2026-12-05 rather than quoted: `mac-run` on mini-2
+p4est, and that was checked on 2026-12-05 rather than quoted: `mac-run` on macos-arm64-b
 found no `p4est.h` under `/opt/homebrew/include`, `/usr/local/include` or
 `$HOME/.local`, even though its login shell exported a `P4EST_PREFIX` pointing at
 a directory — so the variable being set there was not evidence of an install;
-mini-1 was unreachable, `cargo -V` timing out. **That has since changed: p4est
+macos-arm64-a was unreachable, `cargo -V` timing out. **That has since changed: p4est
 2.8.7 is installed on both minis with `P4EST_PREFIX` exported from
-`~/compute/env.sh`, and the whole matrix has now been run on mini-1 under both
+`~/compute/env.sh`, and the whole matrix has now been run on macos-arm64-a under both
 exit rules** (§4.0, the aarch64 pair). This benchmark is no longer
-elizabeth-hpc-only.
+linux-x86_64-only.
 
 A revision after that said the Macs still could not *build* it. That was half
 right and the diagnosis was wrong, so it is corrected here rather than quietly
@@ -251,7 +251,7 @@ patching FIELD or installing anything on the minis — see
 [§7](#7-reproducing) — and that is how the aarch64 pair below was run. The
 underlying fallback is still a FIELD defect and is carried as a followup.
 
-The committed `results.json` and the committed plots remain the elizabeth-hpc
+The committed `results.json` and the committed plots remain the linux-x86_64
 x86_64 measurement on purpose — every earlier reproduction of this matrix was on
 that host and keeping the committed artifact on one architecture is what makes
 the bit-identity claims below mean something; the Mac run is a cross-platform
@@ -262,7 +262,7 @@ check against it, not a replacement for it.
 The declared-failing-set contract ([§5.1](#51-the-declared-failing-set-contract-and-why-this-gate-is-now-in-runsh))
 replaced this benchmark's exit rule, so the obvious question is whether anything
 else changed with it. It did not, and that was measured rather than argued.
-**Both exit rules were built and run back to back in one job** on elizabeth-hpc
+**Both exit rules were built and run back to back in one job** on linux-x86_64
 (`sim` queue, release, single rank, `P4EST_PREFIX=$HOME/.local/p4est-validation`),
 from the same tree, with the same arguments `--fo-extra --max-secs 1800`. The exit
 codes below are read out of the job log, not inferred:
@@ -274,9 +274,9 @@ codes below are read out of the job log, not inferred:
 | **after**, re-judged | `sweep.py --gate`, no solver, no p4est | ~0.05 s | **0** | the same phrase, re-derived from the committed JSON |
 
 **The same pair was then run on a Mac mini**, which is what takes this benchmark
-off the elizabeth-hpc-only list. One `mac-run` job on **mini-1**
-(`Elizabeths-Mac-Mini`, Darwin arm64, `rustc 1.100.1`, release, single rank,
-`P4EST_PREFIX=/Users/suehr/compute/opt/p4est` = p4est 2.8.7 from
+off the linux-x86_64-only list. One `mac-run` job on **macos-arm64-a**
+(Darwin arm64, `rustc 1.100.1`, release, single rank,
+`P4EST_PREFIX=~/compute/opt/p4est` = p4est 2.8.7 from
 `~/compute/env.sh`), same tree, same arguments `--fo-extra --max-secs 1800`,
 485 s of wall clock for both builds and both runs together. Exit codes read out
 of the job log:
@@ -290,7 +290,7 @@ of the job log:
 So the exit-rule change is not an x86_64 artefact: **1 → 0 on both
 architectures**, with the FAIL still reported as a FAIL in words. The whole job
 log is committed —
-[`runs/2026-12-05-mini-1-before-after.log`](runs/2026-12-05-mini-1-before-after.log),
+[`runs/2026-12-05-macos-arm64-a-before-after.log`](runs/2026-12-05-macos-arm64-a-before-after.log),
 336 lines, both builds and both runs — and the driver that produced it is
 [`runs/before_after_mac.sh`](runs/before_after_mac.sh), so the exit codes quoted
 above can be read rather than taken on trust. Neither is part of the gate: the
@@ -307,7 +307,7 @@ inspection none of it can reach this benchmark — it instantiates Rusanov and
 additive constructor, and the new interface sound speed is opt-in with
 `ArithmeticMean` still the default. That argument is correct, and it was
 **measured anyway**, because a number that moves is the finding. One `mac-run`
-job on **mini-2** (`Elizabeths-Mac-Mini-2`, Darwin arm64, `rustc 1.100.1`,
+job on **macos-arm64-b** (Darwin arm64, `rustc 1.100.1`,
 release, single rank, same `P4EST_PREFIX`), same tree, same arguments, 455 s for
 both builds and both runs:
 
@@ -318,10 +318,10 @@ both builds and both runs:
 | **after**, re-judged | `sweep.py --gate` on the JSON that run just wrote | <1 s | **0** | the same phrase, with the six keys and verdicts listed |
 
 `EXITCODES before=1 after=0 gate=0`, read off the committed log
-[`runs/2026-12-05-mini-2-before-after-rebased.log`](runs/2026-12-05-mini-2-before-after-rebased.log).
+[`runs/2026-12-05-macos-arm64-b-before-after-rebased.log`](runs/2026-12-05-macos-arm64-b-before-after-rebased.log).
 Field for field over the flattened JSONs, **995 compared fields**: before vs
 after **zero** differences, and committed x86_64 vs this run exactly **one** — the
-*same* single ULP in `cases[41].l1_mid` already recorded for mini-1, in the same
+*same* single ULP in `cases[41].l1_mid` already recorded for macos-arm64-a, in the same
 non-gating diagnostic field of the same non-gating `--fo-extra` case. All six
 gated fitted orders are unchanged against bands that were not touched:
 **0.671 / 0.532 / 0.582** FAIL against [0.80, 1.25] and
@@ -379,7 +379,7 @@ numbers, and it did not.
 now generates `VALIDATION.md`, the conservative viscous energy flux in
 `cfd_solver`, the positivity and residual probes, `cfd_steady` and local time
 stepping, and the movie recorder in `cfd_output`. Re-run again on that base,
-2026-12-05 on elizabeth-hpc through the `sim` queue, 360.0 s in one process:
+2026-12-05 on linux-x86_64 through the `sim` queue, 360.0 s in one process:
 **42 of 42 cases, 714 compared fields, zero differences**; all nine gated and
 reported ladders, all nine seam-local orders and all three diagnostic ladders
 bit-identical; the nine profile CSVs and all three PNGs byte-identical. None of
@@ -406,7 +406,7 @@ from and not only the crates beside it. `main` also gained `cfd_verify`,
 `cfd_eos::gasdynamics`, `cfd_riemann`'s `exact`/`rotated` modules and
 `cfd_solver::diagnostics` — all additive module declarations, and this benchmark
 imports nothing from any of them. That argument is not the evidence; the pair was
-re-run, on **mini-2** (`Elizabeths-Mac-Mini-2`, Darwin arm64, `rustc 1.100.1`,
+re-run, on **macos-arm64-b** (Darwin arm64, `rustc 1.100.1`,
 release, single rank, same `P4EST_PREFIX` = p4est 2.8.7 from `~/compute/env.sh`),
 one `mac-run` job, both exit rules built and run back to back from the same tree
 with the same `--fo-extra --max-secs 1800`, 530 s for both builds and both runs:
@@ -418,7 +418,7 @@ with the same `--fo-extra --max-secs 1800`, 530 s for both builds and both runs:
 | **after**, re-judged | `sweep.py --gate` on the JSON that run just wrote | <1 s | **0** | the same phrase, with the six keys and verdicts listed |
 
 `EXITCODES before=1 after=0 gate=0`, read off the committed log
-[`runs/2026-12-05-mini-2-before-after-rebased-961035e.log`](runs/2026-12-05-mini-2-before-after-rebased-961035e.log)
+[`runs/2026-12-05-macos-arm64-b-before-after-rebased-961035e.log`](runs/2026-12-05-macos-arm64-b-before-after-rebased-961035e.log)
 (275 lines, both builds and both runs; the build line naming
 `field_p4est v0.1.0 (…#3f420480)` is in it, which is how the FIELD pin is read
 rather than assumed). Field for field over the flattened JSONs, **995 compared
@@ -629,7 +629,7 @@ per-check verdicts disagree.
 #### Negative controls on the contract
 
 Four, each a single mutation on the otherwise-reproducing tree, each restored
-afterwards, all run on elizabeth-hpc on 2026-12-05 against the committed
+afterwards, all run on linux-x86_64 on 2026-12-05 against the committed
 `results.json`:
 
 | mutation | required behaviour | observed |
@@ -721,13 +721,13 @@ step rather than a stale sentence.)
 
 p4est is required. **Both Mac minis now have one** — p4est 2.8.7, with
 `P4EST_PREFIX` exported from `~/compute/env.sh` — so this benchmark is no longer
-elizabeth-hpc-only and `mac-run` is the first choice for it like every other
+linux-x86_64-only and `mac-run` is the first choice for it like every other
 `dev_field_efvm` release run. **This is the invocation that was actually run**
-(mini-1, 2026-12-05, both exit rules, §4.0), and the two exported variables are
+(macos-arm64-a, 2026-12-05, both exit rules, §4.0), and the two exported variables are
 load-bearing:
 
 ```sh
-~/projects/fleet/bin/mac-run --host mini-1 -- \
+~/projects/fleet/bin/mac-run --host macos-arm64-a -- \
   'export CFLAGS="-I$HOME/compute/opt/openmpi/include"
    export LIBRARY_PATH="$HOME/compute/opt/openmpi/lib"
    cargo run --release -p dev_field_efvm --features mpi_backend \
@@ -736,14 +736,14 @@ load-bearing:
 
 Without them the build fails before any number appears, and **the reason is not
 p4est**. p4est 2.8.7 is genuinely there on both minis —
-`P4EST_PREFIX=/Users/suehr/compute/opt/p4est`, exported by `~/compute/env.sh`,
+`P4EST_PREFIX=~/compute/opt/p4est`, exported by `~/compute/env.sh`,
 with `include/p4est.h` (25231 bytes, dated 2026-12-04) and `lib/libp4est.a` +
 `lib/libsc.a` present — but the C shim does not compile with the default
 environment:
 
 ```
 cargo:warning=csrc/shim.c:7:10: fatal error: 'mpi.h' file not found
-error occurred in cc-rs: … "-I" "/Users/suehr/compute/opt/p4est/include"
+error occurred in cc-rs: … "-I" "~/compute/opt/p4est/include"
                            "-I" "/opt/homebrew/Cellar/open-mpi/5.0.9/include" …
 === before BUILD FAILED rc=101 ===
 ```
@@ -770,13 +770,13 @@ consumer repo. Installing `pkg-config` on the minis would also fix it and is not
 this branch's call to make.
 
 The committed `results.json` and the committed plots are still the
-**elizabeth-hpc, x86_64** measurement, deliberately — every earlier reproduction
+**linux-x86_64, x86_64** measurement, deliberately — every earlier reproduction
 of this matrix was on that host, and keeping the committed artifact on one
 architecture is what makes the bit-identity claims in [§4](#4-results)
 meaningful. The Mac run is a cross-platform check against it (§4.0: 995 fields,
 one differing by one ULP, in a non-gated diagnostic), not a replacement.
 
-On elizabeth-hpc, through the fleet queue. The *build* belongs in `-q build`; the
+On linux-x86_64, through the fleet queue. The *build* belongs in `-q build`; the
 run is a benchmark sweep, which is what `-q sim` is for (12 slots against
 `build`'s 4), and the 2026-12-05 re-runs used `sim` for both because `build` was
 many jobs deep:
@@ -842,7 +842,7 @@ The generated row reads, verbatim (produced by `tools/registry.py index` on
 > a band mis-specified for the chosen four-rung ladder, recorded and NOT widened.
 
 Its mode column likewise now reads *"full, **run by `validation/run.sh full`**;
-needs p4est (elizabeth-hpc, and both Macs since p4est 2.8.7 was installed
+needs p4est (linux-x86_64, and both Macs since p4est 2.8.7 was installed
 there)"*, which is the CI-visible half of the change: before this, that column
 said the gate needed p4est and the index said nothing at all about the fact that
 no automated run ever executed it.
@@ -908,7 +908,7 @@ that CI step red on `main` for an unrelated reason — is therefore **closed**, 
 those upstream fixes rather than by anything here.
 
 Four negative controls on *this* fragment, each one mutation on the otherwise
-resolving tree, all run 2026-12-05 on elizabeth-hpc:
+resolving tree, all run 2026-12-05 on linux-x86_64:
 
 | mutation | required behaviour | observed |
 |---|---|---|
@@ -963,7 +963,7 @@ cargo +1.96.1 clippy --locked --workspace --all-targets --features mpi_backend -
 
 **Those two zeroes were measured on an earlier base and still do not reproduce on
 this one — for two reasons that are not this branch's.** Re-measured on the
-current base (`origin/main` @ `961035e`) on elizabeth-hpc, each invocation run
+current base (`origin/main` @ `961035e`) on linux-x86_64, each invocation run
 separately so the inventory is complete rather than truncated by the first
 failing crate:
 
@@ -985,12 +985,12 @@ them. Only the `cfd_boundary` line number moved since it was last recorded here
 The workspace gate needs `P4EST_PREFIX` exported to reach the `mpi_backend`
 graph at all; the third row above was first run without it and failed in
 `field_p4est`'s build script rather than on any lint, which is a missing
-environment variable and not a result. On elizabeth-hpc that prefix is
+environment variable and not a result. On linux-x86_64 that prefix is
 `$HOME/.local/p4est-validation`.
 
 Note for whoever picks that up: the gate's premise — "neither host a fleet worker
-can reach has a p4est install, not elizabeth-hpc, and not the Macs" — is now out
-of date on **both** halves. elizabeth-hpc has one at
+can reach has a p4est install, not linux-x86_64, and not the Macs" — is now out
+of date on **both** halves. linux-x86_64 has one at
 `$HOME/.local/p4est-validation`, and since 2026-12-04 so do **both Mac minis**, at
 `~/compute/opt/p4est` (p4est 2.8.7), exported as `P4EST_PREFIX` by
 `~/compute/env.sh` so every `mac-run` job picks it up without asking. Every run
@@ -1015,9 +1015,9 @@ the flag is gone, and `validation/run.sh full` runs this gate.
 
 ### Repo gates on this branch
 
-Run on elizabeth-hpc (x86_64-unknown-linux-gnu) through the build queue on the
+Run on linux-x86_64 (x86_64-unknown-linux-gnu) through the build queue on the
 final base, `origin/main` @ `961035e`, because CI's clippy step pins the
-toolchain elizabeth-hpc runs and `tools/registry.py` needs a python ≥ 3.11 the
+toolchain linux-x86_64 runs and `tools/registry.py` needs a python ≥ 3.11 the
 minis do not have:
 
 | CI step | exit | what it reported |

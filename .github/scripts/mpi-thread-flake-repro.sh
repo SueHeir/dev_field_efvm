@@ -56,7 +56,7 @@ cd "$(dirname "$0")/../.."
 root=$(pwd)
 
 printf 'repro: field_efvm_solver lib tests, mpi_backend comm\n'
-printf 'host:          %s\n' "${MAC_RUN_HOST:-$(hostname)}"
+printf 'host:          %s\n' "${MAC_RUN_HOST:-$(uname -s | sed 's/Darwin/macos/;s/Linux/linux/')-$(uname -m)}"
 printf 'uname:         %s\n' "$(uname -srm)"
 printf 'rustc:         %s\n' "$(rustc -V 2>&1)"
 # `mpirun --version` is unhelpful on some OpenMPI 5 packagings (it tries to open a

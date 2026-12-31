@@ -94,9 +94,9 @@ def cmd_plan() -> None:
 
 def cmd_build() -> None:
     procs = []
-    for host in ("mini-1", "mini-2"):
+    for host in ("macos-arm64-a", "macos-arm64-b"):
         p = subprocess.Popen(
-            [str(MAC_RUN), "--host", host, "--", "cargo", "build", "--release", "--example", "bench_sutherland_couette"],
+            [str(MAC_RUN), "--host", sweeplib.mac_host(host), "--", "cargo", "build", "--release", "--example", "bench_sutherland_couette"],
             cwd=ROOT,
         )
         procs.append((host, p))

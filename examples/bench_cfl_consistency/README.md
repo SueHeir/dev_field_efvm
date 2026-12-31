@@ -238,8 +238,8 @@ on any box without p4est, and the every-push `smoke` set never ran it at all.
 The cheapest check in the benchmark had the most expensive one's prerequisites.
 Split out (2026-12-05) it is a `smoke` gate.
 
-**Cross-target.** Measured on Elizabeths-Mac-Mini-2 (aarch64-apple-darwin,
-release) and on elizabeth-hpc (x86_64-unknown-linux-gnu, release). Every gated
+**Cross-target.** Measured on macos-arm64-b (aarch64-apple-darwin,
+release) and on linux-x86_64 (x86_64-unknown-linux-gnu, release). Every gated
 and every reported value is bit-identical across the two targets; the
 field-by-field comparison, and the second run's output file, are under
 *The cross-target comparison* in *Reproducing* below.
@@ -304,8 +304,8 @@ reproduction of the existing case is faithful.
 ## Effect on existing gates
 
 `cfl_system` is bit-identical, so every structured gate reproduced its published
-number exactly (re-run 2026-12-05 on mini-1, aarch64-apple-darwin, release:
-`validation/run.sh smoke`, `isentropic_vortex`, `cylinder_drag_re20`; mini-2:
+number exactly (re-run 2026-12-05 on macos-arm64-a, aarch64-apple-darwin, release:
+`validation/run.sh smoke`, `isentropic_vortex`, `cylinder_drag_re20`; macos-arm64-b:
 `sphere_drag_re20`, `dkt_sedimentation`).
 
 `cfl_generic_system` changed, so **one existing gate's numbers moved**:
@@ -322,7 +322,7 @@ Band checks after the change: fitted 0.846 in [0.8, 1.2]; finest-pair 0.887 >=
 0.85; finest L1 1.936596e-3 < 4.0e-3; monotone. The manifest's `measured` line
 for that gate has been updated to the post-change values. No band was touched.
 
-Re-confirmed on 2026-12-05 when this work was landed, on elizabeth-hpc
+Re-confirmed on 2026-12-05 when this work was landed, on linux-x86_64
 (x86_64-unknown-linux-gnu, release, `P4EST_PREFIX=~/.local/p4est-validation`):
 `cargo test --release -p test_cfd --features test_cfd/mpi_backend --test
 p4est_isentropic_vortex_order -- --nocapture` printed `6.260592e-3 /
@@ -341,7 +341,7 @@ unit tests abort nondeterministically inside `PMPI_Allreduce` (`free(): invalid
 size`, SIGABRT/SIGSEGV) when libtest runs them on several threads: each test
 builds its own `App` and `cfl_system`/`cfl_generic_system` call
 `comm.all_reduce_min_f64` concurrently, which OpenMPI cannot serve at
-`MPI_THREAD_SINGLE`. Measured on elizabeth-hpc, same binary identity, 60 runs
+`MPI_THREAD_SINGLE`. Measured on linux-x86_64, same binary identity, 60 runs
 each: **7/60 aborts with the pre-change `cfd_solver/src/lib.rs`** against
 **12/60 with this change's** — the same defect at a rate the two samples cannot
 separate (n = 60; the all-reduce call sites are untouched by this work) — and
@@ -373,7 +373,7 @@ reproducer and the guarantee the production path relies on are recorded in
 
 ### Independent re-run of both gates, 2026-12-05
 
-Everything above was re-run from a clean worktree on **elizabeth-hpc**
+Everything above was re-run from a clean worktree on **linux-x86_64**
 (x86_64-unknown-linux-gnu, release, `P4EST_PREFIX=~/.local/p4est-validation`),
 by a pass that had not produced any of the numbers it was checking.
 
@@ -407,7 +407,7 @@ by a pass that had not produced any of the numbers it was checking.
   are bit-identical, so the spread is machine load, and the wall-time figures
   above were widened to the measured range rather than left at the lucky one.
 * **The whole `smoke` set** (`validation/run.sh smoke`, which is what CI runs on
-  every push) was then run end to end on elizabeth-hpc, twice: `ALL VALIDATIONS
+  every push) was then run end to end on linux-x86_64, twice: `ALL VALIDATIONS
   PASSED (mode=smoke)`, exit 0, in **5 min 54 s** before the rebase and **8 min
   10 s** after it onto a `main` carrying two more smoke benchmarks. That is the
   check that gate 1 is genuinely wired into the every-push set and not merely
@@ -476,8 +476,8 @@ digit-level comparison had never been written down. It is below, and
 
 | | host | target | produced |
 |---|---|---|---|
-| `results_dt.json` | elizabeth-hpc | `x86_64-unknown-linux-gnu` | the verdict of record; what `validation/run.sh` and CI rewrite |
-| `results_dt_mac.json` | Elizabeths-Mac-Mini-2 | `aarch64-apple-darwin` | a snapshot, read by nothing; regenerate with the command below |
+| `results_dt.json` | linux-x86_64 | `x86_64-unknown-linux-gnu` | the verdict of record; what `validation/run.sh` and CI rewrite |
+| `results_dt_mac.json` | macos-arm64-b | `aarch64-apple-darwin` | a snapshot, read by nothing; regenerate with the command below |
 
 Both are **PASS**, worst relative `dt` difference `2.264120212060268e-16` on
 each. Comparing the two files field by field at full `{:.17e}` precision:
@@ -500,7 +500,7 @@ target-dependent difference. It is not, however, evidence about any other
 target — two is two.
 
 ```sh
-# from inside the worktree, on elizabeth-hpc
+# from inside the worktree, on linux-x86_64
 ~/projects/fleet/bin/mac-run \
   --pull examples/bench_cfl_consistency/results_dt_mac.json -- \
   'cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement \
@@ -520,7 +520,7 @@ for x,y in zip(a,b):
 is timing, and nothing compares it.
 
 **Gate 2** needs p4est (`P4EST_PREFIX`), so `full` mode only; the Macs have no
-p4est, and it was run on elizabeth-hpc (x86_64-unknown-linux-gnu, release).
+p4est, and it was run on linux-x86_64 (x86_64-unknown-linux-gnu, release).
 
 ```sh
 export P4EST_PREFIX=$HOME/.local/p4est-validation
@@ -528,7 +528,7 @@ cargo run --release -p dev_field_efvm --features mpi_backend \
   --bin bench_cfl_consistency -- examples/bench_cfl_consistency/results.json
 ```
 
-Wall time: **9 min 03 s to 14 min 56 s** on elizabeth-hpc
+Wall time: **9 min 03 s to 14 min 56 s** on linux-x86_64
 (x86_64-unknown-linux-gnu, release, `/usr/bin/time`, 292 MB peak RSS),
 dominated by the forest base-N = 256 ladder point (180224 cells, 941 steps).
 Both ends of that range were measured on 2026-12-05 on the same box from the

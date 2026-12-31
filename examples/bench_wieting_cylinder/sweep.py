@@ -29,6 +29,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import mac_host  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 MAC_RUN = Path.home() / "projects/fleet/bin/mac-run"
@@ -112,11 +115,11 @@ def cmd_plan() -> None:
 def cmd_build() -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     procs = []
-    for host in ("mini-1", "mini-2"):
+    for host in ("macos-arm64-a", "macos-arm64-b"):
         log_path = LOG_DIR / f"build_{host}.log"
         lf = log_path.open("w")
         p = subprocess.Popen(
-            [str(MAC_RUN), "--host", host, "--", "cargo build --release --example bench_wieting_cylinder"],
+            [str(MAC_RUN), "--host", mac_host(host), "--", "cargo build --release --example bench_wieting_cylinder"],
             cwd=REPO,
             stdout=lf,
             stderr=subprocess.STDOUT,
@@ -174,7 +177,7 @@ def launch_case(c: dict, host: str = "auto") -> tuple[dict, subprocess.Popen, ob
         [
             str(MAC_RUN),
             "--host",
-            host,
+            mac_host(host),
             "--pull",
             rel_json,
             "--pull",

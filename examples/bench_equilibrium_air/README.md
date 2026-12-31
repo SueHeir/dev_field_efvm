@@ -1,7 +1,7 @@
 # Equilibrium Air Validation (`bench_equilibrium_air`)
 
 **Evidence tier:** Analytic / exact equilibrium-air Rankine–Hugoniot relations + NASA RP-1181 primary juncture tables (Tier 1) + calorically-perfect (NACA 1135) and thermally-perfect (NASA/TP-2002-211556) controls.  
-**Status:** **9 / 9 PASS** (`cargo run --release --bin bench_equilibrium_air`, `Elizabeths-Mac-Mini`, `aarch64-apple-darwin`), plus zero regression across workspace tests and `bench_thermally_perfect_air` (9/9 PASS).
+**Status:** **9 / 9 PASS** (`cargo run --release --bin bench_equilibrium_air`, `macos-arm64-a`, `aarch64-apple-darwin`), plus zero regression across workspace tests and `bench_thermally_perfect_air` (9/9 PASS).
 
 ## Primary source
 
@@ -20,7 +20,7 @@
 
 ## Summary of gates
 
-| Gate | Case | Reference | Pass band | Measured (`Elizabeths-Mac-Mini`, `arm64`) | Verdict |
+| Gate | Case | Reference | Pass band | Measured (`macos-arm64-a`, `arm64`) | Verdict |
 |---|---|---|---|---|---|
 | `G1a_rp1181_juncture_tables` | Juncture points A–E across `10⁻⁷..10³` amagats | NASA RP-1181 Tables 10, 11, 12 | `< 1.5%` rel err on `p`, `a`, `T` | `p=0.434%`, `a=1.303%`, `T=0.260%` | **PASS** |
 | `G1b_invertibility_and_positivity` | 475 states over `Y ∈ [-6.5, 2.5]`, `T ∈ [273, ~16000] K` | `cons↔prim`, `(p,T)↔(ρ,e)`, `c²>0`, `IdealGas` bitwise | `< 1e-10` `p`, `< 1e-9` `T,ρ`, `c²>0`, no clamp | `max_rt_p=7.66e-13`, `max_rt_T=4.90e-13`, `max_(p,T)→ρ=3.02e-12`, `min_c²=6.88e4` | **PASS** |

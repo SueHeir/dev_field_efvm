@@ -26,6 +26,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import mac_host  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 MAC_RUN = Path.home() / "projects/fleet/bin/mac-run"
@@ -91,12 +94,12 @@ def print_plan() -> None:
 
 def build_macs() -> None:
     def _build_one(host: str) -> tuple[str, int, str]:
-        cmd = [str(MAC_RUN), "--host", host, "--", "cargo build --release --example bench_curved_ibm_heatflux"]
+        cmd = [str(MAC_RUN), "--host", mac_host(host), "--", "cargo build --release --example bench_curved_ibm_heatflux"]
         p = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
         return host, p.returncode, p.stdout + "\n" + p.stderr
 
     with ThreadPoolExecutor(max_workers=2) as ex:
-        futs = [ex.submit(_build_one, h) for h in ("mini-1", "mini-2")]
+        futs = [ex.submit(_build_one, h) for h in ("macos-arm64-a", "macos-arm64-b")]
         for fut in as_completed(futs):
             host, rc, out = fut.result()
             print(f"[build {host}] rc={rc}")
@@ -126,7 +129,7 @@ def run_case(c: dict, host: str = "auto") -> tuple[str, int, str]:
     cmd = [
         str(MAC_RUN),
         "--host",
-        host,
+        mac_host(host),
         "--pull",
         rel_json,
         "--pull",

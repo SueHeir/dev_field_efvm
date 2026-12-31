@@ -2,7 +2,7 @@
   "case_id": "n01_adiab_o2",
   "family": "n01_adiabatic",
   "mixture": "O2",
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "arch": "aarch64-macos",
   "wall_s": 0.009782,
   "t0": 4000.000000,

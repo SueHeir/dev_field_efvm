@@ -2,7 +2,7 @@
  "schema": "bench_oblique_shock/summary/1",
  "note": "Aggregate of the per-case JSONs in this directory, written by sweep.py in the same pass as RESULTS.md. Nothing here is computed from anything but those JSONs. `gate` covers the matrix and the ladder only; the near-detachment case is a declared probe (README 5.1) and is in `probe`, excluded from `gate` and from every `worst_gated` figure.",
  "host": [
-  "Elizabeths-Mac-Mini-2 (aarch64)"
+  "macos-arm64-b (aarch64)"
  ],
  "gate": {
   "verdict": "PASS",

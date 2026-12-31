@@ -1,7 +1,7 @@
 {
   "label": "matrix_m3_t20_n64",
   "schema": "bench_oblique_shock/2",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64",
   "scheme": "HLLC + MUSCL(minmod) + TVD-RK3, inviscid",
   "mach": 3.0000000000e0,

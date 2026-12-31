@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
-from sweeplib import not_rewritten, record_stamps  # noqa: E402
+from sweeplib import mac_host, not_rewritten, record_stamps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CASE = ROOT / "examples" / "bench_viscous_periodic_shear"
@@ -212,7 +212,7 @@ def remote_script(cases: list[dict]) -> str:
 
 
 def dispatch(jobs_per_host: int) -> int:
-    hosts = ["mini-1", "mini-2"]
+    hosts = ["macos-arm64-a", "macos-arm64-b"]
     slots = [(h, s) for h in hosts for s in range(jobs_per_host)]
     buckets = split_cases(all_cases(), len(slots))
     procs = []
@@ -220,7 +220,7 @@ def dispatch(jobs_per_host: int) -> int:
     for (host, slot), bucket in zip(slots, buckets):
         if not bucket:
             continue
-        cmd = [str(MAC_RUN), "--host", host,
+        cmd = [str(MAC_RUN), "--host", mac_host(host),
                "--pull", str(JSON_DIR.relative_to(ROOT)),
                "--", remote_script(bucket)]
         log = CASE / f"out/mac_{host}_{slot}.log"

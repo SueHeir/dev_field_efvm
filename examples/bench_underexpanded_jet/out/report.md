@@ -7,22 +7,22 @@ out/json/*.json. The Rust binary writes no verdict.
 
 | case                     |       C | x_M/D_eff | D_eff/D* | M_peak |     cells |  conv |                   host |
 |--------------------------|---------|-----------|----------|--------|-----------|-------|------------------------|
-| pr15_n8_uniform          |  0.7352 |     2.847 |    1.017 |   4.04 |     14336 |     F |    Elizabeths-Mac-Mini |
-| pr15_n12_uniform         |  0.6977 |     2.702 |    0.995 |   4.11 |     46080 |     F |    Elizabeths-Mac-Mini |
-| pr15_n16_uniform         |  0.6840 |     2.649 |    1.017 |   4.20 |    106496 |     F |    Elizabeths-Mac-Mini |
-| pr15_n16_amr             |  0.6886 |     2.667 |    1.017 |   4.20 |    103927 |     F |          elizabeth-hpc |
-| pr100_n6_uniform         |  0.6961 |     6.961 |    1.064 |   6.17 |     41472 |     F |    Elizabeths-Mac-Mini |
-| pr100_n8_uniform         |  0.6780 |     6.780 |    1.017 |   6.31 |     90112 |     F |    Elizabeths-Mac-Mini |
-| pr100_n12_uniform        |  0.6426 |     6.426 |    0.995 |   6.46 |    217600 |     F |    Elizabeths-Mac-Mini |
-| pr100_n12_amr            |  0.6363 |     6.363 |    0.995 |   6.42 |    179226 | F!cap |          elizabeth-hpc |
-| pr1000_n3_uniform        |  0.6922 |    21.888 |    0.752 |   8.31 |     98304 |     F |    Elizabeths-Mac-Mini |
-| pr1000_n4_uniform        |  0.6319 |    19.981 |    0.977 |   9.48 |    294912 |     F |    Elizabeths-Mac-Mini |
-| pr1000_n6_uniform        |  0.6011 |    19.007 |    1.064 |  10.16 |    753664 |     F |  Elizabeths-Mac-Mini-2 |
-| pr1000_n6_amr            |     nan |       nan |    1.064 |    nan |    254767 | F!nodisk!outflow!dead |          elizabeth-hpc |
-| pr5000_n2_uniform        |  0.5832 |    41.241 |    1.128 |  11.27 |    313344 |     F |  Elizabeths-Mac-Mini-2 |
-| pr5000_n3_uniform        |  0.6215 |    43.949 |    0.752 |  11.61 |   1036800 |     F |  Elizabeths-Mac-Mini-2 |
-| pr5000_n4_uniform        |  0.5417 |    38.306 |    0.977 |  12.86 |   2433024 | F!cap |  Elizabeths-Mac-Mini-2 |
-| pr5000_n4_amr            |     nan |       nan |    0.977 |    nan |    692474 | F!nodisk!outflow!dead |          elizabeth-hpc |
+| pr15_n8_uniform          |  0.7352 |     2.847 |    1.017 |   4.04 |     14336 |     F |          macos-arm64-a |
+| pr15_n12_uniform         |  0.6977 |     2.702 |    0.995 |   4.11 |     46080 |     F |          macos-arm64-a |
+| pr15_n16_uniform         |  0.6840 |     2.649 |    1.017 |   4.20 |    106496 |     F |          macos-arm64-a |
+| pr15_n16_amr             |  0.6886 |     2.667 |    1.017 |   4.20 |    103927 |     F |           linux-x86_64 |
+| pr100_n6_uniform         |  0.6961 |     6.961 |    1.064 |   6.17 |     41472 |     F |          macos-arm64-a |
+| pr100_n8_uniform         |  0.6780 |     6.780 |    1.017 |   6.31 |     90112 |     F |          macos-arm64-a |
+| pr100_n12_uniform        |  0.6426 |     6.426 |    0.995 |   6.46 |    217600 |     F |          macos-arm64-a |
+| pr100_n12_amr            |  0.6363 |     6.363 |    0.995 |   6.42 |    179226 | F!cap |           linux-x86_64 |
+| pr1000_n3_uniform        |  0.6922 |    21.888 |    0.752 |   8.31 |     98304 |     F |          macos-arm64-a |
+| pr1000_n4_uniform        |  0.6319 |    19.981 |    0.977 |   9.48 |    294912 |     F |          macos-arm64-a |
+| pr1000_n6_uniform        |  0.6011 |    19.007 |    1.064 |  10.16 |    753664 |     F |          macos-arm64-b |
+| pr1000_n6_amr            |     nan |       nan |    1.064 |    nan |    254767 | F!nodisk!outflow!dead |           linux-x86_64 |
+| pr5000_n2_uniform        |  0.5832 |    41.241 |    1.128 |  11.27 |    313344 |     F |          macos-arm64-b |
+| pr5000_n3_uniform        |  0.6215 |    43.949 |    0.752 |  11.61 |   1036800 |     F |          macos-arm64-b |
+| pr5000_n4_uniform        |  0.5417 |    38.306 |    0.977 |  12.86 |   2433024 | F!cap |          macos-arm64-b |
+| pr5000_n4_amr            |     nan |       nan |    0.977 |    nan |    692474 | F!nodisk!outflow!dead |           linux-x86_64 |
 
 ## Positivity record
 

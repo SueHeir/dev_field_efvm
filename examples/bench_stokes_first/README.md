@@ -527,16 +527,15 @@ diagnosis; §7.2 is the new result; §7.4 is a second-target cross-check.
 `cfd_solver` is untouched, now as then — the defect was always in this
 benchmark's own reduction.
 
-All 11 runs completed (`stop_reason == "complete"`) on `Elizabeths-Mac-Mini`
-(mini-1), `aarch64-apple-darwin`, release, via `mac-run`, on 2026-12-05, at commit
+All 11 runs completed (`stop_reason == "complete"`) on `macos-arm64-a`, `aarch64-apple-darwin`, release, via `mac-run`, on 2026-12-05, at commit
 `824bd57` — recorded in `out/json/provenance.json` and re-checked on every run
 (§4). Wall clock per case: 0.043 s (`ny = 16`, coarsest `dt`) to 67.4 s
 (`ny = 512`), 150 s of compute in total, so the 900 s / 2400 s caps were never
 approached. **Only one
-Mac was used** for the gated set, which is not the intent: mini-2 was saturated by
+Mac was used** for the gated set, which is not the intent: macos-arm64-b was saturated by
 another fleet job when the buckets were dispatched and `mac-run --host auto`
-placed both on mini-1. It is also, as it turns out, immaterial — §7.4 shows that
-every number here is bit-identical on mini-1, mini-2 and `x86_64-unknown-linux-gnu`.
+placed both on macos-arm64-a. It is also, as it turns out, immaterial — §7.4 shows that
+every number here is bit-identical on macos-arm64-a, macos-arm64-b and `x86_64-unknown-linux-gnu`.
 
 **All 11 cases were re-run, not only gate 2's six.** Gates 1 and 3 did not change
 and did not need to, but their committed records had gone stale against `main`
@@ -712,19 +711,19 @@ Every committed number of this benchmark's predecessor came from
 `aarch64-apple-darwin`, and the number that made it FAIL (`3.8619e-13` of `U`) sat
 on the f64 round-off floor — exactly the kind of value a target with different FMA
 contraction or a different libm reproduces differently. So all 17 ladder levels
-(gate 1, *both* temporal ladders, thickness) were re-run on elizabeth-hpc,
+(gate 1, *both* temporal ladders, thickness) were re-run on linux-x86_64,
 `x86_64-unknown-linux-gnu`, release, by `x86_crosscheck.sh`, and compared digit
 for digit by `x86_compare.py`. Records in `out/x86/`, table in
 `out/x86/compare.txt`. **None of it is gated** — `sweep.py` scores `out/json/`
 only.
 
 **The gated result is bit-identical across every machine tried.** All 11 gated
-records from `Elizabeths-Mac-Mini` match their `x86_64-unknown-linux-gnu`
+records from `macos-arm64-a` match their `x86_64-unknown-linux-gnu`
 counterparts *exactly*: all 512 cells of the `ny = 512` profile, all 16 of every
 `ny = 16` profile, every `θ` and `δ₁` sample to the last bit, hence identical
 fitted orders 2.0026 / 2.0013 / 2.0004, 3.0176 / 3.0099 / 3.0070 and 0.499969,
 and identical non-gated diagnostics down to `max |Δρ|/ρ₀ = 1.374e-12`. Running
-the superseded `ny = 32` ladder on `Elizabeths-Mac-Mini-2` as well gives the same
+the superseded `ny = 32` ladder on `macos-arm64-b` as well gives the same
 bits again, and running the Linux ladder under `RAYON_NUM_THREADS = 2` rather
 than the default changes nothing. So in this case `f64` is reproducible across
 both Macs, Linux/x86-64 and thread count — which is what one should expect, since
@@ -736,7 +735,7 @@ and the cause is not the machine.** On the superseded `ny = 32` ladder at `T₃`
 | rung | 1 | 2 | 3 | 4 | 5 | 5-rung fit | per-rung fit |
 |---|---|---|---|---|---|---|---|
 | committed (`out/superseded_ny32/`) | 2.290825e-10 | 2.852929e-11 | 3.523606e-12 | 4.003542e-13 | 3.861944e-13 | **2.4580** | 3.0113 |
-| mini-1, mini-2 and `x86_64` today | 2.290839e-10 | 2.853785e-11 | 3.538008e-12 | 3.852851e-13 | 5.901954e-13 | **2.3412** | 3.0084 |
+| macos-arm64-a, macos-arm64-b and `x86_64` today | 2.290839e-10 | 2.853785e-11 | 3.538008e-12 | 3.852851e-13 | 5.901954e-13 | **2.3412** | 3.0084 |
 | relative difference | 6e-6 | 3e-4 | 4e-3 | 3.8 % | **53 %** | | |
 
 The `examples/bench_stokes_first/` directory is byte-identical between the
@@ -782,18 +781,18 @@ part in `10⁶`. It must not be allowed into a fit.
 ## 8. Reproducing
 
 ```bash
-# On elizabeth-hpc. Dispatches one mac-run job per Mac mini, each running its
+# On linux-x86_64. Dispatches one mac-run job per Mac mini, each running its
 # bucket of cases concurrently on that Mac, then pulls out/json/ back and
 # re-checks every gate. This produced the committed numbers, except that on the
-# day mini-2 was saturated by another fleet job, so its bucket was re-sent with
-# `mac-run --host auto` (which put it on mini-1) rather than waited on. Same
+# day macos-arm64-b was saturated by another fleet job, so its bucket was re-sent with
+# `mac-run --host auto` (which put it on macos-arm64-a) rather than waited on. Same
 # cases, same arguments; §7.4 shows the host makes no difference to the bits.
 python3 examples/bench_stokes_first/sweep.py --run
 
 # The second-target cross-check of §7.4: re-runs the gate-1 ladder, BOTH
 # temporal ladders (the gated ny = 16 one and the superseded ny = 32 one) and
 # the thickness case on this host, into out/x86/, then prints the comparison.
-# Nothing it writes is gated. On elizabeth-hpc put the first line on the queue
+# Nothing it writes is gated. On linux-x86_64 put the first line on the queue
 # (`qsub -N stokes-x86 -q build -- ...`) rather than in the foreground.
 ./examples/bench_stokes_first/x86_crosscheck.sh
 python3 examples/bench_stokes_first/x86_compare.py
@@ -836,4 +835,4 @@ stable at. That is deliberate and it fails loudly: a smoke run at `--ny 16
 panics at `main.rs` with `state went non-physical` on
 `x86_64-unknown-linux-gnu` rather than returning a plausible-looking profile.
 The six levels of the committed temporal ladder run at effective CFL 0.6070 down
-to 0.0190 and all complete. Checked 2026-12-05 on elizabeth-hpc.
+to 0.0190 and all complete. Checked 2026-12-05 on linux-x86_64.

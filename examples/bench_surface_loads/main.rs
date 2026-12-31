@@ -24,6 +24,9 @@
 //! leave a probe bug and a solver bug indistinguishable; reporting only the
 //! first would be verifying the probe against a field no solver produces.
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 mod hiemenz;
 mod stokes;
 
@@ -937,10 +940,9 @@ fn main() {
         println!("  NEGATIVE CONTROL (1-sample vs f''(0)=1.0) = {:.3e}", r.tau_err1_wrong_fpp0);
         // `wall_secs` is a timing number, and a timing number without its host is
         // not a number: these runs go to the Mac minis (aarch64-apple-darwin) while
-        // the gated cases run on elizabeth-hpc (x86_64-unknown-linux-gnu), and the
+        // the gated cases run on linux-x86_64 (x86_64-unknown-linux-gnu), and the
         // two must never be compared as if they came from the same machine.
-        // `MAC_RUN_HOST` is set by `mac-run`; absent it, the run is local.
-        let host = std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".to_string());
+        let host = host_label::host_label();
         let arch = std::env::consts::ARCH;
         let os = std::env::consts::OS;
         println!("  host = {host}, target = {arch}-{os}");

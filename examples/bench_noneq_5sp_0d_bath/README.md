@@ -10,13 +10,13 @@ This benchmark validates the new reusable `cfd_noneq` crate (`crates/cfd_noneq/`
 
 ```bash
 python3 examples/bench_noneq_5sp_0d_bath/sweep.py --plan
-python3 examples/bench_noneq_5sp_0d_bath/sweep.py --build   # parallel release build on mini-1 and mini-2
+python3 examples/bench_noneq_5sp_0d_bath/sweep.py --build   # parallel release build on macos-arm64-a and macos-arm64-b
 python3 examples/bench_noneq_5sp_0d_bath/sweep.py --run     # parallel 12-case sweep via mac-run
 python3 examples/bench_noneq_5sp_0d_bath/sweep.py --gate    # evaluate all 18 pre-declared gates
 uv run --with matplotlib python3 examples/bench_noneq_5sp_0d_bath/sweep.py --plot
 ```
 
-> **Host provenance:** All release builds and the full 12-case validation sweep executed on Apple-silicon Mac minis (`Elizabeths-Mac-Mini` and `Elizabeths-Mac-Mini-2`, `aarch64-macos`) via `mac-run`. Every per-case JSON in [`out/`](out/) records `host`, `arch`, and `wall_s`.
+> **Host provenance:** All release builds and the full 12-case validation sweep executed on Apple-silicon Mac minis (`macos-arm64-a` and `macos-arm64-b`, `aarch64-macos`) via `mac-run`. Every per-case JSON in [`out/`](out/) records `host`, `arch`, and `wall_s`.
 
 ---
 
@@ -45,7 +45,7 @@ uv run --with matplotlib python3 examples/bench_noneq_5sp_0d_bath/sweep.py --plo
 | `G17_n02_dt_convergence` | **PASS** | `min_order=2.030 (4k:2.03, 6k:2.06, 10k:2.03)` | `>= 1.80` |
 | `G18_n02_sdirk2_and_soa_crosscheck` | **PASS** | `sdirk2_dT=4.105e-15, sdirk2_dY=0.000e+00, soa_err=0.000e+00` | `sdirk2 <= 1.0e-06, soa <= 1.0e-13` |
 
-### N01 Adiabatic Relaxation Summary (`Elizabeths-Mac-Mini` & `Elizabeths-Mac-Mini-2`, `aarch64-macos`)
+### N01 Adiabatic Relaxation Summary (`macos-arm64-a` & `macos-arm64-b`, `aarch64-macos`)
 
 | Case | Mixture | $T_0$ [K] | $T_{v,0}$ [K] | Exact $T_{\text{eq}}$ [K] | Final $T$ [K] | Max Energy Drift | Fitted Order $p$ | $\tau_{\text{Park}}/\tau_{\text{MW}}$ at 15,000 K |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -53,7 +53,7 @@ uv run --with matplotlib python3 examples/bench_noneq_5sp_0d_bath/sweep.py --plo
 | `n01_adiab_o2` | Pure $\text{O}_2$ | 4000 | 300 | 3085.73 | 3085.73 | `2.57e-16` | `2.026` | `1.45×` |
 | `n01_adiab_air` | 79% $\text{N}_2$ / 21% $\text{O}_2$ | 5500 | 300 | 4289.11 | 4289.11 | `2.49e-16` | `2.015` | `1.14×` |
 
-### N02 5-Species Reacting Air Equilibrium Summary (`Elizabeths-Mac-Mini` & `Elizabeths-Mac-Mini-2`, `aarch64-macos`)
+### N02 5-Species Reacting Air Equilibrium Summary (`macos-arm64-a` & `macos-arm64-b`, `aarch64-macos`)
 
 Initial composition: dry air ($X_{\text{N}_2} = 0.79$, $X_{\text{O}_2} = 0.21$), $p_0 = 1\;\text{atm} = 101\,325\;\text{Pa}$, $T_{v,0} = 300\;\text{K}$.
 

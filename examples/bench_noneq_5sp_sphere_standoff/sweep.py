@@ -20,6 +20,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import mac_host  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 BENCH_DIR = Path(__file__).resolve().parent
 OUT_DIR = BENCH_DIR / "out"
@@ -100,7 +103,7 @@ MPI_CASES = [
 
 
 def run_mac(cmd: str, pull_paths=None, host="auto"):
-    argv = [str(MAC_RUN), "--host", host]
+    argv = [str(MAC_RUN), "--host", mac_host(host)]
     for p in (pull_paths or []):
         argv += ["--pull", p]
     argv += ["--", cmd]
@@ -109,10 +112,10 @@ def run_mac(cmd: str, pull_paths=None, host="auto"):
 
 
 def build_mac():
-    print("Building release binary (with --features mpi_uniform) on mini-1 and mini-2 in parallel...")
+    print("Building release binary (with --features mpi_uniform) on macos-arm64-a and macos-arm64-b in parallel...")
     cmd = "cargo build --release --example bench_noneq_5sp_sphere_standoff --features mpi_uniform"
     with ThreadPoolExecutor(max_workers=2) as ex:
-        futs = {ex.submit(run_mac, cmd, None, h): h for h in ("mini-1", "mini-2")}
+        futs = {ex.submit(run_mac, cmd, None, h): h for h in ("macos-arm64-a", "macos-arm64-b")}
         for fut in as_completed(futs):
             h = futs[fut]
             rc, out, err = fut.result()
@@ -160,15 +163,15 @@ def run_case_batch(batch, is_mpi=False, host="auto"):
 
 def run_sweep():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    # Run exactly 1 mac-run job per Mac mini (mini-1 and mini-2 concurrently) so
+    # Run exactly 1 mac-run job per Mac mini (macos-arm64-a and macos-arm64-b concurrently) so
     # both Macs work at full speed with zero rsync collision on remote out/.
-    batch_mini1 = SERIAL_CASES[0:10]                  # 7 reacting + 3 frozen
-    batch_mini2 = SERIAL_CASES[10:18] + MPI_CASES     # 3 frozen + binary + grid_32/128 + HLLC/Rusanov + MPI np=1,2,4
+    batch_a = SERIAL_CASES[0:10]                  # 7 reacting + 3 frozen
+    batch_b = SERIAL_CASES[10:18] + MPI_CASES     # 3 frozen + binary + grid_32/128 + HLLC/Rusanov + MPI np=1,2,4
     jobs = [
-        ("mini-1", batch_mini1, False),
-        ("mini-2", batch_mini2, False),
+        ("macos-arm64-a", batch_a, False),
+        ("macos-arm64-b", batch_b, False),
     ]
-    print(f"Launching 2 parallel Mac host batches (mini-1: {len(batch_mini1)} cases, mini-2: {len(batch_mini2)} cases)...")
+    print(f"Launching 2 parallel Mac host batches (macos-arm64-a: {len(batch_a)} cases, macos-arm64-b: {len(batch_b)} cases)...")
     failed = False
     with ThreadPoolExecutor(max_workers=2) as ex:
         futs = {ex.submit(run_case_batch, b, is_mpi, host): host for (host, b, is_mpi) in jobs}

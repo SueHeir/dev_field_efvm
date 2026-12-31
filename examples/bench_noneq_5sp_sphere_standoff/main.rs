@@ -12,6 +12,9 @@
 //! - Strict species positivity & global mass/element/energy conservation,
 //! - Real MPI rank invariance (`np = 1, 2, 4` under `--features mpi_uniform`).
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -158,20 +161,6 @@ fn parse_args() -> CliArgs {
     cfg
 }
 
-fn host_label() -> String {
-    if let Ok(h) = std::env::var("MAC_RUN_HOST") {
-        if !h.is_empty() {
-            return h;
-        }
-    }
-    if let Ok(h) = std::env::var("HOSTNAME") {
-        if !h.is_empty() {
-            return h;
-        }
-    }
-    "local".to_string()
-}
-
 fn run_case(args: &CliArgs) {
     let wall_t0 = Instant::now();
     let rho_inf = args.rho_r / args.radius;
@@ -254,7 +243,7 @@ fn run_case(args: &CliArgs) {
     if rank == 0 {
         fs::create_dir_all(&args.out_dir).expect("create --out dir");
         let flow_throughs = diag.sim_time / t_ft;
-        let host = host_label();
+        let host = host_label::host_label();
         let arch = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
 
         let json_path = args.out_dir.join(format!("{}.json", args.case_name));

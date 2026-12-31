@@ -36,6 +36,9 @@
 //! case that hangs is reported as WITHHELD with its partial record rather than
 //! taking the whole sweep down with it.
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -1339,17 +1342,9 @@ fn main() {
     let cfg_dir = config_path.parent().unwrap_or(Path::new(".")).to_path_buf();
     let cfg = Config::load(&config_path);
     let dir = out_dir.unwrap_or_else(|| cfg_dir.join("out"));
-    // MAC_RUN_HOST is set by ~/projects/fleet/bin/mac-run; fall back to the
-    // local hostname. Recorded in every JSON because a timing number without a
-    // host is not a measurement.
-    let host = std::env::var("MAC_RUN_HOST")
-        .ok()
-        .or_else(|| {
-            std::fs::read_to_string("/etc/hostname")
-                .ok()
-                .map(|s| s.trim().to_string())
-        })
-        .unwrap_or_else(|| "unknown".to_string());
+    // Recorded in every JSON because a timing number without a host is not a
+    // measurement.
+    let host = host_label::host_label();
 
     if do_anchor {
         std::process::exit(anchor(&cfg, &dir, &host));

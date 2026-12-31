@@ -4,7 +4,7 @@
 Stages:
     sweep.py --plan     # print the case matrix and pre-declared pass bands
     sweep.py --build    # cargo build --release --example bench_radiative_eq_wall on each Mac
-    sweep.py --run      # run all cases in parallel across mini-1 and mini-2
+    sweep.py --run      # run all cases in parallel across macos-arm64-a and macos-arm64-b
     sweep.py --gate     # gate committed JSONs (exit 0 iff all gated checks PASS)
     sweep.py --plot     # gate committed JSONs, generate plots, write summary
 
@@ -196,7 +196,7 @@ def stage_build(hosts: list[str], local: bool = False) -> int:
 
     def build_one(h: str) -> None:
         log = LOG_DIR / f"build_{h}.log"
-        cmd = [str(MAC_RUN), "--host", h, "--", "cargo", "build", "--release", "--example", BIN]
+        cmd = [str(MAC_RUN), "--host", sweeplib.mac_host(h), "--", "cargo", "build", "--release", "--example", BIN]
         with log.open("w") as f:
             p = subprocess.run(cmd, cwd=REPO, stdout=f, stderr=subprocess.STDOUT)
         rcs[h] = p.returncode
@@ -512,7 +512,7 @@ def main() -> int:
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--gate", action="store_true")
     ap.add_argument("--plot", action="store_true")
-    ap.add_argument("--hosts", nargs="+", default=["mini-1", "mini-2"])
+    ap.add_argument("--hosts", nargs="+", default=["macos-arm64-a", "macos-arm64-b"])
     ap.add_argument("--only", nargs="+", default=None)
     ap.add_argument("--max-parallel", type=int, default=4)
     ap.add_argument("--local", action="store_true", help="Run locally instead of via mac-run (for qsub fallback)")

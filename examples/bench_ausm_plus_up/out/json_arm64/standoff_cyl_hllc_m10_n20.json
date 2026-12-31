@@ -27,8 +27,8 @@
   "driver_standoff": 0.225,
   "id": "standoff_cyl_hllc_m10_n20",
   "gated": false,
-  "host": "elizabeth-hpc",
+  "host": "linux-x86_64",
   "arch": "x86_64",
   "source_json": "out/json_arm64/cyl_hllc_m10_n20.json",
-  "source_host": "Elizabeths-Mac-Mini-2"
+  "source_host": "macos-arm64-b"
 }

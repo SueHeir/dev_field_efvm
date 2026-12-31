@@ -4,7 +4,7 @@
 
 **What it gates:** `cfd_solver::axisym_viscous` (`assemble_axisym_viscous_with_workspace`, `axisym_cell_contribution`, `axisym_radial_face_flux`, `axisym_axial_face_flux`, `axisym_hoop_source`, `AxisymViscousWorkspace`, `AxisymViscousPlugin`) — the 2-D axisymmetric $(r, z)$ viscous stress, hoop-stress source, viscous shear work, and Fourier heat-conduction operator with Sutherland $\mu(T)$ and $k(T) = \mu(T) c_p / \mathrm{Pr}$ ($\mathrm{Pr} = 0.72$), designed as the flow-coupling prerequisite for 2-D axisymmetric Fay–Riddell blunt-body stagnation heating.
 
-**Verdict:** **PASS — 35 / 35 gates** (`0 FAIL`, `0 WITHHELD`), run on `Elizabeths-Mac-Mini` (`mini-1`, `aarch64-macos`, wall time `0.06 s`).
+**Verdict:** **PASS — 35 / 35 gates** (`0 FAIL`, `0 WITHHELD`), run on `macos-arm64-a` (`aarch64-macos`, wall time `0.06 s`).
 
 ---
 

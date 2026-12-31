@@ -23,7 +23,7 @@
   "dmax_front_x": 382.600000,
   "nonphysical_at": null,
   "gate_frozen": false,
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "target": "arm64-darwin",
   "series": [
     {"step": 25, "x_shock": 10.850000, "front_spread": 1.000000, "dev_p": 5.359475439e-2, "dev_rho": 5.809297674e-2},

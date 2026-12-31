@@ -29,10 +29,10 @@ Where this runs
 ---------------
 The whole benchmark is a `field_p4est` forest study, so it needs p4est.
 `~/.claude/skills/mac-fleet/SKILL.md` used to record that the Macs had none,
-which made this one of the named exceptions where `qsub` on elizabeth-hpc was
+which made this one of the named exceptions where `qsub` on linux-x86_64 was
 correct and `mac-run` was not. **Both minis now have p4est 2.8.7**, with
 `P4EST_PREFIX` exported from `~/compute/env.sh`, and this matrix HAS now been
-run there (mini-1, 2026-12-05; README Sec. 4.0), so `mac-run` applies here --
+run there (macos-arm64-a, 2026-12-05; README Sec. 4.0), so `mac-run` applies here --
 but it needs two environment variables that nothing on the Macs sets, and
 without them the build fails before any number appears:
 
@@ -49,10 +49,10 @@ not found` and cargo exits 101. The two variables hand the real OpenMPI prefix
 to the shim compiler and the linker instead. That fallback is a FIELD defect and
 is carried as a followup, not patched from this repo.
 
-The committed `out/json/` and `plots/` stay the elizabeth-hpc x86_64
+The committed `out/json/` and `plots/` stay the linux-x86_64 x86_64
 measurement, deliberately: every reproduction of this matrix has been on that
 host and keeping the committed artifact on one architecture is what makes its
-bit-identity claims meaningful. On elizabeth-hpc, through the queue, never in the
+bit-identity claims meaningful. On linux-x86_64, through the queue, never in the
 foreground:
 
     qsub -N amr-order -q build -- bash -lc \\

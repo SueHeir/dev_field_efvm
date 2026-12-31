@@ -44,6 +44,9 @@
 //! Exit status: **0** the gate passed and the bisection completed, **1** the gate
 //! failed, **3** the wall-clock cap cut the bisection short (never a PASS).
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 #[path = "diffusive_gate.rs"]
 mod diffusive_gate;
 
@@ -340,7 +343,7 @@ fn main() {
     }
 
     println!("=== bench_cfl_diffusive_limit ===");
-    println!("host: {}", std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into()));
+    println!("host: {}", host_label::host_label());
     println!("uname: {}", std::env::consts::ARCH);
     println!();
     println!("-- PART 1: cheap gate (1/Pr scaling, conduction-off, both CFL paths) --");
@@ -409,7 +412,7 @@ fn write_json(path: &PathBuf, ny: usize, arms: &[Arm], complete: bool) {
     let mut s = String::new();
     writeln!(s, "{{").unwrap();
     writeln!(s, "  \"bench\": \"cfl_diffusive_limit\",").unwrap();
-    writeln!(s, "  \"host\": \"{}\",", std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into())).unwrap();
+    writeln!(s, "  \"host\": \"{}\",", host_label::host_label()).unwrap();
     writeln!(s, "  \"arch\": \"{}\",", std::env::consts::ARCH).unwrap();
     writeln!(s, "  \"ny\": {ny},").unwrap();
     writeln!(s, "  \"probe_steps\": {PROBE_STEPS},").unwrap();

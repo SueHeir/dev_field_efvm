@@ -9,7 +9,7 @@
 "rel_residual": 3.314627913076e-1,
 "last_dcf_rel": 1.232920055591e-4,
 "stop_reason": "complete",
-"host": "Elizabeths-Mac-Mini-2",
+"host": "macos-arm64-b",
 "arch": "aarch64-macos",
 "wall_secs": 1922.5133,
 "x_probe": 9.700840710000e-1,

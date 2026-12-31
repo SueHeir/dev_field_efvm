@@ -6,7 +6,7 @@
   "rdep": 2.400000000000e-2, "rdep_cells": 4.000000000000e0, "v_dep": 2.073600000000e-5, "n_dep_cells": 12, "p_dep": 7.207338062963e1,
   "gamma": 1.400000000000e0, "rho0": 1.000000000000e0, "eblast_2d": 3.113570000000e-1, "p_ambient": 1.000000000000e-6, "cfl": 4.000000000000e-1,
   "steps": 1701, "t_final": 1.000000000000e0, "wall_seconds": 3.576613079200e1, "timed_out": false,
-  "host": "Elizabeths-Mac-Mini", "arch": "aarch64",
+  "host": "macos-arm64-a", "arch": "aarch64",
   "min_rho": 4.831472989617e-3, "min_p": 1.000000000000e-6,
   "positivity_violation": null,
   "energy_2d_initial": 3.11371400000145016e-1,

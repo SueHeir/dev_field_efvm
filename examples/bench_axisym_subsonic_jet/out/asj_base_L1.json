@@ -3,7 +3,7 @@
 "pope_round_jet": false,
 "level": 1,
 "mesh": [130, 48, 1],
-"host": "Elizabeths-Mac-Mini",
+"host": "macos-arm64-a",
 "arch": "aarch64-macos",
 "stop_reason": "wall_cap",
 "steps": 15844,

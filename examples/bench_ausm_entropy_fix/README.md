@@ -292,22 +292,22 @@ out of `out/json/*.json`, and **every gated number is bit-identical between the
 two runs** (§4.7).
 
 * **`out/json/` — the Mac sweep, 2026-12-05**, `aarch64-apple-darwin`, release,
-  dispatched by `sweep.py --run` across **mini-1 and mini-2**, two slots per
-  host. Release builds returned rc=0 on both (`out/log/build_mini-1.log`,
-  `out/log/build_mini-2.log`, 8.2 s and 8.9 s). All 22 cases completed with
+  dispatched by `sweep.py --run` across **macos-arm64-a and macos-arm64-b**, two slots per
+  host. Release builds returned rc=0 on both (`out/log/build_macos-arm64-a.log`,
+  `out/log/build_macos-arm64-b.log`, 8.2 s and 8.9 s). All 22 cases completed with
   `stop_reason = steps_complete` and their full step budget, 0 nonzero exits;
   longest case 27.9 s. This is the sweep the mac-fleet rule asks for.
 * **`out/json-linux-x86_64/` — the earlier run**, `x86_64-unknown-linux-gnu` on
-  **elizabeth-hpc** through the `qsub` build queue, 4 workers, whole sweep
+  **linux-x86_64** through the `qsub` build queue, 4 workers, whole sweep
   3 m 51 s, longest case 230 s. It was made when both Macs were genuinely
-  unavailable — `mini-1` `BAD` (`cargo -V failed/hung`, the known
-  wedged-launcher mode) and `mini-2` at 4/4 slots held by other fleet agents
+  unavailable — `macos-arm64-a` `BAD` (`cargo -V failed/hung`, the known
+  wedged-launcher mode) and `macos-arm64-b` at 4/4 slots held by other fleet agents
   through two attempts, `--wait 300` (exited **75**) and `--wait 1500`. Those
   two attempt logs are still committed (`out/log/mac-run-build-attempt.log`,
   `out/log/mac-run-build-2.log`) because that fallback is part of this
   benchmark's history; they are **not** the current state.
 
-The duct is ~8.2× faster on an M6 than on elizabeth-hpc (27.9 s against
+The duct is ~8.2× faster on an M6 than on linux-x86_64 (27.9 s against
 229.5 s). That is two different machines, not a benchmark result, and no
 verdict here is a timing.
 
@@ -412,10 +412,10 @@ Band `1e-2` — `bench_carbuncle`'s, **unchanged**.
 
 | case | binary | `a_½` | `Dmax` | band | steps | wall [s] | host | verdict |
 |---|---|---|---|---|---|---|---|---|
-| `quirk_carbuncle_binary_ausm` | `bench_carbuncle_quirk` (**unmodified**) | mean (its default) | `2.450994013801e-01` | `1e-2` | 2000/2000 | 23.642 | mini-2 | **FAIL** |
-| `quirk_mean` | this bench's replicate | mean, Eq. (69) | `2.450994013801e-01` | `1e-2` | 2000/2000 | 21.223 | mini-1 | **FAIL** |
-| `quirk_eq28` | replicate | Eq. (28) | `3.492671756586e-01` | `1e-2` | 2000/2000 | 24.224 | mini-1 | **FAIL** |
-| `quirk_eq30` | replicate | Eq. (30) | `3.492671762992e-01` | `1e-2` | 2000/2000 | 27.905 | mini-2 | **FAIL** |
+| `quirk_carbuncle_binary_ausm` | `bench_carbuncle_quirk` (**unmodified**) | mean (its default) | `2.450994013801e-01` | `1e-2` | 2000/2000 | 23.642 | macos-arm64-b | **FAIL** |
+| `quirk_mean` | this bench's replicate | mean, Eq. (69) | `2.450994013801e-01` | `1e-2` | 2000/2000 | 21.223 | macos-arm64-a | **FAIL** |
+| `quirk_eq28` | replicate | Eq. (28) | `3.492671756586e-01` | `1e-2` | 2000/2000 | 24.224 | macos-arm64-a | **FAIL** |
+| `quirk_eq30` | replicate | Eq. (30) | `3.492671762992e-01` | `1e-2` | 2000/2000 | 27.905 | macos-arm64-b | **FAIL** |
 
 Four things this table establishes, in order of how load-bearing they are:
 
@@ -427,8 +427,8 @@ Four things this table establishes, in order of how load-bearing they are:
 2. **The replicate is faithful and the default path did not move.** The
    unmodified `bench_carbuncle_quirk` binary and this bench's replicate give
    `Dmax = 2.450994013801e-01` — identical in all 13 printed digits, and now
-   identical **across two hosts**, since the control ran on `mini-2` and the
-   replicate on `mini-1` — and that number is the `2.450994e-01` already
+   identical **across two hosts**, since the control ran on `macos-arm64-b` and the
+   replicate on `macos-arm64-a` — and that number is the `2.450994e-01` already
    committed in
    [`bench_ausm_plus_up`](../bench_ausm_plus_up/README.md) §(B). So (a) the copy
    in `quirk_duct_replicate.rs` reproduces the arm it replicates, and (b) adding

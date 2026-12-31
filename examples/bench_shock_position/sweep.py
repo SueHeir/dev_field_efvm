@@ -10,7 +10,7 @@ Three stages, the same split `bench_carbuncle/sweep.py` uses:
 `--run` fans the matrix out as independent jobs, because every cell of it is a
 separate short process and nothing in the matrix depends on anything else in
 it. It prefers the Mac minis (`~/projects/fleet/bin/mac-run`) and falls back to
-`qsub -q sim` on elizabeth-hpc; `--local` forces the fallback. Each job writes
+`qsub -q sim` on linux-x86_64; `--local` forces the fallback. Each job writes
 one CSV under `out/csv/`, so a job that dies loses only its own column.
 
 `--plot` reads **only** the committed CSVs and writes

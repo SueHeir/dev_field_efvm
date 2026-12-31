@@ -22,7 +22,7 @@
   "disk_near_outflow": false,
   "domain_x_hi_over_deff": 4.915902494487264,
   "wall_seconds": 7.95410925,
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "arch": "aarch64-macos",
   "xm_over_deff": 2.847225368365368,
   "xm_over_dstar": 2.8959335254902547,

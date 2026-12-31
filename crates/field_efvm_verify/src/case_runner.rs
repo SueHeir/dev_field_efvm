@@ -73,29 +73,21 @@ pub fn flag(name: &str) -> bool {
 
 // ─── Provenance ─────────────────────────────────────────────────────────────
 
-/// The machine this case ran on.
+/// The label a record gives the machine this case ran on.
 ///
-/// `MAC_RUN_HOST` is exported by `~/projects/fleet/bin/mac-run`; falling back to
-/// `/etc/hostname` covers the local `qsub` path, `hostname` covers macOS, and
-/// `"local"` covers none being available.
+/// `MAC_RUN_HOST`, which `mac-run` exports, if it is set; else `<os>-<arch>`,
+/// for example `linux-x86_64`. Never the machine's own network name.
 pub fn host() -> String {
-    std::env::var("MAC_RUN_HOST")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            std::fs::read_to_string("/etc/hostname")
-                .ok()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-        })
-        .or_else(|| {
-            std::process::Command::new("hostname")
-                .output()
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or_else(|| "local".to_string())
+    if let Ok(h) = std::env::var("MAC_RUN_HOST") {
+        if !h.trim().is_empty() {
+            return h.trim().to_string();
+        }
+    }
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        // Apple's own name for the architecture, as `uname -m` prints it.
+        ("macos", "aarch64") => "macos-arm64".to_string(),
+        (os, arch) => format!("{os}-{arch}"),
+    }
 }
 
 /// Canonical `ARCH-OS` string (e.g. `aarch64-macos`, `x86_64-linux`).

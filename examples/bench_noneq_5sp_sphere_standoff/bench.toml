@@ -10,5 +10,5 @@ label = '''[bench_noneq_5sp_sphere_standoff](bench_noneq_5sp_sphere_standoff/REA
 col2 = '''experimental (Nonaka et al. 2000 Table 1; Lobb 1964) + analytical/empirical frozen controls (Van Dyke & Gordon 1959; Billig 1967)'''
 col3 = '''full (21-case Mac mini + OpenMPI sweep)'''
 evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_noneq_5sp_sphere_standoff/README.md (mini-1/mini-2 aarch64-macos, release)."
+transcript_note = "Transcribed from examples/bench_noneq_5sp_sphere_standoff/README.md (macos-arm64-a/macos-arm64-b aarch64-macos, release)."
 result = '''**FAIL recorded (12 PASS, 4 FAIL of 16 pre-declared gates)** — all 18/18 steady cases converged (l2_drho_rel <= 1.99e-6, bdry_mass_balance <= 2.07e-4); binary scaling, 3-level grid convergence, multi-species flux cross-check, and np=1/2/4 MPI invariance verified.'''

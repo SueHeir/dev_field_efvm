@@ -1,4 +1,4 @@
-# host=Elizabeths-Mac-Mini-2 target=aarch64-macos tag=m4_r40_hllc_fo stop_reason=plateau
+# host=macos-arm64-b target=aarch64-macos tag=m4_r40_hllc_fo stop_reason=plateau
 step,sim_time,flowthroughs,delta_over_r,xs_p1_over_r,xs_m1_over_r,p_base_over_p_inf,resid_rho,ptp_rel,drift_rel,osc_rel
 25,8.836920254e-5,1.867362e-2,6.250000000e-2,-2.633479806e-1,-2.633479806e-1,7.693636054e-1,NaN,inf,inf,inf
 50,1.720931588e-4,3.636564e-2,5.845910995e-2,-2.728189681e-1,-2.728189681e-1,4.102989042e-1,8.998220e-1,inf,inf,inf

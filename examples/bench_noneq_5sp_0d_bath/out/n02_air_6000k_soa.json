@@ -1,7 +1,7 @@
 {
   "case_id": "n02_air_6000k_soa",
   "family": "n02_soa_crosscheck",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64-macos",
   "wall_s": 1.962509,
   "n_cells": 16,

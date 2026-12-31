@@ -18,6 +18,9 @@
 //!     --case all --out examples/bench_local_time_stepping/data
 //! ```
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
 use field_efvm_diag::mesh::blunt_body_standoff;
 use field_efvm_diag::{locate_front, FrontRule, Row, SearchWindow};
@@ -1164,12 +1167,7 @@ fn main() {
     println!("#                  the per-cell dt spread on a uniform inviscid mesh is ~1 by construction (README)");
     println!("#   G5 exact       `stiff` converges to the exact steady solution within {band_exact:.1e} in both modes");
     println!("#   G4 inert       plugin absent vs present-but-disabled: bitwise identical state and clock");
-    let host = std::process::Command::new("hostname")
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_string())
-        .unwrap_or_else(|| "unknown".into());
+    let host = host_label::host_label();
     println!("# host = {host}   (every timing number below is from this host)");
 
     let mut outcomes: Vec<CaseOutcome> = Vec::new();

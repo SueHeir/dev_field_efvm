@@ -9,7 +9,7 @@
 
 Why this shape
 --------------
-* **No system ffmpeg.** `ffmpeg` is not installed on elizabeth-hpc or the Macs,
+* **No system ffmpeg.** `ffmpeg` is not installed on linux-x86_64 or the Macs,
   and installing it is not an agent's call. The `imageio-ffmpeg` wheel ships a
   static ffmpeg binary, so `uv run --with imageio-ffmpeg` gets one with no root
   and no package manager. If even that fails the GIF is still written, by

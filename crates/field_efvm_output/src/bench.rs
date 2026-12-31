@@ -265,30 +265,21 @@ pub fn json_num(x: f64) -> String {
 
 // ─── Provenance and the STATUS convention ────────────────────────────────────
 
-/// The host this process is running on: `MAC_RUN_HOST` (set by
-/// `~/projects/fleet/bin/mac-run`) if present, else the system hostname, else
-/// `"unknown"`. Recorded in every case record, because a timing number without a
-/// host is not a measurement.
+/// The label a record gives the machine it was made on: `MAC_RUN_HOST` (set by
+/// `mac-run`) if present, else `<os>-<arch>`, for example `linux-x86_64`. Never
+/// the machine's own network name. Recorded in every case record, because a
+/// timing number without a host is not a measurement.
 pub fn host_name() -> String {
     if let Ok(h) = std::env::var("MAC_RUN_HOST") {
         if !h.trim().is_empty() {
             return h.trim().to_string();
         }
     }
-    // Linux.
-    if let Ok(h) = std::fs::read_to_string("/etc/hostname") {
-        if !h.trim().is_empty() {
-            return h.trim().to_string();
-        }
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        // Apple's own name for the architecture, as `uname -m` prints it.
+        ("macos", "aarch64") => "macos-arm64".to_string(),
+        (os, arch) => format!("{os}-{arch}"),
     }
-    // macOS has no /etc/hostname.
-    if let Ok(out) = std::process::Command::new("hostname").output() {
-        let h = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if !h.is_empty() {
-            return h;
-        }
-    }
-    "unknown".to_string()
 }
 
 /// Print a `STATUS:` line and flush stdout immediately.

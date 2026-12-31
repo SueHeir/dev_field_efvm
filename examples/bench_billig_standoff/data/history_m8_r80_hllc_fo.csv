@@ -1,4 +1,4 @@
-# host=Elizabeths-Mac-Mini-2 target=aarch64-macos tag=m8_r80_hllc_fo stop_reason=wall_cap
+# host=macos-arm64-b target=aarch64-macos tag=m8_r80_hllc_fo stop_reason=wall_cap
 step,sim_time,flowthroughs,delta_over_r,xs_p1_over_r,xs_m1_over_r,p_base_over_p_inf,resid_rho,ptp_rel,drift_rel,osc_rel
 25,2.387158036e-5,1.008878e-2,3.125000000e-2,-2.704887669e-1,-2.704887669e-1,1.001287618e0,NaN,inf,inf,inf
 50,4.641508401e-5,1.961628e-2,2.721108173e-2,-2.562500000e-1,-2.562500000e-1,8.464570402e-1,1.322303e0,inf,inf,inf

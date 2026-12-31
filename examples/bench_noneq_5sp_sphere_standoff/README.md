@@ -7,7 +7,7 @@
 - **Verification:** Binary scaling ($2\times$ radius at fixed $\rho_\infty R$), 3-level grid convergence (`32×32`, `64×64`, `128×128`), multi-species flux cross-check (`AUSM+-up`, `HLLC`, `Rusanov`), strict species positivity, point-implicit source invariant & global steady-state boundary conservation, and real OpenMPI rank invariance (`np = 1, 2, 4` under `--features mpi_uniform`).
 
 **Result:** **12 PASS, 4 FAIL of 16 pre-declared gates** (all 4 goal gates met; all 18/18 steady cases converged to `l2_drho_rel <= 1.99e-6` and `bdry_mass_balance <= 2.07e-4`; zero bands relaxed).
-**Hosts:** **`Elizabeths-Mac-Mini`** and **`Elizabeths-Mac-Mini-2`** (`aarch64-macos`) via `mac-run` (all 21 validation cases + full workspace unit test suite `cargo test --release --workspace --lib`, 0 failures).
+**Hosts:** **`macos-arm64-a`** and **`macos-arm64-b`** (`aarch64-macos`) via `mac-run` (all 21 validation cases + full workspace unit test suite `cargo test --release --workspace --lib`, 0 failures).
 
 This benchmark couples the 5-species (`N2, O2, NO, N, O`) two-temperature ($T, T_v$) thermochemical nonequilibrium crate (`crates/cfd_noneq/`) into a 2-D axisymmetric body-fitted curvilinear finite-volume solver (`NoneqAxisymSolver`, `NoneqAxisymSpherePlugin`) with exact Pappus cylindrical cell volumes, exact geometric conservation law (GCL), multi-species flux splitting (`AUSM+-up`, `HLLC`, `Rusanov`) with cell-local pressure-jump shock-sensor carbuncle suppression, shock-damped 2nd-order Van Leer MUSCL reconstruction, 2-stage SSP-RK2 point-implicit source integration with exact stoichiometric Jacobian nullspace projection, standard Park (1993) / Gnoffo et al. (1989) translational-rotational $c_{v,\text{tr}}$ (`5/2 R_s` diatomic, `3/2 R_s` atomic) with Boltzmann spectroscopic electronic excitation separated from $e_{\text{tr}}(T)$ into $e_{ve}(T_v) = e_v(T_v) + e_{\text{el}}(T_v)$ (so frozen air preserves $\gamma_f = 1.4$ identically across 200–30,000 K and `invert_t` is exact in closed form while high-$T$ electronic energy storage is retained in the $T_v$ pool), and MPI angular-slab halo exchange. All existing single-species `IdealGas` / `ThermallyPerfectGas` / `cfd_eos` / `cfd_riemann` / `cfd_solver` / `cfd_axisym` code paths are **bit-for-bit unchanged**.
 
@@ -17,8 +17,8 @@ This benchmark couples the 5-species (`N2, O2, NO, N, O`) two-temperature ($T, T
 
 ```bash
 python3 examples/bench_noneq_5sp_sphere_standoff/sweep.py --plan
-python3 examples/bench_noneq_5sp_sphere_standoff/sweep.py --build   # parallel release build (--features mpi_uniform) on mini-1 & mini-2
-python3 examples/bench_noneq_5sp_sphere_standoff/sweep.py --run     # parallel 21-case Mac sweep (mini-1 + mini-2)
+python3 examples/bench_noneq_5sp_sphere_standoff/sweep.py --build   # parallel release build (--features mpi_uniform) on macos-arm64-a & macos-arm64-b
+python3 examples/bench_noneq_5sp_sphere_standoff/sweep.py --run     # parallel 21-case Mac sweep (macos-arm64-a + macos-arm64-b)
 python3 examples/bench_noneq_5sp_sphere_standoff/sweep.py --gate    # evaluate all 16 pre-declared gates
 uv run --with matplotlib --with numpy python3 examples/bench_noneq_5sp_sphere_standoff/sweep.py --plot
 ```
@@ -56,27 +56,27 @@ All cases used dry air ($X_{\text{N}_2}=0.79, X_{\text{O}_2}=0.21$), $T_\infty =
 
 | Case | Host | Ranks | Grid | Flux | Mode | $V_\infty$ [m/s] | $\rho_\infty R$ [kg/m²] | $R$ [mm] | Conv. | $\Delta/R$ (p50) | $T_{\text{peak}}$ [K] | $T_{\text{stag}}$ [K] | $Y_{\text{O,stag}}$ | Bdry Mass Bal | Wall [s] |
 |---|---|---:|---|---|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
-| `nonaka_3160_rhoR17e4` | mini-2 | 1 | 64×64 | AUSM+-up | 5sp 2T | 3160 | `1.7e-03` | 7.00 | yes | `0.10581` | 4662 | 3732 | 0.0378 | `1.44e-04` | 265.05 |
-| `nonaka_3190_rhoR4e4` | mini-2 | 1 | 64×64 | AUSM+-up | 5sp 2T | 3190 | `4.0e-04` | 7.00 | yes | `0.11289` | 5056 | 3652 | 0.0538 | `1.37e-04` | 244.68 |
-| `nonaka_3490_rhoR4e4` | mini-2 | 1 | 64×64 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | yes | `0.10252` | 5846 | 3936 | 0.0896 | `1.49e-04` | 233.59 |
-| `nonaka_3850_rhoR1e4` | mini-2 | 1 | 64×64 | AUSM+-up | 5sp 2T | 3850 | `1.0e-04` | 7.00 | yes | `0.10365` | 7241 | 4295 | 0.1420 | `1.48e-04` | 248.19 |
-| `lobb_4500_rhoR1e4` | mini-2 | 1 | 64×64 | AUSM+-up | 5sp 2T | 4500 | `1.0e-04` | 6.35 | yes | `0.08832` | 9263 | 5242 | 0.2102 | `1.35e-04` | 239.08 |
-| `lobb_5000_rhoR1e4` | mini-2 | 1 | 64×64 | AUSM+-up | 5sp 2T | 5000 | `1.0e-04` | 6.35 | yes | `0.08111` | 10806 | 5950 | 0.2189 | `1.36e-04` | 209.09 |
-| `lobb_6000_rhoR1e4` | mini-2 | 1 | 64×64 | AUSM+-up | 5sp 2T | 6000 | `1.0e-04` | 6.35 | yes | `0.06971` | 12642 | 6902 | 0.2249 | `1.17e-04` | 170.93 |
-| `frozen_3160` | mini-2 | 1 | 64×64 | AUSM+-up | Frozen | 3160 | `1.7e-03` | 7.00 | yes | `0.13654` | 5277 | 5277 | 0.0000 | `1.28e-04` | 20.43 |
-| `frozen_3490` | mini-2 | 1 | 64×64 | AUSM+-up | Frozen | 3490 | `4.0e-04` | 7.00 | yes | `0.13521` | 6374 | 6374 | 0.0000 | `1.28e-04` | 20.87 |
-| `frozen_3850` | mini-2 | 1 | 64×64 | AUSM+-up | Frozen | 3850 | `1.0e-04` | 7.00 | yes | `0.13400` | 7693 | 7693 | 0.0000 | `1.35e-04` | 20.06 |
-| `frozen_4500` | mini-2 | 1 | 64×64 | AUSM+-up | Frozen | 4500 | `1.0e-04` | 6.35 | yes | `0.13211` | 10402 | 10402 | 0.0000 | `1.18e-04` | 20.05 |
-| `frozen_5000` | mini-2 | 1 | 64×64 | AUSM+-up | Frozen | 5000 | `1.0e-04` | 6.35 | yes | `0.13143` | 12774 | 12774 | 0.0000 | `1.16e-04` | 19.91 |
-| `frozen_6000` | mini-2 | 1 | 64×64 | AUSM+-up | Frozen | 6000 | `1.0e-04` | 6.35 | yes | `0.13062` | 18267 | 18267 | 0.0000 | `1.13e-04` | 20.24 |
-| `binary_3490_r14mm` | mini-2 | 1 | 64×64 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 14.00 | yes | `0.10225` | 5832 | 3847 | 0.0980 | `1.50e-04` | 230.12 |
-| `grid_32` | mini-1 | 1 | 32×32 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | yes | `0.10308` | 5733 | 3951 | 0.0905 | `1.11e-04` | 28.19 |
-| `grid_128` | mini-1 | 4 | 128×128 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | yes | `0.10243` | 5975 | 3933 | 0.0894 | `2.07e-04` | 647.25 |
-| `flux_hllc_64` | mini-2 | 1 | 64×64 | HLLC | 5sp 2T | 3490 | `4.0e-04` | 7.00 | yes | `0.10246` | 5793 | 3941 | 0.0902 | `1.35e-04` | 234.58 |
-| `flux_rusanov_64` | mini-2 | 1 | 64×64 | Rusanov | 5sp 2T | 3490 | `4.0e-04` | 7.00 | yes | `0.10270` | 5879 | 3953 | 0.0865 | `1.04e-04` | 252.45 |
-| `mpi_np1` (600 steps) | mini-2 | 1 | 64×64 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | fixed | `0.07060` | 6112 | 4509 | 0.1478 | `1.62e-01` | 20.60 |
-| `mpi_np2` (600 steps) | mini-2 | 2 | 64×64 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | fixed | `0.07060` | 6112 | 4509 | 0.1478 | `1.62e-01` | 13.31 |
-| `mpi_np4` (600 steps) | mini-2 | 4 | 64×64 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | fixed | `0.07060` | 6112 | 4509 | 0.1478 | `1.62e-01` | 8.78 |
+| `nonaka_3160_rhoR17e4` | macos-arm64-b | 1 | 64×64 | AUSM+-up | 5sp 2T | 3160 | `1.7e-03` | 7.00 | yes | `0.10581` | 4662 | 3732 | 0.0378 | `1.44e-04` | 265.05 |
+| `nonaka_3190_rhoR4e4` | macos-arm64-b | 1 | 64×64 | AUSM+-up | 5sp 2T | 3190 | `4.0e-04` | 7.00 | yes | `0.11289` | 5056 | 3652 | 0.0538 | `1.37e-04` | 244.68 |
+| `nonaka_3490_rhoR4e4` | macos-arm64-b | 1 | 64×64 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | yes | `0.10252` | 5846 | 3936 | 0.0896 | `1.49e-04` | 233.59 |
+| `nonaka_3850_rhoR1e4` | macos-arm64-b | 1 | 64×64 | AUSM+-up | 5sp 2T | 3850 | `1.0e-04` | 7.00 | yes | `0.10365` | 7241 | 4295 | 0.1420 | `1.48e-04` | 248.19 |
+| `lobb_4500_rhoR1e4` | macos-arm64-b | 1 | 64×64 | AUSM+-up | 5sp 2T | 4500 | `1.0e-04` | 6.35 | yes | `0.08832` | 9263 | 5242 | 0.2102 | `1.35e-04` | 239.08 |
+| `lobb_5000_rhoR1e4` | macos-arm64-b | 1 | 64×64 | AUSM+-up | 5sp 2T | 5000 | `1.0e-04` | 6.35 | yes | `0.08111` | 10806 | 5950 | 0.2189 | `1.36e-04` | 209.09 |
+| `lobb_6000_rhoR1e4` | macos-arm64-b | 1 | 64×64 | AUSM+-up | 5sp 2T | 6000 | `1.0e-04` | 6.35 | yes | `0.06971` | 12642 | 6902 | 0.2249 | `1.17e-04` | 170.93 |
+| `frozen_3160` | macos-arm64-b | 1 | 64×64 | AUSM+-up | Frozen | 3160 | `1.7e-03` | 7.00 | yes | `0.13654` | 5277 | 5277 | 0.0000 | `1.28e-04` | 20.43 |
+| `frozen_3490` | macos-arm64-b | 1 | 64×64 | AUSM+-up | Frozen | 3490 | `4.0e-04` | 7.00 | yes | `0.13521` | 6374 | 6374 | 0.0000 | `1.28e-04` | 20.87 |
+| `frozen_3850` | macos-arm64-b | 1 | 64×64 | AUSM+-up | Frozen | 3850 | `1.0e-04` | 7.00 | yes | `0.13400` | 7693 | 7693 | 0.0000 | `1.35e-04` | 20.06 |
+| `frozen_4500` | macos-arm64-b | 1 | 64×64 | AUSM+-up | Frozen | 4500 | `1.0e-04` | 6.35 | yes | `0.13211` | 10402 | 10402 | 0.0000 | `1.18e-04` | 20.05 |
+| `frozen_5000` | macos-arm64-b | 1 | 64×64 | AUSM+-up | Frozen | 5000 | `1.0e-04` | 6.35 | yes | `0.13143` | 12774 | 12774 | 0.0000 | `1.16e-04` | 19.91 |
+| `frozen_6000` | macos-arm64-b | 1 | 64×64 | AUSM+-up | Frozen | 6000 | `1.0e-04` | 6.35 | yes | `0.13062` | 18267 | 18267 | 0.0000 | `1.13e-04` | 20.24 |
+| `binary_3490_r14mm` | macos-arm64-b | 1 | 64×64 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 14.00 | yes | `0.10225` | 5832 | 3847 | 0.0980 | `1.50e-04` | 230.12 |
+| `grid_32` | macos-arm64-a | 1 | 32×32 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | yes | `0.10308` | 5733 | 3951 | 0.0905 | `1.11e-04` | 28.19 |
+| `grid_128` | macos-arm64-a | 4 | 128×128 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | yes | `0.10243` | 5975 | 3933 | 0.0894 | `2.07e-04` | 647.25 |
+| `flux_hllc_64` | macos-arm64-b | 1 | 64×64 | HLLC | 5sp 2T | 3490 | `4.0e-04` | 7.00 | yes | `0.10246` | 5793 | 3941 | 0.0902 | `1.35e-04` | 234.58 |
+| `flux_rusanov_64` | macos-arm64-b | 1 | 64×64 | Rusanov | 5sp 2T | 3490 | `4.0e-04` | 7.00 | yes | `0.10270` | 5879 | 3953 | 0.0865 | `1.04e-04` | 252.45 |
+| `mpi_np1` (600 steps) | macos-arm64-b | 1 | 64×64 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | fixed | `0.07060` | 6112 | 4509 | 0.1478 | `1.62e-01` | 20.60 |
+| `mpi_np2` (600 steps) | macos-arm64-b | 2 | 64×64 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | fixed | `0.07060` | 6112 | 4509 | 0.1478 | `1.62e-01` | 13.31 |
+| `mpi_np4` (600 steps) | macos-arm64-b | 4 | 64×64 | AUSM+-up | 5sp 2T | 3490 | `4.0e-04` | 7.00 | fixed | `0.07060` | 6112 | 4509 | 0.1478 | `1.62e-01` | 8.78 |
 
 ---
 

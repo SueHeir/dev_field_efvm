@@ -2,7 +2,7 @@ bench_oblique_shock  label=matrix_m5_t20_n64  M=5  theta=20 deg  nx=64 ny=70  (4
   mesh sizing = wave_scaled (min_shock_rows = 32)   ly = 0.224570  dx = 1.562500e-2  dy = 3.208148e-3  dx/dy = 4.870
   the exact wave climbs 32.3 cell rows across the fit window [0.25, 0.85]*LX (0.841 rows per column), and sits 13.5 rows off the wall at its near end
   exact: beta = 29.8009 deg   p2/p1 = 7.037410  rho2/rho1 = 3.315418  M2 = 3.022152   (theta_max = 41.118 deg at beta = 66.584 deg, theta/theta_max = 0.4864)
-  host = Elizabeths-Mac-Mini-2   arch = aarch64
+  host = macos-arm64-b   arch = aarch64
     step     200  t = 1.8461e-4 s (0.30 flow-throughs)  resid/resid0 = 5.626e-1  [0 s elapsed]
     step     400  t = 3.6922e-4 s (0.59 flow-throughs)  resid/resid0 = 4.308e-1  [1 s elapsed]
     step     600  t = 5.5383e-4 s (0.89 flow-throughs)  resid/resid0 = 1.878e-1  [1 s elapsed]

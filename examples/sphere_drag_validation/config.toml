@@ -42,7 +42,7 @@
 # operator the full Newtonian stress under Stokes' hypothesis,
 #   tau_ij = mu (du_i/dx_j + du_j/dx_i) - (2/3) mu div(u) delta_ij,
 # in place of tau_ij = mu du_i/dx_j, and was scoped to unit tests. This case was
-# therefore re-run from scratch (mini-1, 2983 s): Cd 2.5413 (2.61%), ptp 2.57% --
+# therefore re-run from scratch (macos-arm64-a, 2983 s): Cd 2.5413 (2.61%), ptp 2.57% --
 # PASS, against the same cd_ref and the same bands below. The old operator gave
 # 2.5402 (2.66%) / 2.65%, so Cd moved by 0.04% -- one sixtieth of the gate's own
 # window ripple, i.e. below what this case can resolve.

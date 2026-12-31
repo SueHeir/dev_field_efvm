@@ -25,7 +25,7 @@ Usage:
     $BENCH_PYTHON examples/bench_mms_viscous_operator/sweep.py --run      # run the binary first
     $BENCH_PYTHON examples/bench_mms_viscous_operator/sweep.py --tag mac  # a different results tag
 
-    $BENCH_PYTHON is ~/.venvs/bench/bin/python on elizabeth-hpc.
+    $BENCH_PYTHON is ~/.venvs/bench/bin/python on linux-x86_64.
 """
 
 from __future__ import annotations

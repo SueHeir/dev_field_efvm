@@ -22,7 +22,7 @@
   "disk_near_outflow": true,
   "domain_x_hi_over_deff": 26.946253952283254,
   "wall_seconds": 1025.554823885,
-  "host": "elizabeth-hpc",
+  "host": "linux-x86_64",
   "arch": "x86_64-linux",
   "xm_over_deff": null,
   "xm_over_dstar": null,

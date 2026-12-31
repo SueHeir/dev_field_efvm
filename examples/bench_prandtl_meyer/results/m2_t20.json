@@ -2,7 +2,7 @@
   "label": "m2_t20",
   "kind": "matrix",
   "schema": "bench_prandtl_meyer/1",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64",
   "scheme": "HLLC + MUSCL(MonotonizedCentral) + TVD-RK3, inviscid",
   "gamma": 1.4000000000e0,

@@ -26,7 +26,7 @@ commit rather than of the hundred-odd FIELD commits between `8732e02` and that
 branch. `*_noref` is the second control: with `--amr-radius 0` there is no
 refinement to mirror, and the two arms are bit-identical.
 
-**Host:** `Elizabeths-Mac-Mini` (mini-1), `aarch64-apple-darwin`, Rust stable,
+**Host:** `macos-arm64-a`, `aarch64-apple-darwin`, Rust stable,
 `--max-secs 1200`, all four exit 0. No wall time here is performance data.
 
 When FIELD `main` carries `fdbfbe7`, the right move is to rerun the real matrix

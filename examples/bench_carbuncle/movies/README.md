@@ -31,5 +31,5 @@ frame. The recorder writes `NaN` there, plus an explicit `solid` field.
 
 Regenerate with `tools/make_movies.py --run` (needs a Mac) then `--render`.
 
-Computed on `Elizabeths-Mac-Mini` (aarch64-apple-darwin), 2026-12-05; the host
+Computed on `macos-arm64-a` (aarch64-apple-darwin), 2026-12-05; the host
 is recorded in each stream's header and printed on every frame.

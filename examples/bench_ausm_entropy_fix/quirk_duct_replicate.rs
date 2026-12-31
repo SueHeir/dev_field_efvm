@@ -117,6 +117,9 @@
 //!     --flux hllc --steps 2000 --csv out/quirk_hllc.csv
 //! ```
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
 use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_riemann::{AusmPlusUp, Hllc, HllcTextbook, InterfaceSoundSpeed, RiemannFlux, Rusanov};
@@ -1016,7 +1019,7 @@ fn main() {
         j.push_str(&format!("  \"gate_frozen\": {frozen},\n"));
         j.push_str(&format!(
             "  \"host\": \"{}\",\n",
-            std::env::var("MAC_RUN_HOST").unwrap_or_else(|_| "local".into())
+            host_label::host_label()
         ));
         j.push_str(&format!(
             "  \"target\": \"{}\",\n",

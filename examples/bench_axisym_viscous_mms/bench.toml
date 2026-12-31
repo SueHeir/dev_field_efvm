@@ -8,7 +8,7 @@ manifest_id = "axisym_viscous_mms"
 table = "verifications"
 label = '''[bench_axisym_viscous_mms](bench_axisym_viscous_mms/README.md)'''
 col2 = '''2-D axisymmetric (r, z) viscous stress, hoop-stress source, shear work, and Fourier conduction MMS + exact cylindrical solutions'''
-col3 = '''full (standalone sweep, mini-1 aarch64-macos)'''
+col3 = '''full (standalone sweep, macos-arm64-a aarch64-macos)'''
 evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_axisym_viscous_mms/README.md and results/gate.json (mini-1 aarch64-macos, release)."
-result = '''**PASS (35/35 gates, 0 FAIL, 0 WITHHELD)** — worst continuum vs 4th-order FD mismatch 1.63e-10 (<= 1e-7), 0.06 s on Elizabeths-Mac-Mini.'''
+transcript_note = "Transcribed from examples/bench_axisym_viscous_mms/README.md and results/gate.json (macos-arm64-a aarch64-macos, release)."
+result = '''**PASS (35/35 gates, 0 FAIL, 0 WITHHELD)** — worst continuum vs 4th-order FD mismatch 1.63e-10 (<= 1e-7), 0.06 s on macos-arm64-a.'''

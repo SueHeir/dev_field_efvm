@@ -1,6 +1,6 @@
 {
   "bench": "cfl_diffusive_limit",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64",
   "ny": 512,
   "probe_steps": 3000,

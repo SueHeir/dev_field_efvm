@@ -145,9 +145,9 @@ Both are gated at the same band.
 band touched.** (26 is the count the two host runs executed between them; the
 Taylor-Green plane-wave identity is checked once per run, so it appears in
 both.) Run 2026-12-05 on the Mac minis, release, `aarch64-apple-darwin`:
-`trig3d-uniform` + `taylor-green-uniform` on **mini-1** (177 s including a cold
+`trig3d-uniform` + `taylor-green-uniform` on **macos-arm64-a** (177 s including a cold
 dependency build), `trig3d-stretched` + `trig3d-stretched-sutherland` on
-**mini-2** (8 s, warm). Both hosts ran concurrently. Raw output:
+**macos-arm64-b** (8 s, warm). Both hosts ran concurrently. Raw output:
 [`results/ladder.mac.csv`](results/ladder.mac.csv),
 [`results/summary.mac.csv`](results/summary.mac.csv),
 [`results/verdicts.mac.txt`](results/verdicts.mac.txt).
@@ -155,8 +155,8 @@ dependency build), `trig3d-stretched` + `trig3d-stretched-sutherland` on
 ### Re-verified after rebasing onto `main` @ 3e393b6
 
 Both halves were re-run on the rebased tree and reproduce **byte-identically**:
-`trig3d-stretched` + `trig3d-stretched-sutherland` on mini-2 (11 s), and
-`trig3d-uniform` + `taylor-green-uniform` on mini-1 with a **forced rebuild**
+`trig3d-stretched` + `trig3d-stretched-sutherland` on macos-arm64-b (11 s), and
+`trig3d-uniform` + `taylor-green-uniform` on macos-arm64-a with a **forced rebuild**
 (56 s), committed as [`results/ladder.mac1-recheck.csv`](results/ladder.mac1-recheck.csv):
 all 160 rows equal to `ladder.mac1.csv` character for character. (`main` moved
 by one crate, `cfd_steady`, which is not in this binary's dependency graph.)
@@ -193,8 +193,8 @@ monotone, and every one used all 5 points (none was round-off limited).
 The branch was then rebased a second time, over **129 commits** of `main` (AUSM+-up,
 `cfd_diag::convergence`, the per-bench validation registry, four landed
 benchmarks), and re-run on both Macs: `trig3d-uniform` + `taylor-green-uniform`
-on mini-1 with a forced rebuild (10 s), `trig3d-stretched` +
-`trig3d-stretched-sutherland` on mini-2 (12 s), concurrently.
+on macos-arm64-a with a forced rebuild (10 s), `trig3d-stretched` +
+`trig3d-stretched-sutherland` on macos-arm64-b (12 s), concurrently.
 
 `ladder.mac1.csv`, `ladder.mac2.csv`, `ladder.mac.csv`, the three `summary.*.csv`
 and the three `verdicts.*.txt` came back **byte-identical** to the committed
@@ -347,7 +347,7 @@ pairwise, Rust sequential).
 
 Full table and the exact edits: [`results/negative_control.md`](results/negative_control.md).
 Four corruptions of `viscous_face_flux`, one at a time, applied to the remote
-copy on mini-1, measured on the N = 8/16/32 sub-ladder, reverted; the committed
+copy on macos-arm64-a, measured on the N = 8/16/32 sub-ladder, reverted; the committed
 tree was never modified (md5 of `crates/cfd_solver/src/lib.rs` compared local vs
 remote afterwards: identical). The real operator was re-measured on the **same
 sub-ladder and host** as the baseline, and passes all 57 checks there.
@@ -372,7 +372,7 @@ four corruptions, as it must be, since none of them touches the Fourier flux.
 ### C3 re-run on `main` @ 6c11274 — the control still bites, to the digit
 
 The four controls above were measured on the earlier tree, so C3 — the one the
-whole design rests on — was re-applied on the rebased tree, on mini-1, by the
+whole design rests on — was re-applied on the rebased tree, on macos-arm64-a, by the
 same method: corrupt the **remote** copy of `crates/cfd_solver/src/lib.rs`
 (`let energy = stress·ū − heat` → `let energy = -heat;`), force a rebuild,
 measure the N = 8/16/32 sub-ladder, restore the file, and rebuild the pristine
@@ -524,17 +524,17 @@ cargo run --release --bin bench_mms_viscous_operator -- \
 cargo test --release --bin bench_mms_viscous_operator
 
 # plots + the independent NumPy recomputation of both sides
-#   $BENCH_PYTHON is ~/.venvs/bench/bin/python on elizabeth-hpc
+#   $BENCH_PYTHON is ~/.venvs/bench/bin/python on linux-x86_64
 $BENCH_PYTHON examples/bench_mms_viscous_operator/sweep.py --tag mac
 ```
 
 Split across both Macs, as it was run:
 
 ```bash
-mac-run --host mini-1 --pull examples/bench_mms_viscous_operator/results -- \
+mac-run --host macos-arm64-a --pull examples/bench_mms_viscous_operator/results -- \
   'cargo build --release --bin bench_mms_viscous_operator && \
    ./target/release/bench_mms_viscous_operator trig3d-uniform taylor-green-uniform --tag mac1'
-mac-run --host mini-2 --pull examples/bench_mms_viscous_operator/results -- \
+mac-run --host macos-arm64-b --pull examples/bench_mms_viscous_operator/results -- \
   'cargo build --release --bin bench_mms_viscous_operator && \
    ./target/release/bench_mms_viscous_operator trig3d-stretched trig3d-stretched-sutherland --tag mac2'
 python3 examples/bench_mms_viscous_operator/merge_tags.py mac mac1 mac2
@@ -545,7 +545,7 @@ exits non-zero rather than merging if the two hosts were gated against different
 bands or ran different ladders.
 
 The first command above — the one `validation/run.sh` runs verbatim in its
-`full` set — was executed on mini-1 on the committed tree: **57 checks, 0 not
+`full` set — was executed on macos-arm64-a on the committed tree: **57 checks, 0 not
 passing, exit 0, 17 s** for all four cases and both variants on one host, with
 every file written into the git-ignored `out/` and nothing in `results/`
 touched. (57 rather than the merged tag's 58, because the Taylor–Green
@@ -569,7 +569,7 @@ from each host.)
    it — including the other host's files as they were at upload time. Run
    concurrently, the later pull therefore overwrites the earlier host's fresh
    output with a stale copy of it. That is not hypothetical: on the run recorded
-   here, mini-2's pull silently replaced mini-1's brand-new `gate.mac1.json`
+   here, macos-arm64-b's pull silently replaced macos-arm64-a's brand-new `gate.mac1.json`
    with the previous run's version, and it was caught only because the merge
    then failed on a missing key. It is invisible for the three text files,
    because both hosts' copies of the other host's CSVs are byte-identical to
@@ -577,8 +577,8 @@ from each host.)
    hosts **sequentially**, or re-pull each host's own files afterwards:
 
    ```bash
-   # mini-1's own result, pulled without going through a mac-run slot
+   # macos-arm64-a's own result, pulled without going through a mac-run slot
    R=compute/work/dev_field_efvm-$(basename "$PWD")
-   rsync -a mini-1:$R/examples/bench_mms_viscous_operator/results/gate.mac1.json \
+   rsync -a macos-arm64-a:$R/examples/bench_mms_viscous_operator/results/gate.mac1.json \
             examples/bench_mms_viscous_operator/results/gate.mac1.json
    ```

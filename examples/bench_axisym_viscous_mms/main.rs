@@ -23,6 +23,9 @@
 //! 3. Negative control (`neg-no-hoop`): dropping `-τ_θθ/r` collapses `div_tau_r`
 //!    order to ~0, proving the gate catches a missing hoop-stress term.
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 mod field;
 
 use std::fs;
@@ -1289,9 +1292,7 @@ fn main() {
     let gates_total = order_gates.len() + exact_checks.len() + 5;
     let overall_pass = gates_passed == gates_total;
 
-    let host = std::env::var("MAC_RUN_HOST")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "unknown".into());
+    let host = host_label::host_label();
 
     let report = GateReport {
         host,

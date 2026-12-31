@@ -3,7 +3,7 @@
   "family": "n01_isothermal",
   "species": "N2",
   "integrator": "PointImplicitEuler",
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "arch": "aarch64-macos",
   "wall_s": 0.000047,
   "t_bath": 5000.000000,

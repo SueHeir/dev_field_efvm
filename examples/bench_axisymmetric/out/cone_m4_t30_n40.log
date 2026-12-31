@@ -1,4 +1,4 @@
-[mac-run] host=mini-1 slot=5/9 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete
+[mac-run] host=macos-arm64-a slot=5/9 dir=~/compute/work/dev_field_efvm-fleet-cfd-efvm-axisym-cone-ladder-complete
 [mac-run] synced worktree in 1s
 # Gate 2: Taylor-Maccoll cone in r-z
 # evidence tier: VALIDATION (Taylor-Maccoll ODE, integrated independently)
@@ -18,4 +18,4 @@ beta_num = 36.9536 deg (spread 0.0241 deg)   beta_ref = 36.9373 deg   d = +0.016
 L1(p)/p_inf: all = 2.792275e-1  smooth(excl. 3 cells at shock) = 2.242648e-1
 # VERDICT: PASS
 # wrote /tmp/axisym_cone_m4_t30_n40_2654538.json
-# host=Elizabeths-Mac-Mini rc=0
+# host=macos-arm64-a rc=0

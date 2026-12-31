@@ -39,15 +39,15 @@ this file is read is, by construction, what did not happen.
 - [x] **S2** reduced to one case; matrix / ladder / residual-search machinery deleted.
 - [x] **S3** bands and relations fixed in README.md §3 and §5, with Anderson2006
       equation numbers, and committed (`0808878`) **before** the run.
-- [x] **S4** release build + 12 unit tests on mini-1 / mini-2 via `mac-run`.
-- [x] **S5** the one case run on mini-1; per-case JSON written the moment the run ended.
+- [x] **S4** release build + 12 unit tests on macos-arm64-a / macos-arm64-b via `mac-run`.
+- [x] **S5** the one case run on macos-arm64-a; per-case JSON written the moment the run ended.
 - [x] **S6** `sweep.py` regenerated `plots/validation.png` and `RESULTS.md`: 8/8 bands PASS.
 - [x] **S7** committed and pushed.
 
 ## Outcome
 
 **PASS — 8/8 bands, one gated case.** M₁ = 3, θ = 20°, n_x = 64, 8000 fixed RK3
-steps, 7.9 s wall on mini-1.
+steps, 7.9 s wall on macos-arm64-a.
 
 | | measured | exact (Anderson2006) | error |
 |---|---|---|---|
@@ -82,15 +82,15 @@ grid-convergence claim whatsoever.
 The run above landed before its attempt reported. Everything in it was then
 re-checked from scratch rather than taken on trust:
 
-* **The case was re-run end to end on mini-1** (`mac-run`, release) into a
+* **The case was re-run end to end on macos-arm64-a** (`mac-run`, release) into a
   scratch directory and compared field-by-field with the committed JSON:
   **1241 of 1242 values are bit-identical**; the only difference is
   `run.wall_secs` (7.938 s vs 7.911 s). The march is deterministic and the
   committed numbers are the ones the binary produces.
-* **Unit tests: 12 passed, 0 failed** on mini-1 (`cargo test --release --bin
+* **Unit tests: 12 passed, 0 failed** on macos-arm64-a (`cargo test --release --bin
   bench_oblique_shock`), including the independent conservation-law solve and
   the two-route M₂ agreement — and 12 passed, 0 failed again on
-  elizabeth-hpc (Linux x86_64), so none of the tolerances is aarch64-specific.
+  linux-x86_64 (Linux x86_64), so none of the tolerances is aarch64-specific.
 * **The six exact values were recomputed independently** (a separate
   implementation of Eq. (2.16) plus the normal-shock relations, outside this
   repo) and agree with `exact` in the JSON to all ten published digits:
@@ -129,16 +129,16 @@ No other benchmark's text was reordered, reformatted or edited.
 The whole result was then re-verified **on the merged tree**, not on the
 pre-merge one:
 
-* **The one case was re-run end to end on mini-1** (`mac-run`, release, merged
+* **The one case was re-run end to end on macos-arm64-a** (`mac-run`, release, merged
   tree) into `results_recheck/` and compared field by field with the committed
   JSON: **1241 of 1242 leaf values are identical**; the only difference is
   `run.wall_secs` (7.938 s committed vs 9.549 s on the re-run, a busy Mac). The
   physics output is unchanged by the merge.
-* **`cargo build --release --workspace` succeeds on the merged tree** (mini-1),
+* **`cargo build --release --workspace` succeeds on the merged tree** (macos-arm64-a),
   including main's new `cfd_test_harness` crate; the only warnings are two
   pre-existing unused-dependency warnings in `crates/test_cfd/Cargo.toml` that
   came in with main.
-* **Unit tests: 12 passed, 0 failed** on mini-1 against the merged tree
+* **Unit tests: 12 passed, 0 failed** on macos-arm64-a against the merged tree
   (`cargo test --release --bin bench_oblique_shock`).
 * **`sweep.py` re-run from the committed JSON** regenerated a byte-identical
   `RESULTS.md` and exited 0 with **8/8 bands PASS**.
@@ -159,7 +159,7 @@ appends to the `[[verification]]` section of `validation/manifest.toml` and to
 nothing to resolve. The merged manifest still parses with 17 `[[validation]]`
 blocks and `bench_oblique_shock` last; `sweep.py` still exits 0 at 8/8 bands.
 The merge changed no crate code and no dependency — only `Cargo.toml` gained
-another `[[bin]]` — so the mini-1 workspace build and the 12/12 unit tests
+another `[[bin]]` — so the macos-arm64-a workspace build and the 12/12 unit tests
 recorded above still cover the tree as it stands.
 
 `main` is merged on roughly a twenty-minute cadence by the other agents in this
@@ -205,7 +205,7 @@ landed JSON and writes `cases.tsv`. Nothing downstream picks a budget.
   landed run and predicts its 8000 steps to better than one step** and its
   `sim_time` to 1e-4 relative. That check is an assert in `size_cases.py`.
 * Cost: 5.742e-07 s per cell-step, from the landed `wall_secs` on
-  Elizabeths-Mac-Mini. Predicted total for all 11 cases: **384 s serial**
+  macos-arm64-a. Predicted total for all 11 cases: **384 s serial**
   (6.4 min). Caps are 8× the prediction, floor 60 s.
 
 | group | cases | steps | predicted |
@@ -219,14 +219,14 @@ landed JSON and writes `cases.tsv`. Nothing downstream picks a budget.
 `mac-run --status` at the start of this attempt:
 
 ```text
-mini-1   BAD   active=-/4 cargo -V failed/hung: timeout
-mini-2   OK    active=4/4
+macos-arm64-a   BAD   active=-/4 cargo -V failed/hung: timeout
+macos-arm64-b   OK    active=4/4
 ```
 
-**mini-1 is still wedged** — the `_dyld_start` launcher failure recorded in the
+**macos-arm64-a is still wedged** — the `_dyld_start` launcher failure recorded in the
 mac-fleet skill for 2026-12-04, now several sessions old. So the split across
-two Macs this goal asks for is **not available**: everything runs on **mini-2**,
-said here rather than quietly halving the matrix. Build once on mini-2, then
+two Macs this goal asks for is **not available**: everything runs on **macos-arm64-b**,
+said here rather than quietly halving the matrix. Build once on macos-arm64-b, then
 every case with `--no-sync` against that one build.
 
 ## Stage log
@@ -236,7 +236,7 @@ this file is read is, by construction, what did not happen.
 
 - [x] **T0** STATUS written, case table sized from the landed JSON, before any build.
 - [x] **T1** `--max-secs` wall-clock cap + `wall_clock_cap` stop reason added to `main.rs`.
-- [x] **T2** release build + unit tests on mini-2.
+- [x] **T2** release build + unit tests on macos-arm64-b.
 - [x] **T3** matrix (6 cases) run; one JSON written the moment each case ends.
 - [x] **T4** ladder (4 cases) run.
 - [x] **T5** near-detachment case run.
@@ -250,7 +250,7 @@ n_x = 64 + a 4-level grid ladder (n_x = 64, 96, 128, 192) at M₁ = 3, θ = 20°
 The near-detachment probe at θ/θ_max = 0.98 **also passed 8/8** and stays a
 probe, per the declaration in README §5.1 written before it ran.
 
-All eleven cases ran on **mini-2 only** — mini-1 was `BAD` at the start and
+All eleven cases ran on **macos-arm64-b only** — macos-arm64-a was `BAD` at the start and
 still is (`_dyld_start` launcher wedge, several sessions old), so the two-Mac
 split this goal asked for was unavailable. Said here rather than the matrix
 being quietly halved. 11 cases, 0 failures, no case hit its wall-clock cap,
@@ -293,7 +293,7 @@ cases are settled. Budget not extended.
 `ladder_m3_t20_n064` re-ran the landed one-point case's exact parameters;
 measured β differs from the committed landed value by **0.000e+00°**, so the
 `--max-secs` backstop added here changed no physics. Unit tests 12/12 and
-`cargo build --release --workspace` both green on mini-2 against the final tree.
+`cargo build --release --workspace` both green on macos-arm64-b against the final tree.
 
 ### One thing this attempt could NOT do
 
@@ -335,7 +335,7 @@ uses. So the merge was not taken on trust:
 
 * `cargo build --release --bin bench_oblique_shock` and
   `cargo test --release --bin bench_oblique_shock` on the **merged** tree:
-  build 0, **12 passed, 0 failed**, on mini-2.
+  build 0, **12 passed, 0 failed**, on macos-arm64-b.
 * **All eleven cases were re-run end to end on the merged tree** into
   `results_recheck/` and compared leaf-by-leaf with the committed JSONs:
   **17 540 of 17 540 values are identical**, with only `run.wall_secs`,
@@ -419,15 +419,15 @@ not assumed.
 `mac-run --status` at the start of this attempt:
 
 ```text
-mini-1   BAD   active=-/4 cargo -V failed/hung: timeout
-mini-2   OK    active=4/4
+macos-arm64-a   BAD   active=-/4 cargo -V failed/hung: timeout
+macos-arm64-b   OK    active=4/4
 ```
 
-**mini-1 is still wedged** (`_dyld_start` launcher failure, recorded in the
-mac-fleet skill for 2026-12-04 and several sessions old), and mini-2 was
+**macos-arm64-a is still wedged** (`_dyld_start` launcher failure, recorded in the
+mac-fleet skill for 2026-12-04 and several sessions old), and macos-arm64-b was
 saturated at 4/4 slots by other agents at launch. So the two-Mac split is
-unavailable again, and the two cases queue behind other work on **mini-2**. Said
-here rather than quietly moving the run to elizabeth-hpc, where the timing would
+unavailable again, and the two cases queue behind other work on **macos-arm64-b**. Said
+here rather than quietly moving the run to linux-x86_64, where the timing would
 not be comparable with the committed numbers.
 
 ## Stage log
@@ -436,12 +436,12 @@ Checked only once the stage has actually happened. Anything still unchecked when
 this file is read is, by construction, what did not happen.
 
 - [x] **U0** STATUS written, row target calibrated from the committed JSONs, before any build.
-- [x] **U1** `wave_scaled` / `legacy_clamped` mesh rules + `dy` threaded through the detector, the fit, the post-shock box and the field dump; `cargo check --release --bin bench_oblique_shock --tests` clean on elizabeth-hpc (job 7664).
+- [x] **U1** `wave_scaled` / `legacy_clamped` mesh rules + `dy` threaded through the detector, the fit, the post-shock box and the field dump; `cargo check --release --bin bench_oblique_shock --tests` clean on linux-x86_64 (job 7664).
 - [x] **U2** `size_cases.py` generalised; asserts 12/12 committed meshes and the landed step count; `cases.tsv` regenerated with the per-case `sizing` column, every non-M₅ row's steps and cap unchanged.
 - [x] **U3** README §5.2 (the withholding rule) and §6 weakness 4 fixed **before** the run; `sweep.py` implements §5.2 and was exercised against the committed JSONs (it withholds exactly `matrix_m5_t10_n64` and `matrix_m5_t20_n64`, and nothing else).
-- [x] **U4** release build + **17 unit tests, 17 passed, 0 failed** on mini-2 — and **17 passed, 0 failed** again on elizabeth-hpc (Linux x86_64, job 7791), so none of the new mesh-rule tolerances is aarch64-specific.
+- [x] **U4** release build + **17 unit tests, 17 passed, 0 failed** on macos-arm64-b — and **17 passed, 0 failed** again on linux-x86_64 (Linux x86_64, job 7791), so none of the new mesh-rule tolerances is aarch64-specific.
 - [x] **U5** `legacy-clamped` regression: `matrix_m3_t20_n64` re-run into `results_recheck/` and compared leaf-by-leaf with its committed JSON — **1239 of 1239 values identical**.
-- [x] **U6** the two M₁ = 5 cases re-run under `wave_scaled` on mini-2, one JSON each, no cap hit.
+- [x] **U6** the two M₁ = 5 cases re-run under `wave_scaled` on macos-arm64-b, one JSON each, no cap hit.
 - [x] **U7** `sweep.py` regenerated RESULTS.md, `results/summary.json` and all four plots; exit 0.
 - [x] **U8** committed and pushed.
 
@@ -481,7 +481,7 @@ quantity and nothing is withheld.
   and the four new schema-`/3` mesh fields excluded). The `dy` refactor — which
   had to be right, because feeding `dx` twice would have returned `slope·dy/dx`
   on a stretched mesh — moved no physics on a square mesh.
-* **Cost.** 27.9 s and 37.0 s on mini-2 against 28 s and 36 s predicted by
+* **Cost.** 27.9 s and 37.0 s on macos-arm64-b against 28 s and 36 s predicted by
   `size_cases.py`'s generalised dt model, so the anisotropic CFL prediction is
   good to ~3 %. Both ended on `fixed_step_budget`; neither came near its
   230 s / 290 s cap. Caps sized at 8× the prediction, as before.
@@ -494,13 +494,13 @@ quantity and nothing is withheld.
 
 ### Independent cross-check on a second architecture
 
-The two cases were also run on **elizabeth-hpc (Linux x86_64, job 7751)** from
+The two cases were also run on **linux-x86_64 (Linux x86_64, job 7751)** from
 the same tree, into a scratch directory that was then deleted. β agrees with the
-mini-2 (aarch64) result to **3.4e-11°** on `matrix_m5_t10_n64` and **exactly**
+macos-arm64-b (aarch64) result to **3.4e-11°** on `matrix_m5_t10_n64` and **exactly**
 on `matrix_m5_t20_n64` and on the `legacy_clamped` regression case; the detector
 spreads agree to all six published digits. So the numbers reported here are not
 an artefact of one toolchain or one architecture. The host of record for the
-committed JSONs is **Elizabeths-Mac-Mini-2**, as `host`/`arch` in each file say.
+committed JSONs is **macos-arm64-b**, as `host`/`arch` in each file say.
 
 `results_recheck/` and `results_hpc/` were both deleted afterwards, locally and
 on the Mac: they are evidence that the committed numbers reproduce, not a second
@@ -526,8 +526,8 @@ honest statement of what attempt 5's M₁ = 5 column was worth.
 
 ### Hosts, again
 
-Everything ran on **mini-2**. mini-1 was `BAD` throughout (`_dyld_start`
-launcher wedge, still unfixed), and mini-2 was saturated at 4/4 slots by other
+Everything ran on **macos-arm64-b**. macos-arm64-a was `BAD` throughout (`_dyld_start`
+launcher wedge, still unfixed), and macos-arm64-b was saturated at 4/4 slots by other
 agents for ~45 minutes before a slot freed, which is most of this attempt's
 wall-clock. The two-Mac split this track asks for was not available.
 
@@ -546,7 +546,7 @@ appears three times in the index on main; that is another benchmark's entry and
 was deliberately left alone — reported as a follow-up.)
 
 On the merged tree: `cargo check --release --bin bench_oblique_shock --tests`
-**succeeds** (elizabeth-hpc, job 7795, exit code read directly and not through a
+**succeeds** (linux-x86_64, job 7795, exit code read directly and not through a
 pipe), `size_cases.py`'s twelve mesh asserts and its landed-step assert still
 hold, and `sweep.py` regenerates `RESULTS.md`, `results/summary.json` and all
 four plots **byte-identically** with **exit 0**.
@@ -565,16 +565,16 @@ reconciled by hand this time.
 
 What was actually re-run, not re-read:
 
-* **The M₁ = 5 column was re-run end to end on mini-2** (`mac-run`, release,
+* **The M₁ = 5 column was re-run end to end on macos-arm64-b** (`mac-run`, release,
   merged tree, `OBLIQUE_OUT=results_recheck`, one JSON per case, each under the
   `--max-secs` cap from `cases.tsv`) and compared **leaf by leaf** against the
   committed JSONs: **1648 of 1648** values identical on `matrix_m5_t10_n64` and
   **2035 of 2035** on `matrix_m5_t20_n64`, excluding only `run.wall_secs`,
   `host` and `arch`. Both ended on `fixed_step_budget`; neither came near its
-  230 s / 290 s cap (39.0 s and 40.4 s wall on a mini-2 that was running three
+  230 s / 290 s cap (39.0 s and 40.4 s wall on a macos-arm64-b that was running three
   other agents' jobs, against 27.9 s and 37.0 s committed — the physics output
   is identical, only the wall-clock moved).
-* **Release build exit 0 and 17 unit tests, 17 passed, 0 failed** on mini-2
+* **Release build exit 0 and 17 unit tests, 17 passed, 0 failed** on macos-arm64-b
   against the merged tree, including `legacy_rule_starves_the_detector_at_m5`,
   `wave_scaled_delivers_the_declared_row_count`,
   `legacy_rule_reproduces_the_committed_meshes` and
@@ -613,7 +613,7 @@ The M₁ = 5 detector spread is 0.0210° and 0.0143° against B1's 0.25°, from
 32.3 crossed rows at ny = 70 — so the resize did what the goal asked, and the
 column is a test of its own quantity. B1 was not touched.
 
-**Hosts.** mini-1 was still `BAD` (`cargo -V` timeout, the `_dyld_start`
-launcher wedge, now several days old) and mini-2 was again at 4/4 slots at
+**Hosts.** macos-arm64-a was still `BAD` (`cargo -V` timeout, the `_dyld_start`
+launcher wedge, now several days old) and macos-arm64-b was again at 4/4 slots at
 launch, so the two-Mac split this track asks for was unavailable for the third
-attempt running. Everything ran on mini-2 after a queue wait.
+attempt running. Everything ran on macos-arm64-b after a queue wait.

@@ -6,7 +6,7 @@
 #                   MAC (aarch64-macos) records, which is the sweep the
 #                   mac-fleet rule asks for;
 #   json-linux-x86_64/*.json -- the SAME 22 cases from the earlier
-#                   elizabeth-hpc (x86_64-linux) run, kept so the
+#                   linux-x86_64 (x86_64-linux) run, kept so the
 #                   cross-architecture claim in the README can be re-checked
 #                   from committed files alone. xarch.py diffs the two trees;
 #   xarch.md     -- that diff, as committed output: every gated metric and
@@ -34,5 +34,5 @@
 !log/
 !log/mac-run-build-attempt.log
 !log/mac-run-build-2.log
-!log/build_mini-1.log
-!log/build_mini-2.log
+!log/build_macos-arm64-a.log
+!log/build_macos-arm64-b.log

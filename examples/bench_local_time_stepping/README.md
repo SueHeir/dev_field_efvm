@@ -197,10 +197,10 @@ moved the rest:
 
 The rest of this section describes the record of 2026-12-05.
 
-Measured 2026-12-05 on **mini-1** (`Elizabeths-Mac-Mini.local`, Apple M6),
+Measured 2026-12-05 on **macos-arm64-a** (Apple M6),
 release build, all four cases in one process, against `dev_field_efvm` **main @
 4eafe63**; full output in [`data/gate_2026-12-05.log`](data/gate_2026-12-05.log). The same gate has now
-been run **nine** times the same day, across **both Macs and elizabeth-hpc** and
+been run **nine** times the same day, across **both Macs and linux-x86_64** and
 against six successive mains; every deterministic quantity below (step counts,
 field agreement, observables, `dt_max/dt_min`, digests) came out *identical* on
 every run, and only the wall-clock numbers moved — see "Where this test is weak".
@@ -228,12 +228,12 @@ else. Two of the three plots came out byte-identical as well; only
 These numbers are on top of the conservative viscous energy flux that landed in
 `cfd_solver` on 2026-12-05 (shear work + Fourier flux in one face flux). That
 change is also why the `stiff` case's *absolute* wall clock rose — the global-`dt`
-march went from 4.28 s to 7.27 s on the same host (7.55 s here, on mini-1) —
+march went from 4.28 s to 7.27 s on the same host (7.55 s here, on macos-arm64-a) —
 while the local-vs-global *ratio* barely moved (×1.70 → ×1.73). A more expensive viscous operator makes the
 per-cell-`dt` saving worth proportionally more, not less, which is the regime the
 plugin exists for.
 
-The wedge case has also been run at `n = 60` on **elizabeth-hpc** (Linux,
+The wedge case has also been run at `n = 60` on **linux-x86_64** (Linux,
 x86_64) as part of the MUSCL check below: it returned 2 025 → 1 895 steps, a
 field agreement of 4.243e-10 and β = 32.33189° in both modes — the same numbers
 to every digit printed above, on a different architecture. The equivalence
@@ -279,7 +279,7 @@ Three things in that table are worth saying out loud:
   of `λ` do not shrink with it. A real wall-resolved mesh clusters far harder
   and would see more. Nothing here measures a wall-resolved mesh.
 * **MUSCL + minmod stalls the steady residual on the wedge.** Re-measured at the
-  gated resolution (`n = 60`, elizabeth-hpc, 180 s cap per march): MUSCL-HLLC
+  gated resolution (`n = 60`, linux-x86_64, 180 s cap per march): MUSCL-HLLC
   with minmod ran 19 668 steps (global) and 17 889 (local) with the residual
   plateaued at 6.7e-3 and 6.0e-3 of peak and **neither march converged**, so the
   bench reports `FAIL: both runs must reach the same steadiness criterion to be
@@ -295,7 +295,7 @@ Three things in that table are worth saying out loud:
 * **Wall-clock is measured once per mode, on a shared host — and the noise is
   now quantified.** The Macs run several fleet jobs at a time (both were
   oversubscribed, 6–9 jobs against 4 slots, while this ran). Running the same
-  gate nine times across both Macs and elizabeth-hpc reproduced every
+  gate nine times across both Macs and linux-x86_64 reproduced every
   deterministic quantity exactly — byte-identically, in the residual CSVs — and
   moved the wedge wall-clock ratio over
   ×0.86 / ×0.91 / ×0.91 / ×0.92 / ×0.94 / ×0.97 / ×0.98 / ×1.00 / ×1.02

@@ -1,7 +1,7 @@
 # Thermally Perfect Air Validation (`bench_thermally_perfect_air`)
 
 **Evidence tier:** Analytic / exact thermally-perfect relations (Tier 1) + calorically-perfect control.  
-**Status:** **9 / 9 PASS** (`cargo run --release --bin bench_thermally_perfect_air`, `elizabeth-hpc`, x86_64-unknown-linux-gnu; `mac-run` exited 75 / all slots busy).
+**Status:** **9 / 9 PASS** (`cargo run --release --bin bench_thermally_perfect_air`, `linux-x86_64`, x86_64-unknown-linux-gnu; `mac-run` exited 75 / all slots busy).
 
 ## Primary source
 
@@ -10,7 +10,7 @@
 
 ## Summary of gates
 
-| Gate | Case | Reference | Pass band | Measured (`elizabeth-hpc`) | Verdict |
+| Gate | Case | Reference | Pass band | Measured (`linux-x86_64`) | Verdict |
 |---|---|---|---|---|---|
 | `G1a_shock_tube_accuracy` | 1-D shock tube (`3000 K / 10 bar → 300 K / 1 bar`), `N=400`, MUSCL + HLLC | Exact thermally-perfect Riemann (`ExactRiemannTp`) | `L1(T) < 2.5%`, `L1(p) < 2.5%`, `L1(ρ) < 3.5%` | `L1_T = 0.659%`, `L1_p = 0.209%`, `L1_ρ = 2.077%` | **PASS** |
 | `G1b_shock_tube_refinement` | 1-D shock tube grid convergence (`N = 100, 200, 400`) | `ExactRiemannTp` | Monotone `L1(400) < L1(200) < L1(100)` in `T`, `ρ` | `L1_T: 1.358% → 0.995% → 0.659%` | **PASS** |

@@ -214,10 +214,10 @@ force.
 
 Run 2026-12-05, and **re-run end to end on 2026-12-05 against today's
 `origin/main` (`b502219`)** — which is the tree this PR merges into. The `ode`,
-`probe`, `erosion` and `handoff` cases ran on elizabeth-hpc
+`probe`, `erosion` and `handoff` cases ran on linux-x86_64
 (`x86_64-unknown-linux-gnu`, release, via `qsub -q build`); every rung of the
-`cfd` ladder in §4.3 ran on **mini-1** (`aarch64-apple-darwin`, release, via
-`mac-run --host mini-1`), pinned to one host so the wall times compare, with
+`cfd` ladder in §4.3 ran on **macos-arm64-a** (`aarch64-apple-darwin`, release, via
+`mac-run --host macos-arm64-a`), pinned to one host so the wall times compare, with
 the host recorded per case in `out/cfd_ny*.csv`.
 
 **What the second merge changed: nothing, and that is checkable rather than
@@ -231,7 +231,7 @@ digits with the four committed evidence CSVs byte-identical**.
 
 **This revision adds §4.4 and re-verified everything that was already here,
 on a third host.** The `ode`, `probe`, `erosion` and `handoff` cases were re-run
-on **mini-2** (`aarch64-apple-darwin`, release, via `mac-run --host mini-2`) on
+on **macos-arm64-b** (`aarch64-apple-darwin`, release, via `mac-run --host macos-arm64-b`) on
 the tree that carries §4.4, and every gated number reproduced to all printed
 digits with the four pre-existing evidence CSVs byte-identical; 23
 `cfd_surface` + `cfd_erosion` unit tests pass there. The four pre-existing
@@ -244,7 +244,7 @@ B, matching the binary's own fits, and 1.365 / 0.934 / 0.735 for §4.3.
 **Merged onto today's `origin/main` (`44d7e57`, 46 commits) and re-verified on
 two architectures.** The merge had zero conflicts. On the merged tree:
 
-* `elizabeth-hpc` (`x86_64-unknown-linux-gnu`, Rust `1.96.1`, via `qsub -q build`):
+* `linux-x86_64` (`x86_64-unknown-linux-gnu`, Rust `1.96.1`, via `qsub -q build`):
   `cargo build --locked --workspace --all-targets` passes, `cargo test --locked
   --workspace` passes, `cargo clippy --locked` (`-D warnings` with CI's four
   named allows) is clean on everything this branch owns (`cfd_surface`,
@@ -255,7 +255,7 @@ two architectures.** The merge had zero conflicts. On the merged tree:
   clippy gate still fails on 4 pre-existing lints in
   `examples/bench_wieting_cylinder/main.rs` on `origin/main` (outside this
   branch's diff).
-* `mini-1` (`aarch64-apple-darwin`, release, via `mac-run --host mini-1`): 23
+* `macos-arm64-a` (`aarch64-apple-darwin`, release, via `mac-run --host macos-arm64-a`): 23
   `cfd_surface` + `cfd_erosion` unit tests pass and `bench_surface_loads -- all`
   passes, reproducing every gated number to all printed digits.
 * All repository Python/shell gates pass: `tools/registry.py index` now
@@ -285,11 +285,11 @@ names a file outside the diff.
 
 **The clippy gate was clean on this branch's own tree, and the one rewrite it
 forced is proved inert.** `cargo +1.96.1 clippy --locked --workspace --all-targets --
--D warnings` with the four named allows was run on **mini-1** and exits 0;
+-D warnings` with the four named allows was run on **macos-arm64-a** and exits 0;
 `stokes.rs` had produced one `needless_range_loop` on the solid-mask fill, fixed
 by a zip rather than by an allow. The three §4.4 evidence CSVs and
 `results.json` are **byte-identical** across that rewrite, re-measured on
-mini-2.
+macos-arm64-b.
 
 **The `cfd` ladder was re-run, and this time it is from the same tree as the
 rest of the README.** The previous revision of this file carried §4.3 as
@@ -417,7 +417,7 @@ the **drift** metric (relative change in measured peak `τ_w` over the last 10 %
 of the run) rather than by a transient, and a solver walking away from the exact
 answer would show up there.
 
-**Gated re-run 2026-12-07 on `mini-1`** (`Elizabeths-Mac-Mini`, M6 Mac mini,
+**Gated re-run 2026-12-07 on `macos-arm64-a`** (M6 Mac mini,
 `aarch64-macos`, release, all four rungs launched together in one `mac-run`
 session; bands declared prospectively in `CFD-BANDS-DECLARED.md`). All four
 rungs reached the common end time `t = 8/a`:
@@ -514,12 +514,12 @@ for bit** in every physics column:
 
 | tree | host | target | steps | `τ_w` 1-sample error |
 |---|---|---|---|---|
-| merged + the clippy rewrite | elizabeth-hpc | `x86_64-linux` | 70 079 | 6.0740304126e-3 |
-| merged | elizabeth-hpc | `x86_64-linux` | 70 079 | 6.0740304126e-3 |
-| merged | mini-1 | `aarch64-macos` | 70 079 | 6.0740304126e-3 |
-| merged | mini-2 | `aarch64-macos` | 70 079 | 6.0740304126e-3 |
-| **pre-merge** `58f6f5a` | elizabeth-hpc | `x86_64-linux` | 70 079 | 6.0740304126e-3 |
-| *(superseded committed row)* | *elizabeth-hpc* | *`x86_64-linux`* | *70 080* | *4.3791570209e-3* |
+| merged + the clippy rewrite | linux-x86_64 | `x86_64-linux` | 70 079 | 6.0740304126e-3 |
+| merged | linux-x86_64 | `x86_64-linux` | 70 079 | 6.0740304126e-3 |
+| merged | macos-arm64-a | `aarch64-macos` | 70 079 | 6.0740304126e-3 |
+| merged | macos-arm64-b | `aarch64-macos` | 70 079 | 6.0740304126e-3 |
+| **pre-merge** `58f6f5a` | linux-x86_64 | `x86_64-linux` | 70 079 | 6.0740304126e-3 |
+| *(superseded committed row)* | *linux-x86_64* | *`x86_64-linux`* | *70 080* | *4.3791570209e-3* |
 
 The five CSVs are committed under `out/reproducibility/`; they differ only in
 `wall_secs` and `host`.
@@ -538,7 +538,7 @@ Three things follow, and they are worth more than the row they replace:
    instead of reasoning about whether it would have changed.
 3. **`aarch64-apple-darwin` and `x86_64-unknown-linux-gnu` agree to all 11
    printed digits over 70 079 steps**, on two different Macs and on
-   elizabeth-hpc. The previous revision claimed agreement "to all printed
+   linux-x86_64. The previous revision claimed agreement "to all printed
    digits" from a log of a run whose CSV had been destroyed; this is the same
    claim made properly, and it is stronger than the mac-fleet skill's own
    warning ("results can differ in the last bits") would lead you to expect for
@@ -550,7 +550,7 @@ old row did.** It was attempted twice on this tree. The first attempt was killed
 by a signal at ≈ 40 min, not by its own cap — the agent harness reaped a
 background process group that the job had been launched from, so the second
 attempt was launched with `setsid` to put it in its own session. The second ran
-4000 s on `mini-1` and hit that cap at `t = 4.15/a` of its `8/a` target:
+4000 s on `macos-arm64-a` and hit that cap at `t = 4.15/a` of its `8/a` target:
 
 | `n_y` | `τ_w` 1 sample | `τ_w` 2 samples | `p_w` | peak-`τ` drift | `t_final` | steps | wall [s] |
 |---|---|---|---|---|---|---|---|
@@ -583,7 +583,7 @@ carrying 4–6 other fleet jobs throughout this goal); a FOLLOWUP proposes it.
 This is the case §5.3 and §5.4 of the previous revision of this file both named
 as the largest gap: `stations_from_markers`, the immersed half of `cfd_surface`,
 measured against an exact solution rather than against a unit test. Run on
-**mini-2** (`aarch64-apple-darwin`, release, via `mac-run --host mini-2`).
+**macos-arm64-b** (`aarch64-apple-darwin`, release, via `mac-run --host macos-arm64-b`).
 
 Case: `R = 1.0e-2 m`, `U = 1.0 m/s`, `μ = 1.0 Pa·s`, `p∞ = 1.0e5 Pa`,
 `T∞ = 300 K`, `T_w = 280 K`. That gives `Re = ρUR/μ = 1.16e-2 ≪ 1`, so the

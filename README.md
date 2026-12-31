@@ -221,8 +221,8 @@ stage.
 ### The gate: recording does not change the run
 
 A diagnostic that perturbs the run it measures is worse than none, so this is
-gated twice. Both gates ran on 2026-12-05 on `Elizabeths-Mac-Mini` and again,
-after the last source change, on `Elizabeths-Mac-Mini-2` (both
+gated twice. Both gates ran on 2026-12-05 on `macos-arm64-a` and again,
+after the last source change, on `macos-arm64-b` (both
 aarch64-apple-darwin); the transcript below is the second run:
 
 * `cargo test -p field_efvm_output` — `recording_does_not_move_the_solution` steps the
@@ -456,7 +456,7 @@ git -C ../field rev-parse --short HEAD
 
 ### Do Not Trust The Shared In-Place Checkouts
 
-This is not hypothetical, and it is not only FIELD. Measured on elizabeth-hpc,
+This is not hypothetical, and it is not only FIELD. Measured on linux-x86_64,
 2026-12-05:
 
 | checkout | HEAD | commit date | GRASS layout |
@@ -636,7 +636,7 @@ error[E0308]: mismatched types
     |     -------------------------                         ^^^^^^^^ expected trait `grass_mpi::CommBackend`, found trait `CommBackend`
     |
 note: there are multiple different versions of crate `grass_mpi` in the dependency graph
-   --> /home/suehr/.cargo/git/checkouts/grass-d67cddf09f9fdbca/becbc61/crates/grass_mpi/src/lib.rs:176:1
+   --> ~/.cargo/git/checkouts/grass-d67cddf09f9fdbca/becbc61/crates/grass_mpi/src/lib.rs:176:1
     |
 176 | pub trait CommBackend: Send + Sync + 'static {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is the expected trait
@@ -660,7 +660,7 @@ note: there are multiple different versions of crate `grass_scheduler` in the de
 1186 | pub trait ScheduleSet: Copy + Clone + std::fmt::Debug + 'static {
      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is the expected trait
      |
-    ::: /home/suehr/.cargo/git/checkouts/grass-d67cddf09f9fdbca/becbc61/crates/grass_scheduler/src/param/mod.rs:1186:1
+    ::: ~/.cargo/git/checkouts/grass-d67cddf09f9fdbca/becbc61/crates/grass_scheduler/src/param/mod.rs:1186:1
 ```
 
 Both notes point at `becbc61` on *both* sides. **The two GRASS copies are the
@@ -710,7 +710,7 @@ otherwise empty directory, with `cargo` fetching FIELD `2d9e56c8` and GRASS
 workspace with all targets, and the whole test suite. Every exit code below was
 read from `$?` directly, never through a pipe:
 
-| | mini-1 (`aarch64-apple-darwin`, cargo 1.100.1) | elizabeth-hpc (`x86_64` Linux, cargo 1.96.1) |
+| | macos-arm64-a (`aarch64-apple-darwin`, cargo 1.100.1) | linux-x86_64 (`x86_64` Linux, cargo 1.96.1) |
 |---|---|---|
 | clone | `CLONE_RC=0` | `CLONE_RC=0` |
 | no siblings, no `.cargo/config.toml` | `ls` of the clone's parent shows `repo` only; `ls .cargo` → *No such file or directory* | same |
@@ -718,7 +718,7 @@ read from `$?` directly, never through a pipe:
 | `cargo build --release --workspace --all-targets --locked` | `BUILD_RC=0` (78 units compiled) | `BUILD_RC=0` (78 units compiled) |
 | `cargo test --release --workspace --locked` | `TEST_RC=0` — 55 binaries, **215 passed, 0 failed** | `TEST_RC=0` — 55 binaries, **215 passed, 0 failed** |
 | single-copy, `mpi_backend` graph | `ASSERT_MPI_RC=0` (10 crates) | n/a |
-| build + test with `dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | `BUILD_MPI_RC=0` (14 further units), `TEST_MPI_RC=0` — 64 binaries, **222 passed, 0 failed** | **not run**: elizabeth-hpc has no p4est, so `field_p4est`'s build script cannot run there |
+| build + test with `dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | `BUILD_MPI_RC=0` (14 further units), `TEST_MPI_RC=0` — 64 binaries, **222 passed, 0 failed** | **not run**: linux-x86_64 has no p4est, so `field_p4est`'s build script cannot run there |
 | the five p4est test targets named explicitly (`p4est_cutcell`, `p4est_euler`, `p4est_isentropic_vortex_order`, `p4est_muscl`, `p4est_regrid`) | `TEST_P4EST_RC=0` — 5 binaries, **7 passed, 0 failed** | n/a |
 
 Both hosts cloned `40dea6ab`, pushed to GitHub and fetched back by branch name —
@@ -729,7 +729,7 @@ their git sources with nothing on disk to help it. The run was repeated at this 
 `origin/main` in between brought two example `main.rs` files with it, which
 changes the build and test surface; it also raises the passed counts from 210
 to 215 serial and 217 to 222 under `mpi_backend`, all from benchmark work that
-landed on `main` while this branch was being verified. The `mpi_backend` arm used mini-1's `P4EST_PREFIX=~/compute/opt/p4est`
+landed on `main` while this branch was being verified. The `mpi_backend` arm used macos-arm64-a's `P4EST_PREFIX=~/compute/opt/p4est`
 (p4est 2.8.7, installed on both minis 2026-12-04); that arm is **Mac-only** here,
 which is also why the serial arm is the one with two hosts. The lock's git
 sources, read out of the fresh clone rather than asserted:
@@ -742,8 +742,8 @@ source = "git+https://github.com/SueHeir/grass.git?branch=main#becbc61ec714c1923
 Test counts from a Mac and from Linux agree exactly — same 55 binaries, same 215
 passed — so nothing here is sensitive to the last bits of floating point; the
 64-vs-55 binary count is the nine p4est/MPI test targets the feature set adds,
-not a difference between hosts. The whole mini-1 leg took 76 s of wall clock
-(`mac-run exit=0 host=mini-1 wall=76s`); that is **not** a from-scratch compile
+not a difference between hosts. The whole macos-arm64-a leg took 76 s of wall clock
+(`mac-run exit=0 host=macos-arm64-a wall=76s`); that is **not** a from-scratch compile
 time. The clone got its own empty `target/` (403 MB when done, 78 units
 compiled), but `RUSTC_WRAPPER=sccache` with the mini's shared cache served most
 of the codegen. Speed here is evidence about the cache, not about the build.

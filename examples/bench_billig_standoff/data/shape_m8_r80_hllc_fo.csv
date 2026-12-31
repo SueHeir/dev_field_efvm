@@ -1,4 +1,4 @@
-# host=Elizabeths-Mac-Mini-2 target=aarch64-macos tag=m8_r80_hllc_fo stop_reason=wall_cap
+# host=macos-arm64-b target=aarch64-macos tag=m8_r80_hllc_fo stop_reason=wall_cap
 y_over_r,xs_over_r,w_cells
 -2.993750000e0,nan,nan
 -2.981250000e0,nan,nan

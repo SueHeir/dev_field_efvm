@@ -25,7 +25,7 @@
   "dmax_front_x": 458.0,
   "nonphysical_at": null,
   "gate_frozen": false,
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "target": "aarch64",
   "series": [
     {

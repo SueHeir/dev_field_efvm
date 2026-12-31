@@ -1,7 +1,7 @@
 {
   "_note": "SUPERSEDED RECORD, KEPT AS EVIDENCE. This is the m8_r20_hllc_fo case as it ran in the first dispatch of this rung, with the inherited max_wall_s = 600 s cap sized on the M = 6 ladder. It stopped on that cap at 94.4 flow-throughs with ptp_rel = 1.67e-3 against the 1.5e-3 steadiness gate -- i.e. it was still OUTSIDE the gate only because the cap fired, not because it was not settling. That is the measurement that justified raising the R/dx = 20 cap to 1200 s and re-running this one case; the re-run is the live record in case_m8_r20_hllc_fo.{csv,json}. Nothing is gated on this file: it is the evidence for a run-control decision, and it is kept because the alternative is a README sentence with no data behind it. Host and target are in the record below.",
   "tag": "m8_r20_hllc_fo",
-  "host": "Elizabeths-Mac-Mini-2",
+  "host": "macos-arm64-b",
   "arch": "aarch64",
   "target": "aarch64-macos",
   "scheme": "hllc+fo",

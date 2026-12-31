@@ -4,7 +4,7 @@
 Four explicit stages:
     sweep.py --plan     # print the case matrix and pre-declared pass bands
     sweep.py --build    # cargo build --release --example bench_wall_heatflux on each Mac
-    sweep.py --run      # run all cases in parallel across mini-1 and mini-2
+    sweep.py --run      # run all cases in parallel across macos-arm64-a and macos-arm64-b
     sweep.py --plot     # gate committed JSONs, generate plots, write summary
     sweep.py --gate     # gate committed JSONs only (exit 0 iff all gated checks PASS)
 
@@ -139,7 +139,7 @@ def stage_build(hosts: list[str]) -> int:
 
     def build_one(h: str) -> None:
         log = LOG_DIR / f"build_{h}.log"
-        cmd = [str(MAC_RUN), "--host", h, "--", "cargo", "build", "--release", "--example", BIN]
+        cmd = [str(MAC_RUN), "--host", sweeplib.mac_host(h), "--", "cargo", "build", "--release", "--example", BIN]
         with log.open("w") as f:
             p = subprocess.run(cmd, cwd=REPO, stdout=f, stderr=subprocess.STDOUT)
         rcs[h] = p.returncode
@@ -488,7 +488,7 @@ def main() -> int:
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--gate", action="store_true")
     ap.add_argument("--plot", action="store_true")
-    ap.add_argument("--hosts", default="mini-1,mini-2")
+    ap.add_argument("--hosts", default="macos-arm64-a,macos-arm64-b")
     ap.add_argument("--only", nargs="*", default=None)
     ap.add_argument("--parallel", type=int, default=6)
     args = ap.parse_args()

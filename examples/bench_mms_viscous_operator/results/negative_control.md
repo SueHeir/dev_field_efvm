@@ -2,13 +2,13 @@
 
 Four deliberate corruptions of `cfd_solver::viscous_face_flux`, one at a time,
 to show the gate actually bites. The corruption was applied on the **remote copy
-of the worktree on mini-1**, measured, and reverted; the committed tree was never
+of the worktree on macos-arm64-a**, measured, and reverted; the committed tree was never
 modified, and the md5 of `crates/cfd_solver/src/lib.rs` was compared local vs
 remote after the run — identical, `4ff8f0967213745aca0034a73b9ae298`. What is
 committed is this table, the per-control CSVs beside it, and the exact edit —
 not a corrupted operator, and not a script that corrupts one.
 
-Host: mini-1 (`aarch64-apple-darwin`, release). Sub-ladder **N = 8, 16, 32**,
+Host: macos-arm64-a (`aarch64-apple-darwin`, release). Sub-ladder **N = 8, 16, 32**,
 with the real operator re-measured on the *same* sub-ladder and host as
 `baseline`, so the comparison is not confounded by a different ladder. Figures
 are the fitted order of the `stencil` variant on the inner region; **bold** =

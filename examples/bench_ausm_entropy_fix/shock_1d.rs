@@ -119,6 +119,9 @@
 //!     --json out/json/stationary_eq30.json --csv out/csv/stationary_eq30.csv
 //! ```
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow};
 use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_riemann::{physical_flux_inline, AusmPlusUp, InterfaceSoundSpeed, RiemannFlux};
@@ -732,12 +735,7 @@ fn closed_form_a_half(v: InterfaceSoundSpeed, l: [f64; 3], r: [f64; 3]) -> f64 {
     }
 }
 
-fn host() -> String {
-    std::env::var("MAC_RUN_HOST")
-        .ok()
-        .or_else(|| std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().to_string()))
-        .unwrap_or_else(|| "unknown".into())
-}
+use host_label::host_label as host;
 
 fn write_file(path: &str, body: &str) {
     if let Some(dir) = std::path::Path::new(path).parent() {

@@ -19,7 +19,7 @@ README section 4. A bug in the Rust reduction therefore cannot pass a gate by
 also writing its own pass.
 
 Usage:
-    python3 examples/bench_underexpanded_jet/sweep.py --run   # on elizabeth-hpc
+    python3 examples/bench_underexpanded_jet/sweep.py --run   # on linux-x86_64
     python3 examples/bench_underexpanded_jet/sweep.py         # re-check + plot
 """
 
@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
-from sweeplib import not_rewritten, record_stamps  # noqa: E402
+from sweeplib import mac_host, not_rewritten, record_stamps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CASE = ROOT / "examples" / "bench_underexpanded_jet"
@@ -616,8 +616,8 @@ def do_run():
     before = record_stamps(JSON_DIR / f"{label(pr, n, 'uniform')}.json"
                            for pr, ns in LADDERS.items() for n in ns)
     procs = []
-    for host, half in (("mini-1", "a"), ("mini-2", "b")):
-        cmd = [str(MAC_RUN), "--host", host, "--wait", "1800",
+    for host, half in (("macos-arm64-a", "a"), ("macos-arm64-b", "b")):
+        cmd = [str(MAC_RUN), "--host", mac_host(host), "--wait", "1800",
                "--pull", "examples/bench_underexpanded_jet/out/json",
                "--", f"bash {UNIFORM_ARM} {half}"]
         print(f"== uniform arm {half} -> {host} ==")

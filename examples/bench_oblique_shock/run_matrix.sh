@@ -52,8 +52,8 @@ selected() {
   return 1
 }
 
-host=$(uname -n)
-echo "=== bench_oblique_shock matrix on ${MAC_RUN_HOST:-$host} ($(uname -m)) ==="
+host="${MAC_RUN_HOST:-$(uname -s | sed 's/Darwin/macos/;s/Linux/linux/')-$(uname -m)}"
+echo "=== bench_oblique_shock matrix on $host ($(uname -m)) ==="
 echo "=== table: $TABLE   selection: ${want[*]:-ALL} ==="
 
 ok=0; bad=0; failed=()

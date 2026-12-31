@@ -1,5 +1,5 @@
 #!/bin/bash
-# The driver that produced runs/2026-12-05-mini-1-before-after.log: this
+# The driver that produced runs/2026-12-05-macos-arm64-a-before-after.log: this
 # benchmark's matrix run on a Mac mini under BOTH exit rules, back to back, in
 # ONE job, from the same tree with the same arguments, so that "the exit rule
 # changed and nothing else did" is a measurement rather than an argument.
@@ -15,7 +15,7 @@
 #
 #   git show origin/main:examples/bench_amr_interface_order/main.rs \
 #     > examples/bench_amr_interface_order/.before_main.rs
-#   ~/projects/fleet/bin/mac-run --host mini-1 -- \
+#   ~/projects/fleet/bin/mac-run --host macos-arm64-a -- \
 #     'bash examples/bench_amr_interface_order/runs/before_after_mac.sh'
 #
 # where `origin/main` is any revision carrying the pre-contract main.rs. The
@@ -25,7 +25,7 @@ set -uo pipefail
 B=examples/bench_amr_interface_order
 
 echo "### host and toolchain"
-hostname; uname -sm; rustc -V; cargo -V
+echo "${MAC_RUN_HOST:-$(uname -s | sed 's/Darwin/macos/;s/Linux/linux/')-$(uname -m)}"; uname -sm; rustc -V; cargo -V
 echo "P4EST_PREFIX=${P4EST_PREFIX:-<unset>}"
 ls -l "$P4EST_PREFIX/include/p4est.h" "$P4EST_PREFIX/lib/libp4est.a" "$P4EST_PREFIX/lib/libsc.a"
 echo "PKG_CONFIG_PATH=${PKG_CONFIG_PATH:-<unset>}"
@@ -45,7 +45,7 @@ echo "CFLAGS=$CFLAGS"
 echo "LIBRARY_PATH=$LIBRARY_PATH"
 
 cp "$B/main.rs" "$B/.after_main.rs"
-# the committed (elizabeth-hpc x86_64) artifact, saved before the runs overwrite it
+# the committed (linux-x86_64 x86_64) artifact, saved before the runs overwrite it
 cp "$B/out/json/results.json" "$B/.committed_results.json"
 
 echo; echo "### BUILD (before rule: exit 1 if any gated ladder leaves its band)"

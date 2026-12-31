@@ -86,7 +86,7 @@ shock, the `0.32 g/s` overexpanded case is explicitly **out of scope**.
   or steady-state convergence (`< 0.2%` drift over 600 steps after 5 crossings).
 * **Sweep matrix:** All 6 altitudes × 3 grid resolutions
   (`cells_per_de ∈ {8, 16, 24}`) = **18 runs**, split across 4 arms on the Mac
-  mini fleet (`mini-1` and `mini-2`).
+  mini fleet (`macos-arm64-a` and `macos-arm64-b`).
 
 ---
 
@@ -132,7 +132,7 @@ binary emits raw measurements only.
 ## 5. Results
 
 The full 18-case sweep (`6 altitudes × 3 grids: 8, 16, 24 cells/D_e`) ran on
-the Mac mini fleet (`Elizabeths-Mac-Mini` and `Elizabeths-Mac-Mini-2`,
+the Mac mini fleet (`macos-arm64-a` and `macos-arm64-b`,
 `aarch64`, 4 concurrent arms, ~27 min total wall clock; heaviest single case
 `h10_n24` took `817.9 s` for `48,807` steps and `10.00` crossings). All 18 runs
 reached `10.00` crossings with strict positivity (`worst_bad_cells = 0`, finite

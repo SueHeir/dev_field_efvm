@@ -16,6 +16,9 @@
 //! - Pope, S. B. (1978), "An Explanation of the Turbulent Round-Jet/Plane-Jet
 //!   Anomaly," *AIAA J.* 16(3):279–281 ($C_{\varepsilon 3} = 0.79$).
 
+#[path = "../_sweeplib/host_label.rs"]
+mod host_label;
+
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -348,11 +351,7 @@ fn jarr(v: &[f64]) -> String {
     s
 }
 
-fn host_name() -> String {
-    std::env::var("MAC_RUN_HOST")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "unknown".to_string())
-}
+use host_label::host_label as host_name;
 
 fn arch_string() -> String {
     format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS)

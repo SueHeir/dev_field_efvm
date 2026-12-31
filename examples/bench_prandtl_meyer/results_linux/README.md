@@ -1,8 +1,8 @@
 # `results_linux/` — the same twelve cases on x86_64 Linux
 
 A second, independent run of the whole case set on `x86_64-unknown-linux-gnu`
-(elizabeth-hpc), from the same source tree as the committed
-[`results/`](../results), which are `aarch64-apple-darwin` (mini-1 / mini-2).
+(linux-x86_64), from the same source tree as the committed
+[`results/`](../results), which are `aarch64-apple-darwin` (macos-arm64-a / macos-arm64-b).
 
 **Nothing here is gated.** `sweep.py` reads `results/` only. This directory
 exists so the README's cross-platform claim is a file a reader can check rather

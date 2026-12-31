@@ -3,7 +3,7 @@
   "family": "n01_isothermal",
   "species": "O2",
   "integrator": "ROS2",
-  "host": "Elizabeths-Mac-Mini",
+  "host": "macos-arm64-a",
   "arch": "aarch64-macos",
   "wall_s": 0.000108,
   "t_bath": 5000.000000,

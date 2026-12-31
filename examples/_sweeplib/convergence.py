@@ -57,7 +57,7 @@ Pure standard library, on purpose. Every function takes any sequence of floats
 -- a ``list``, a ``numpy`` array, a ``tuple`` -- and returns plain ``float`` or
 ``list[float]``, so a sweep that has numpy and a unit test that does not can
 both call it. (``~/.venvs/bench`` has numpy; the system ``python3`` on
-elizabeth-hpc does not.) :func:`restrict` returns a list rather than an
+linux-x86_64 does not.) :func:`restrict` returns a list rather than an
 ndarray; wrap it in ``np.asarray`` if you need array arithmetic downstream.
 
 The one numerical choice made here

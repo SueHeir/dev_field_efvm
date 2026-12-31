@@ -18,7 +18,7 @@ writes **no verdict**, so a bug in the Rust reduction cannot pass a gate by also
 writing its own pass.
 
 Usage:
-    python3 examples/bench_stokes_first/sweep.py --run      # on elizabeth-hpc
+    python3 examples/bench_stokes_first/sweep.py --run      # on linux-x86_64
     python3 examples/bench_stokes_first/sweep.py            # re-check + plot
 """
 
@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
-from sweeplib import not_rewritten, record_stamps  # noqa: E402
+from sweeplib import mac_host, not_rewritten, record_stamps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CASE = ROOT / "examples" / "bench_stokes_first"
@@ -176,7 +176,7 @@ def run_local() -> int:
     """Run every case here, sequentially, with `cargo run`. No Mac, no mac-run.
 
     This is the form the manifest quotes, so the gate is reproducible on any box
-    that can build the workspace; `--run` is the faster path on elizabeth-hpc.
+    that can build the workspace; `--run` is the faster path on linux-x86_64.
     """
     JSON_DIR.mkdir(parents=True, exist_ok=True)
     build = subprocess.run(
@@ -199,7 +199,7 @@ def run_local() -> int:
 
 
 def dispatch() -> int:
-    hosts = ["mini-1", "mini-2"]
+    hosts = ["macos-arm64-a", "macos-arm64-b"]
     buckets = split_cases(all_cases(), len(hosts))
     procs = []
     JSON_DIR.mkdir(parents=True, exist_ok=True)
@@ -207,7 +207,7 @@ def dispatch() -> int:
         if not bucket:
             continue
         cmd = [
-            str(MAC_RUN), "--host", host,
+            str(MAC_RUN), "--host", mac_host(host),
             "--pull", str((JSON_DIR).relative_to(ROOT)),
             "--", remote_script(bucket),
         ]

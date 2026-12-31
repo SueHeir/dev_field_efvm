@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # p4est-AMR arm of the underexpanded-jet ladder, as it was actually run.
 #
-# p4est is not installed on either Mac mini, so this arm runs on elizabeth-hpc
+# p4est is not installed on either Mac mini, so this arm runs on linux-x86_64
 # through the `sim` queue while the uniform arm runs on the Macs. Every record
 # carries its own `host` and `arch`, and README section 6 states that gate 4
 # (AMR vs. uniform) is therefore a cross-architecture comparison.

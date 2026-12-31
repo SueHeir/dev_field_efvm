@@ -119,14 +119,14 @@ def out_relpath(case_id: str) -> str:
 
 
 def run_build():
-    print("Building bench_turbulence_sst --release on mini-1 and mini-2...")
+    print("Building bench_turbulence_sst --release on macos-arm64-a and macos-arm64-b...")
     def build_host(h):
-        cmd = [MAC_RUN, "--host", h, "--", "cargo", "build", "--release", "--example", "bench_turbulence_sst"]
+        cmd = [MAC_RUN, "--host", sweeplib.mac_host(h), "--", "cargo", "build", "--release", "--example", "bench_turbulence_sst"]
         r = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
         return h, r.returncode, r.stdout + r.stderr
 
     with ThreadPoolExecutor(max_workers=2) as ex:
-        futs = [ex.submit(build_host, h) for h in ("mini-1", "mini-2")]
+        futs = [ex.submit(build_host, h) for h in ("macos-arm64-a", "macos-arm64-b")]
         for f in as_completed(futs):
             h, rc, out = f.result()
             print(f"[{h}] build rc={rc}")
@@ -142,7 +142,7 @@ def run_one_case(case):
         f"cargo run --release --example bench_turbulence_sst -- {' '.join(case['args'])} "
         f"--max-secs {case['max_secs']} --out {rel}"
     )
-    cmd = [MAC_RUN, "--host", case["host"], "--pull", rel, "--", bin_cmd]
+    cmd = [MAC_RUN, "--host", sweeplib.mac_host(case["host"]), "--pull", rel, "--", bin_cmd]
     r = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
     return cid, r.returncode, r.stdout, r.stderr
 
@@ -150,7 +150,7 @@ def run_one_case(case):
 def run_all_cases(filter_ids=None):
     os.makedirs(OUT_DIR, exist_ok=True)
     selected = [c for c in CASES if not filter_ids or c["id"] in filter_ids]
-    print(f"Launching {len(selected)} cases across mini-1 & mini-2 (max_workers=4)...")
+    print(f"Launching {len(selected)} cases across macos-arm64-a & macos-arm64-b (max_workers=4)...")
     failed = []
     with ThreadPoolExecutor(max_workers=4) as ex:
         futs = {ex.submit(run_one_case, c): c["id"] for c in selected}

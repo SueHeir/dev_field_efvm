@@ -97,6 +97,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -134,6 +135,46 @@ _WITHHELD_ALIASES = frozenset({WITHHELD, "INCOMPLETE"})
 # Strict character sets for filesystem- and shell-safe identifiers/flags.
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _SAFE_FLAG_RE = re.compile(r"^--?[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def host_label() -> str:
+    """The label a record gives the machine it was made on.
+
+    `MAC_RUN_HOST` if it is set and not empty, else `<os>-<arch>`, for example
+    `linux-x86_64` or `macos-arm64`; never the machine's own network name.
+    """
+    label = os.environ.get("MAC_RUN_HOST", "").strip()
+    if label:
+        return label
+    system = platform.system().lower()
+    return f"{'macos' if system == 'darwin' else system}-{platform.machine()}"
+
+
+_MAC_HOSTS: dict[str, str] = {}
+
+
+def mac_host(label: str) -> str:
+    """The name to give `mac-run --host` for the Mac called `label`.
+
+    Sweeps call the Macs `macos-arm64-a` and `macos-arm64-b` in everything they
+    print and write. `mac-run` knows them by other names, and its `--status`
+    lists both, so the name is looked up there and never written down here.
+    Anything that is not such a label, `auto` for one, is returned unchanged. So
+    is a label `mac-run` does not list, which it then refuses by name.
+    """
+    if not re.fullmatch(r"macos-arm64-[a-z]", label):
+        return label
+    if label not in _MAC_HOSTS:
+        try:
+            out = subprocess.run([str(MAC_RUN), "--status"], capture_output=True,
+                                 text=True, timeout=120).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            out = ""
+        for line in out.splitlines():
+            words = line.split()
+            if len(words) > 1 and words[1].startswith("macos-arm64-"):
+                _MAC_HOSTS[words[1]] = words[0]
+    return _MAC_HOSTS.get(label, label)
 
 
 def _validate_identifier(value: str, label: str) -> None:
@@ -419,7 +460,7 @@ class Sweep:
         rcs: dict[str, int] = {}
 
         def one(host: str) -> None:
-            argv = [str(MAC_RUN), "--host", host, "--", cmd]
+            argv = [str(MAC_RUN), "--host", mac_host(host), "--", cmd]
             print(f"[build] {host}: {cmd}", flush=True)
             log = self.log_dir / f"build_{host}.log"
             with log.open("w") as fh:
@@ -443,7 +484,7 @@ class Sweep:
         return 0
 
     def stage_build_local(self) -> int:
-        """mac-fleet fallback: build on elizabeth-hpc. Submit this via qsub."""
+        """mac-fleet fallback: build on linux-x86_64. Submit this via qsub."""
         self.log_dir.mkdir(parents=True, exist_ok=True)
         build_argv = self._build_argv()
         print(f"[build] local: {shlex.join(build_argv)}")
@@ -605,7 +646,7 @@ class Sweep:
         attempt_lpath = self.repo / attempt_lrel
         attempt_dir = attempt_jpath.parent
         # `--no-sync` is load-bearing: see this module's docstring, point 2.
-        argv = [str(MAC_RUN), "--host", host, "--no-sync",
+        argv = [str(MAC_RUN), "--host", mac_host(host), "--no-sync",
                 "--pull", attempt_jrel, "--pull", attempt_lrel]
         for p in self.extra_pull:
             argv += ["--pull", p]
@@ -635,7 +676,7 @@ class Sweep:
                 pass
 
     def run_one_local(self, c: Case) -> dict:
-        """Fallback path: run a case on elizabeth-hpc.
+        """Fallback path: run a case on linux-x86_64.
 
         Used only when `mac-run` reports no usable Mac (exit 75), per the
         mac-fleet skill. Everything else -- the per-case JSON, the hard wall
@@ -858,7 +899,7 @@ class Sweep:
     def ensure_plot_deps(self) -> None:
         """Re-exec under `uv` if matplotlib/numpy are missing.
 
-        elizabeth-hpc has no system matplotlib, and the plot stage must still
+        linux-x86_64 has no system matplotlib, and the plot stage must still
         run from a fresh clone. The env guard stops an infinite re-exec if even
         uv cannot supply them.
         """
@@ -928,13 +969,13 @@ class Sweep:
                         help="run the matrix across the Macs")
         ap.add_argument("--plot", action="store_true",
                         help="regenerate plots/ and the README table from out/json/")
-        ap.add_argument("--hosts", default="mini-1,mini-2")
+        ap.add_argument("--hosts", default="macos-arm64-a,macos-arm64-b")
         ap.add_argument("--per-host", type=int, default=3,
                         help="concurrent cases per Mac (mac-run allows 4 slots; 3 "
                              "leaves room for other agents)")
         ap.add_argument("--only", default="", help="comma-separated case ids to run")
         ap.add_argument("--local", action="store_true",
-                        help="run on elizabeth-hpc instead of the Macs (mac-fleet "
+                        help="run on linux-x86_64 instead of the Macs (mac-fleet "
                              "fallback when mac-run reports no usable Mac); submit "
                              "this via qsub, never in the foreground")
         ap.add_argument("--jobs", type=int, default=4,

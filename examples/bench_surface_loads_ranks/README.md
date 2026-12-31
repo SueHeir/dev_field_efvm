@@ -188,8 +188,8 @@ on `x86_64` Linux. All legs of the current records are `x86_64`:
 
 | check | command | result |
 |---|---|---|
-| workspace tests | `cargo test --release --workspace` | exit 0, **335 passed / 0 failed / 3 ignored** over 73 suites (mini-2); 24 of them are `cfd_surface`'s, up from 14 |
-| CI's build step | `cargo build --locked --workspace --all-targets` | exit 0 (elizabeth-hpc, qsub 9506) |
+| workspace tests | `cargo test --release --workspace` | exit 0, **335 passed / 0 failed / 3 ignored** over 73 suites (macos-arm64-b); 24 of them are `cfd_surface`'s, up from 14 |
+| CI's build step | `cargo build --locked --workspace --all-targets` | exit 0 (linux-x86_64, qsub 9506) |
 | clippy, this crate and the new bin | `cargo +1.96.1 clippy --locked -p cfd_surface -p cfd_erosion --all-targets` and `--bin bench_surface_loads_ranks` (serial and `--features mpi_backend`) with CI's `-D warnings -A ...` flags | exit 0 all three (qsub 9543) |
 | registry | `python3 tools/registry.py check` | exit 0, this benchmark's declared absence printed |
 | `ci/assert-mpi-gate.py` | — | OK, 10 MPI-touching test files, every test gated |
@@ -213,7 +213,7 @@ python3 examples/bench_surface_loads_ranks/sweep.py --out examples/bench_surface
 
 `sweep.py` on the committed records alone reproduces the verdict and regenerates
 `plots/rank_invariance.png` (the Macs have no matplotlib, so the plot is
-generated from the committed JSON on elizabeth-hpc with `$BENCH_PYTHON`).
+generated from the committed JSON on linux-x86_64 with `$BENCH_PYTHON`).
 
 ## 6. Honest weaknesses
 

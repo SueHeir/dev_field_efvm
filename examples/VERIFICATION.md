@@ -59,10 +59,10 @@ binary with a *measured* rate, not an inferred one — and the only one that fai
 **deterministically** rather than intermittently. Its `residual_system` calls
 `all_reduce_sum_f64` every step, so all 14 tests reach MPI on every run rather
 than only at CFL time: before the guard, `cargo test --release -p cfd_steady
---features mpi_backend` aborted on the *first* attempt on elizabeth-hpc with
+--features mpi_backend` aborted on the *first* attempt on linux-x86_64 with
 `free(): invalid size` / `double free or corruption (!prev)` and SIGABRT after 7
 of 14 tests had reported. With the guard it is 14/14 on 5 consecutive runs, and
-14/14 again on `mini-1` (`cargo test --release -p cfd_steady --features
+14/14 again on `macos-arm64-a` (`cargo test --release -p cfd_steady --features
 mpi_backend`, Open MPI 5.0.11) after rebasing onto main @ 3d62e40, and 14/14
 once more on the final rebase onto main @ 4eafe63 under default features. A
 collective on every step is the worst case for this hazard, which is why it needed
@@ -84,12 +84,12 @@ count cannot come from an MPI-free build.
 
 | host | arch, MPI, rustc | binary sha256 | libtest threads | arm | runs | aborts | rate |
 |---|---|---|---|---|---|---|---|
-| `mini-2` | aarch64-apple-darwin, Open MPI v5.0.11, rustc 1.100.1 | `28fd9c31…` | default (= 12 cores) | gate OFF | 120 | **15** | 12.5% |
-| `mini-2` | " | `28fd9c31…` | default | gate ON | 120 | **0** | 0% |
-| elizabeth-hpc | x86_64-unknown-linux-gnu, Open MPI v5.0.10, rustc 1.96.1 | `a0bfca51…` | default (= 32 threads) | gate OFF | 120 | **6** | 5.0% |
-| elizabeth-hpc | " | `a0bfca51…` | default | gate ON | 120 | **0** | 0% |
-| elizabeth-hpc | " | `a0bfca51…` | `--test-threads=1` | gate OFF | 60 | **0** | 0% |
-| elizabeth-hpc | " | `a0bfca51…` | `--test-threads=1` | gate ON | 60 | **0** | 0% |
+| `macos-arm64-b` | aarch64-apple-darwin, Open MPI v5.0.11, rustc 1.100.1 | `28fd9c31…` | default (= 12 cores) | gate OFF | 120 | **15** | 12.5% |
+| `macos-arm64-b` | " | `28fd9c31…` | default | gate ON | 120 | **0** | 0% |
+| linux-x86_64 | x86_64-unknown-linux-gnu, Open MPI v5.0.10, rustc 1.96.1 | `a0bfca51…` | default (= 32 threads) | gate OFF | 120 | **6** | 5.0% |
+| linux-x86_64 | " | `a0bfca51…` | default | gate ON | 120 | **0** | 0% |
+| linux-x86_64 | " | `a0bfca51…` | `--test-threads=1` | gate OFF | 60 | **0** | 0% |
+| linux-x86_64 | " | `a0bfca51…` | `--test-threads=1` | gate ON | 60 | **0** | 0% |
 
 All six rows are release builds of `cfd_solver`'s 7-test lib binary under
 `--features cfd_solver/mpi_backend`. Within each host the two (or four) rows are
@@ -112,19 +112,19 @@ existed at all (so a different binary, hence reported separately):
 
 | host | binary | runs | aborts | exit codes |
 |---|---|---|---|---|
-| `mini-1` (Open MPI v5.0.11, rustc 1.100.1) | pre-fix tree | 60 | 3 | 134, 2, 10 |
-| elizabeth-hpc (Open MPI v5.0.10, rustc 1.96.1) | `ebdb81e0…` | 60 | 3 | 10, 139, 10 |
-| elizabeth-hpc | same preserved `ebdb81e0…` | 120 | 9 | 10, 139×6, 134 |
+| `macos-arm64-a` (Open MPI v5.0.11, rustc 1.100.1) | pre-fix tree | 60 | 3 | 134, 2, 10 |
+| linux-x86_64 (Open MPI v5.0.10, rustc 1.96.1) | `ebdb81e0…` | 60 | 3 | 10, 139, 10 |
+| linux-x86_64 | same preserved `ebdb81e0…` | 120 | 9 | 10, 139×6, 134 |
 
-Taken together that is 12/180 (6.7%) on elizabeth-hpc and 3/60 (5.0%) on
-`mini-1` before the gate existed, consistent with the gate-OFF arms above. An
-earlier worker recorded 7/60 and 12/60 on elizabeth-hpc under different load on
+Taken together that is 12/180 (6.7%) on linux-x86_64 and 3/60 (5.0%) on
+`macos-arm64-a` before the gate existed, consistent with the gate-OFF arms above. An
+earlier worker recorded 7/60 and 12/60 on linux-x86_64 under different load on
 2026-12-05 (see [bench_cfl_consistency](bench_cfl_consistency/README.md)), which
 is the same defect at a rate these sample sizes cannot separate.
 
 ### The whole CI job, re-run
 
-Every step of `.github/workflows/ci.yml` was run end to end on elizabeth-hpc
+Every step of `.github/workflows/ci.yml` was run end to end on linux-x86_64
 (`P4EST_PREFIX=$HOME/.local/p4est-validation`) and all eight passed: the new
 `assert-mpi-gate.py` step, both `--locked` workspace builds, both single-copy
 assertions, `cargo test --workspace` serial, `cargo test --workspace --features
@@ -196,11 +196,11 @@ protects — has to run on Linux.
 
 | where | command | result |
 |---|---|---|
-| `mini-2` (`Elizabeths-Mac-Mini-2`, arm64-apple-darwin, rustc 1.100.1) | `python3 -I ci/assert-mpi-gate.py` | `OK — 10 multi-test MPI-touching test file(s), every test gated`, exit 0 |
-| `mini-2` | `cargo test --workspace` (serial comm backend) | exit 0; 55 test binaries, **215 passed, 0 failed**; 101 s wall against a warm remote `target/` |
-| elizabeth-hpc (x86_64-linux, rustc 1.96.1, `P4EST_PREFIX=$HOME/.local/p4est-validation`) | `python3 -I ci/assert-mpi-gate.py` | exit 0 |
-| elizabeth-hpc | `cargo build --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | exit 0 |
-| elizabeth-hpc | `cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | exit 0; 64 test binaries, **222 passed, 0 failed**; all five p4est AMR tests ran and passed, none skipped |
+| `macos-arm64-b` (arm64-apple-darwin, rustc 1.100.1) | `python3 -I ci/assert-mpi-gate.py` | `OK — 10 multi-test MPI-touching test file(s), every test gated`, exit 0 |
+| `macos-arm64-b` | `cargo test --workspace` (serial comm backend) | exit 0; 55 test binaries, **215 passed, 0 failed**; 101 s wall against a warm remote `target/` |
+| linux-x86_64 (x86_64-linux, rustc 1.96.1, `P4EST_PREFIX=$HOME/.local/p4est-validation`) | `python3 -I ci/assert-mpi-gate.py` | exit 0 |
+| linux-x86_64 | `cargo build --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | exit 0 |
+| linux-x86_64 | `cargo test --workspace --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | exit 0; 64 test binaries, **222 passed, 0 failed**; all five p4est AMR tests ran and passed, none skipped |
 
 The Mac timing is a warm-cache incremental figure on a Mac that was already
 running three other fleet jobs; it is recorded for provenance, not as a
@@ -213,7 +213,7 @@ gated tests still pass and that nothing else moved.
 
 Two *other* CI steps are red on `main` today for reasons outside this change,
 and the claim above is deliberately about the test suite and the gate, not about
-the whole job. On elizabeth-hpc (rustc 1.96.1):
+the whole job. On linux-x86_64 (rustc 1.96.1):
 
 - `cargo +1.96.1 clippy --locked --workspace --all-targets -- -D warnings …`
   exits 101 on two `unnecessary_cast` errors in
@@ -259,8 +259,8 @@ benchmark from this one is how a one-line gate fix turns into a merge conflict.
   is unmeasured rather than zero. They also need p4est, which the Mac minis do
   not have, so they cannot be sampled on the hosts used here.
 - **The rate is load-dependent, so it brackets a magnitude, not a constant.**
-  The same elizabeth-hpc binary gave 5.0% here and an earlier worker measured
-  7/60 and 12/60 under different load; `mini-2` gave 12.5%. Treat "a few to ~15
+  The same linux-x86_64 binary gave 5.0% here and an earlier worker measured
+  7/60 and 12/60 under different load; `macos-arm64-b` gave 12.5%. Treat "a few to ~15
   percent of runs" as the honest description, not any single figure.
 
 ## Reproducibility of the validation gates
@@ -510,8 +510,8 @@ still there" from "the implementation quietly is not symmetric". This gate can.
 
 | host | arch, toolchain | tests |
 |---|---|---|
-| elizabeth-hpc | `x86_64-unknown-linux-gnu`, rustc 1.96.1 | 17 passed, 0 failed |
-| `mini-2` | `aarch64-apple-darwin`, rustc stable | 17 passed, 0 failed |
+| linux-x86_64 | `x86_64-unknown-linux-gnu`, rustc 1.96.1 | 17 passed, 0 failed |
+| `macos-arm64-b` | `aarch64-apple-darwin`, rustc stable | 17 passed, 0 failed |
 
 The log of the macOS leg is committed at
 `bench_ausm_plus_up/out/log/mac-run-crossarch.log`, and it carries the Sod/Toro
@@ -591,27 +591,27 @@ transmissive, not periodic, sides — for the reason given above.
 
 | gate | host | arch / toolchain |
 |---|---|---|
-| all three, full sweep | elizabeth-hpc (`build`/`sim` queues) | x86_64 Linux, rustc 1.96.1, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
-| free-stream (uniform mesh) | `Elizabeths-Mac-Mini` via `mac-run`, 37 s | arm64 Darwin, rustc stable |
-| conservation + negative control | `Elizabeths-Mac-Mini-2` via `mac-run`, 30 s | arm64 Darwin, rustc stable |
-| re-run after rebase onto `main`, 2026-12-05: all three, full sweep, 102/102, 3 min 13 s | elizabeth-hpc (`sim` queue) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
-| re-run after rebase onto `main`, 2026-12-05: free-stream + conservation + control, 70/70, 48 s | `mini-1` via `mac-run` | arm64 Darwin, rustc stable |
-| independent re-run from a clean worktree (no `target/`), 2026-12-05: all three, full sweep, 102/102, 2 min 11 s | elizabeth-hpc (`build` queue, job 6516) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
-| independent re-run, 2026-12-05: free-stream + conservation + control, 70/70, 103 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
-| re-run on the rebase onto `main` tip `315831b` (adds `crates/cfd_diag`), 2026-12-05: all three, full sweep, 102/102 | elizabeth-hpc (`build` queue, job 6585) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
-| re-run on the same rebase, 2026-12-05: free-stream + conservation + control, 57/57, 46 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
-| final confirmation re-run, 2026-12-05: all three, full sweep, 102/102, 2 min 31 s — regenerated CSVs and plots came back **byte-identical** to the committed ones (`git status` clean) | elizabeth-hpc (`build` queue, job 6653) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
-| final confirmation re-run, 2026-12-05: free-stream 12/12 + conservation 45/45 + control, 48 s | `mini-1` via `mac-run` | arm64 Darwin, rustc stable |
-| re-run after rebase onto `main` tip `9f27474` (lands the `cfl_generic_system` change above), 2026-12-05: all three, full sweep, 102/102, 2 min 25 s | elizabeth-hpc (`build` queue, job 6717) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
-| re-run on the same rebase, 2026-12-05: free-stream 12/12 + conservation 45/45 + control, 70/70, 52 s | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
-| re-run after rebase onto `main` tip `f8f318e` (lands the conservative viscous energy flux), 2026-12-05: all three, full sweep, 102/102, 2 min 39 s — regenerated CSVs **and** plots came back **byte-identical** to the committed ones (`git status` clean), so that change provably does not touch these inviscid gates | elizabeth-hpc (`build` queue, job 6817) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
-| re-run on the same rebase, 2026-12-05: conservation 45/45 + negative control | `mini-2` via `mac-run` | arm64 Darwin, rustc stable |
+| all three, full sweep | linux-x86_64 (`build`/`sim` queues) | x86_64 Linux, rustc 1.96.1, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| free-stream (uniform mesh) | `macos-arm64-a` via `mac-run`, 37 s | arm64 Darwin, rustc stable |
+| conservation + negative control | `macos-arm64-b` via `mac-run`, 30 s | arm64 Darwin, rustc stable |
+| re-run after rebase onto `main`, 2026-12-05: all three, full sweep, 102/102, 3 min 13 s | linux-x86_64 (`sim` queue) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| re-run after rebase onto `main`, 2026-12-05: free-stream + conservation + control, 70/70, 48 s | `macos-arm64-a` via `mac-run` | arm64 Darwin, rustc stable |
+| independent re-run from a clean worktree (no `target/`), 2026-12-05: all three, full sweep, 102/102, 2 min 11 s | linux-x86_64 (`build` queue, job 6516) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| independent re-run, 2026-12-05: free-stream + conservation + control, 70/70, 103 s | `macos-arm64-b` via `mac-run` | arm64 Darwin, rustc stable |
+| re-run on the rebase onto `main` tip `315831b` (adds `crates/cfd_diag`), 2026-12-05: all three, full sweep, 102/102 | linux-x86_64 (`build` queue, job 6585) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| re-run on the same rebase, 2026-12-05: free-stream + conservation + control, 57/57, 46 s | `macos-arm64-b` via `mac-run` | arm64 Darwin, rustc stable |
+| final confirmation re-run, 2026-12-05: all three, full sweep, 102/102, 2 min 31 s — regenerated CSVs and plots came back **byte-identical** to the committed ones (`git status` clean) | linux-x86_64 (`build` queue, job 6653) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| final confirmation re-run, 2026-12-05: free-stream 12/12 + conservation 45/45 + control, 48 s | `macos-arm64-a` via `mac-run` | arm64 Darwin, rustc stable |
+| re-run after rebase onto `main` tip `9f27474` (lands the `cfl_generic_system` change above), 2026-12-05: all three, full sweep, 102/102, 2 min 25 s | linux-x86_64 (`build` queue, job 6717) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| re-run on the same rebase, 2026-12-05: free-stream 12/12 + conservation 45/45 + control, 70/70, 52 s | `macos-arm64-b` via `mac-run` | arm64 Darwin, rustc stable |
+| re-run after rebase onto `main` tip `f8f318e` (lands the conservative viscous energy flux), 2026-12-05: all three, full sweep, 102/102, 2 min 39 s — regenerated CSVs **and** plots came back **byte-identical** to the committed ones (`git status` clean), so that change provably does not touch these inviscid gates | linux-x86_64 (`build` queue, job 6817) | x86_64 Linux, OpenMPI, p4est at `$HOME/.local/p4est-validation` |
+| re-run on the same rebase, 2026-12-05: conservation 45/45 + negative control | `macos-arm64-b` via `mac-run` | arm64 Darwin, rustc stable |
 
 The gates that need p4est or `mpirun` are **Linux-only on this fleet** — neither
 Mac mini has p4est installed — so the AMR and rank-invariance results have no
 second-architecture confirmation. On the `f8f318e` rebase the free-stream
 gate's macOS leg was *not* re-run: both Mac minis were saturated (4/4 and 5/4
-slots) by other fleet jobs and the queued `mini-1` run never got a slot, so it
+slots) by other fleet jobs and the queued `macos-arm64-a` run never got a slot, so it
 was cancelled rather than left waiting. The cross-architecture free-stream
 result below is therefore from the earlier rebases, not from `f8f318e`; the
 Linux leg on `f8f318e` reproduced byte-identically, which is what establishes
@@ -871,27 +871,27 @@ recorded FAIL or WITHHELD; adopting it there is a followup.
 
 ### Provenance, and two reproductions
 
-Run on **elizabeth-hpc** (Linux x86_64, release, single rank) through the fleet
+Run on **linux-x86_64** (Linux x86_64, release, single rank) through the fleet
 queue, 2026-12-05. 36 gated cases + 6 diagnostic cases, 336.9 s in one process on
 the first run. Earlier revisions of this paragraph said the Macs could not run it
-at all, and that was checked on the day rather than quoted: `mac-run` on mini-2
+at all, and that was checked on the day rather than quoted: `mac-run` on macos-arm64-b
 found no `p4est.h` under `/opt/homebrew/include`, `/usr/local/include` or
 `$HOME/.local`, even though its login shell exported a `P4EST_PREFIX` (so that
-variable being set was not evidence of an install), and mini-1 was unreachable
+variable being set was not evidence of an install), and macos-arm64-a was unreachable
 with `cargo -V` timing out. **p4est 2.8.7 has since been installed on both
 minis**, with `P4EST_PREFIX` exported from `~/compute/env.sh` — verified on
-mini-2 on 2026-12-05 (`/Users/suehr/compute/opt/p4est`, with `include/p4est.h`
+macos-arm64-b on 2026-12-05 (`~/compute/opt/p4est`, with `include/p4est.h`
 and `lib/libp4est.a` + `lib/libsc.a` present), so the p4est half of
 "the Macs cannot run this" is genuinely fixed.
 
 **And the matrix has now been run there**, which takes this gate off the
-elizabeth-hpc-only list: one `mac-run` job on mini-1, 2026-12-05, both exit rules
+linux-x86_64-only list: one `mac-run` job on macos-arm64-a, 2026-12-05, both exit rules
 back to back — see (5) below.
 
 Getting there needed two environment variables, because the `mpi_backend` graph
 does not compile on a mini with the default environment: `csrc/shim.c:7: fatal
 error: 'mpi.h' file not found`, with cc invoked as
-`-I /Users/suehr/compute/opt/p4est/include -I /opt/homebrew/Cellar/open-mpi/5.0.9/include`
+`-I ~/compute/opt/p4est/include -I /opt/homebrew/Cellar/open-mpi/5.0.9/include`
 and `=== before BUILD FAILED rc=101 ===`. `field_p4est/build.rs` probes
 `pkg-config` for `ompi` and falls back to that **hard-coded** homebrew Cellar path
 when the probe fails (lines 51–63 at the pinned FIELD commit `8732e02`). An
@@ -906,7 +906,7 @@ mini at all**, so the probe cannot run (checked on both:
 `LIBRARY_PATH=$HOME/compute/opt/openmpi/lib` inside the `mac-run` command gets
 past it, patches nothing and installs nothing. The hard-coded fallback is still a
 FIELD build-script defect and is carried as a followup, not patched from here.
-The committed artifacts stay the elizabeth-hpc x86_64 measurement on purpose in
+The committed artifacts stay the linux-x86_64 x86_64 measurement on purpose in
 any case: every earlier reproduction of this matrix was on that host, which is
 what makes the bit-identity claims below mean anything, and the Mac run is a
 cross-platform check against them.
@@ -941,7 +941,7 @@ architectures:
    1.96.1 after the exit-rule change and are still clean.
 4. **Across the exit-rule change itself**, which is the one that mattered most
    to check because it is the only one that touched this benchmark's own code.
-   Both rules were built and run back to back in one elizabeth-hpc job from the
+   Both rules were built and run back to back in one linux-x86_64 job from the
    same tree with the same arguments, and the exit codes were read out of the job
    log rather than inferred: **BEFORE exit 1** (394.1 s), **AFTER exit 0**
    (322.6 s), `sweep.py --gate` **exit 0**. The three `results.json` files
@@ -953,8 +953,8 @@ architectures:
    orders.
 5. **On the other architecture**, after rebasing onto `origin/main` @ `28a4242`
    (141 further commits). The same before/after pair, in one `mac-run` job on
-   **mini-1** (`Elizabeths-Mac-Mini`, Darwin arm64, `rustc 1.100.1`, release,
-   single rank, p4est 2.8.7 at `/Users/suehr/compute/opt/p4est`), same tree, same
+   **macos-arm64-a** (Darwin arm64, `rustc 1.100.1`, release,
+   single rank, p4est 2.8.7 at `~/compute/opt/p4est`), same tree, same
    arguments, 485 s of wall clock for both builds and both runs. Exit codes read
    out of the job log: **BEFORE exit 1** (241 s, `6 gated ladder(s); overall:
    FAIL`), **AFTER exit 0** (234 s, `declared-failing-set contract HELD: DECLARED
@@ -1012,7 +1012,7 @@ One practical note, because it bit this work: `registry.py` needs python ≥ 3.1
 for `tomllib` and the Macs ship only the system python 3.9, so a bare
 `python3 -I tools/registry.py check` on a mini fails with
 `ModuleNotFoundError: No module named 'tomllib'` — which is a host limitation and
-not a finding about the tree. Run that step on elizabeth-hpc (or through
+not a finding about the tree. Run that step on linux-x86_64 (or through
 `tools/registry_selftest.sh`, which falls back to `uv run --python 3.12`).
 
 ### Where this one is weak
@@ -1092,7 +1092,7 @@ WITHHELD, no band widened. 1.930–2.017 fitted / 1.992–2.003 finest-pair for
 for conduction and for the total. Over **every** one of the 32 gates the fitted
 order lies in [1.872, 2.017] and the finest-pair order in [1.959, 2.003], and
 all 32 L2 ladders are strictly monotone. Relative error 1.0e-4 to 1.1e-3 at
-N = 128. Run 2026-12-05 on mini-1 and mini-2 (`aarch64-apple-darwin`, release),
+N = 128. Run 2026-12-05 on macos-arm64-a and macos-arm64-b (`aarch64-apple-darwin`, release),
 concurrently. The reconstructed flux divergence is **bitwise** the `rhs` that
 `cfd_solver::assemble_viscous` writes, at all 2 396 672 owned cells of the
 ladder, in each case — which is what makes it evidence about the shipped
@@ -1416,7 +1416,7 @@ tests in `crates/cfd_boundary/src/lib.rs` plus `--mode predicate` cover the trut
 table. Nothing else in `cfd_boundary` changed.
 
 The FIELD pin moves `8732e027 → 2d9e56c8` for `HaloPeriodicity`; the bump and the
-predicate change were verified together on `mini-1` —
+predicate change were verified together on `macos-arm64-a` —
 `cargo build --release --workspace` clean, `cargo test --release --workspace`
 **215 passed / 0 failed across 56 test binaries**.
 
@@ -1526,13 +1526,13 @@ a stale one as current. `POST-REBASE-d642334.txt` and the original
 two earlier bases.
 
 On the Mac side of the `f6f0253` re-run the three default-feature gates were run
-before and after on **`mini-2`** (`Elizabeths-Mac-Mini-2`, aarch64-apple-darwin,
+before and after on **`macos-arm64-b`** (aarch64-apple-darwin,
 rustc 1.100.1) — both passes pinned to the *same* host, because the transcript
 carries `rustc -V` and two different Macs would read as a difference. Their
 **98 compared gate lines are identical line for line**, `rustc -V` included,
 with all three `EXITCODE … = 0` on both sides —
-[`mac-mini-2-before-gate-transcript-f6f0253.log`](bench_verification/harvest-proof/mac-mini-2-before-gate-transcript-f6f0253.log)
-and [`…-after-…`](bench_verification/harvest-proof/mac-mini-2-after-gate-transcript-f6f0253.log).
+[`macos-arm64-b-before-gate-transcript-f6f0253.log`](bench_verification/harvest-proof/macos-arm64-b-before-gate-transcript-f6f0253.log)
+and [`…-after-…`](bench_verification/harvest-proof/macos-arm64-b-after-gate-transcript-f6f0253.log).
 The raw logs differ only in cargo's own `Compiling`/`Finished` chatter and
 `mac-run`'s wall-clock line, which the comparator drops for the reasons listed
 in [`harvest-proof/README.md`](bench_verification/harvest-proof/README.md). The
@@ -1546,12 +1546,12 @@ read off a pipe:
 
 | what | where | result |
 |---|---|---|
-| `cargo test --release --locked --workspace` | `mini-2`, aarch64-apple-darwin | **257 passed, 0 failed, 61 binaries, rc = 0** |
-| `cargo test --release --locked --workspace` | elizabeth-hpc, x86_64-linux | **257 passed, 0 failed, 61 binaries, rc = 0** |
-| `cargo build --release --locked --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | elizabeth-hpc | **rc = 0** |
-| the same `--features …mpi_backend` test suite, `-- --test-threads=1` | elizabeth-hpc | **264 passed, 0 failed, 70 binaries, rc = 0** |
-| `cargo build --locked --workspace --all-targets` (CI's build step) | elizabeth-hpc | **rc = 0** |
-| `cargo +1.96.1 clippy --locked -p cfd_verify -p cfd_solver --all-targets -- -D warnings` + CI's four `-A`s | elizabeth-hpc | **rc = 0, no warnings** |
+| `cargo test --release --locked --workspace` | `macos-arm64-b`, aarch64-apple-darwin | **257 passed, 0 failed, 61 binaries, rc = 0** |
+| `cargo test --release --locked --workspace` | linux-x86_64, x86_64-linux | **257 passed, 0 failed, 61 binaries, rc = 0** |
+| `cargo build --release --locked --workspace --all-targets --features dev_field_efvm/mpi_backend,test_cfd/mpi_backend` | linux-x86_64 | **rc = 0** |
+| the same `--features …mpi_backend` test suite, `-- --test-threads=1` | linux-x86_64 | **264 passed, 0 failed, 70 binaries, rc = 0** |
+| `cargo build --locked --workspace --all-targets` (CI's build step) | linux-x86_64 | **rc = 0** |
+| `cargo +1.96.1 clippy --locked -p cfd_verify -p cfd_solver --all-targets -- -D warnings` + CI's four `-A`s | linux-x86_64 | **rc = 0, no warnings** |
 
 The two architectures agree on the count exactly, which is the point of running
 both: **257 / 61 / 0** on an Apple M6 and on x86_64. (At the previous base
@@ -1564,10 +1564,10 @@ repo's already-documented serial control for the MPI-thread flake, not a
 workaround invented to get a green line here.
 
 Hosts: the `mpi_backend` gates and the full-precision default-feature CSVs on
-elizabeth-hpc (x86_64-unknown-linux-gnu, Open MPI, p4est at
+linux-x86_64 (x86_64-unknown-linux-gnu, Open MPI, p4est at
 `$HOME/.local/p4est-validation`), because the Mac minis have no p4est. The three
-default-feature gates were *also* run before and after on `mini-1`
-(`Elizabeths-Mac-Mini`, aarch64-apple-darwin) and their 98-line transcripts are
+default-feature gates were *also* run before and after on `macos-arm64-a`
+(aarch64-apple-darwin) and their 98-line transcripts are
 identical there too, with all three exit codes 0 on both sides. No timing is
 reported here and none of these numbers are performance data.
 
@@ -1623,7 +1623,7 @@ again. It is **already live on `main`** and is not caused by this change:
   [`harvest-proof/mpi-gate-pristine-main-f6f0253.txt`](bench_verification/harvest-proof/mpi-gate-pristine-main-f6f0253.txt)
   and [`…-this-branch-f6f0253.txt`](bench_verification/harvest-proof/mpi-gate-this-branch-f6f0253.txt).
 * Measured abort rate of `cfd_solver`'s lib test binary under
-  `--features cfd_solver/mpi_backend` on elizabeth-hpc, debug profile, libtest's
+  `--features cfd_solver/mpi_backend` on linux-x86_64, debug profile, libtest's
   default thread count:
 
   | tree | tests in binary | runs | aborts | exit codes |
@@ -1686,7 +1686,7 @@ host/date provenance, checksums, and measured digits).
 
 ### `cfd_diag` front-locator migration (2026-12-05)
 
-- **Host:** `mini-2` (Apple M6, `aarch64-apple-darwin`, Darwin 27.2.0), release builds.
+- **Host:** `macos-arm64-b` (Apple M6, `aarch64-apple-darwin`, Darwin 27.2.0), release builds.
 - **`bench_blast_waves --gate` (`origin/main` `7c47c3a` inline `detect_features` vs `cfd_diag::detect_features`):**
   139-line gate stdout byte-identical (`md5 1b4ed44cb5646320a106558d62ae921f`, re-checked
   after clippy fixes `md5 8520473e2d3e0ade428eb95ee1db8583`), `RESULT: PASS`, exit 0,
@@ -1699,10 +1699,10 @@ host/date provenance, checksums, and measured digits).
   column-by-column IDENTICAL (`rough_cells = 4.646768e-1`, `asym_cells = 4.277902e-2`,
   `delta_over_r_meas = 5.531735620e-1`; all 120 rows of `shape_m6_r20_hllc_fo.csv`
   byte-identical; only wall time differed: 130.9 s vs 140.9 s).
-- **Post-application re-verification (2026-12-08, `Elizabeths-Mac-Mini-2`, `aarch64-macos`, release):**
+- **Post-application re-verification (2026-12-08, `macos-arm64-b`, `aarch64-macos`, release):**
   After applying both parked patches (`bench_billig_standoff-to-cfd_diag.patch`,
   `bench_carbuncle-to-cfd_diag.patch`) onto `main`, both patched binaries were built
-  and executed on `mini-2` and compared against the committed records:
+  and executed on `macos-arm64-b` and compared against the committed records:
   - `bench_carbuncle_cylinder` (`cyl_hllc_m10_n20`): `verdict = PASS`, `grade = 2`,
     `stop_reason = steps_complete`, `steps_done = 6000`, `N = 0.0`, `P = 0.6880677126`,
     `P_at_y = -0.1`, `fit_a = -0.744904349`, `fit_b = 0.4307734655`, `fit_points = 16`,
@@ -1737,8 +1737,8 @@ host/date provenance, checksums, and measured digits).
 ### `TimeTargetPlugin` landing verification (2026-12-05)
 
 - **Side-by-side:** `origin/main @ bd5ee20` (old `t >= t_final` overshoot loop) vs
-  `TimeTargetPlugin` + `advance_to_time_target` on `elizabeth-hpc` (x86_64 Linux,
-  release) and cross-checked on `mini-1` / `mini-2` (`aarch64-apple-darwin`).
+  `TimeTargetPlugin` + `advance_to_time_target` on `linux-x86_64` (x86_64 Linux,
+  release) and cross-checked on `macos-arm64-a` / `macos-arm64-b` (`aarch64-apple-darwin`).
 - **Exit codes:** all gates exit 0 on both sides (`sod_exact_convergence`,
   `isentropic_vortex_convergence`, `isentropic_vortex_muscl_convergence`,
   `isentropic_vortex`, `periodic_advected_pulse`, plus `time_target_landing` unit/integration tests).
@@ -1753,7 +1753,7 @@ host/date provenance, checksums, and measured digits).
 ### `cfd_riemann` / `cfd_eos` harvest proof (2026-12-05)
 
 - **Goal:** `cfd-plugin-efvm-riemann-reference-and-rotated-flux`. Base `8b1269a` vs
-  harvest tip on `Elizabeths-Mac-Mini` (`mini-1`) and `Elizabeths-Mac-Mini-2` (`mini-2`),
+  harvest tip on `macos-arm64-a` and `macos-arm64-b`,
   `rustc 1.100.1`.
 - **`ARM=b` (`RotatedFlux` + `gasdynamics`):** all 7 logs and 7 JSONs byte-identical
   after path scrubbing:
@@ -1764,7 +1764,7 @@ host/date provenance, checksums, and measured digits).
     and `cyl_hllc_m10_n20` (`P = 6.880677126e-1`, `N = 0.0`, `pt2/pinf = 1.292169684e2`, PASS).
 - **`ARM=a` (`cfd_riemann::exact`):**
   - 40-case Toro `riemann_matrix.log` identical; 254-line `riemann_suite_gate.log`
-    identical except host/CPU-time line (8.11 s mini-1 vs 8.09 s mini-2), preserving
+    identical except host/CPU-time line (8.11 s macos-arm64-a vs 8.09 s macos-arm64-b), preserving
     the exact 15 declared-band FAILs.
   - `sod_exact_convergence` identical across HLLC (`1.729423e-2 / 1.094240e-2 / 6.782194e-3`),
     AUSM+-up (`2.467885e-2 / 1.587972e-2 / 1.005054e-2`), wrong-gamma controls, and mass
@@ -1775,10 +1775,10 @@ host/date provenance, checksums, and measured digits).
 Re-measured after commit `eabf27d` replaced `tau_ij = mu du_i/dx_j` with the full
 Newtonian stress `tau_ij = mu (du_i/dx_j + du_j/dx_i) - (2/3) mu div(u) delta_ij` and
 conservative viscous energy flux (together with CFL unification `d81ac36`), then
-re-verified byte-for-byte on merged tree `c94af8a` on `mini-2` (`aarch64-apple-darwin`,
+re-verified byte-for-byte on merged tree `c94af8a` on `macos-arm64-b` (`aarch64-apple-darwin`,
 release). No band was widened and no reference was swapped:
 
-| example | reference & band | before (2026-11-28) | after (`c94af8a`, mini-2) | verdict |
+| example | reference & band | before (2026-11-28) | after (`c94af8a`, macos-arm64-b) | verdict |
 |---|---|---|---|---|
 | `cylinder_drag_validation` | Schaefer-Turek DFG 2D-1 `Cd = 5.5795` (5%, 2% ptp) | `Cd 5.6312` (0.93%), ptp 0.19%, `Cl 0.0124` | `Cd 5.6564` (1.38%), ptp 0.16%, `Cl 0.0129`, resid 1.77 orders | PASS |
 | `sphere_drag_validation` | Schiller-Naumann `Cd = 2.6095` (5%, 3% ptp) | `Cd 2.5402` (2.66%), ptp 2.65% | `Cd 2.5413` (2.61%), ptp 2.57%, resid 1.31 orders | PASS |

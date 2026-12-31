@@ -31,6 +31,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_sweeplib"))
+from sweeplib import mac_host  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 MAC_RUN = Path.home() / "projects/fleet/bin/mac-run"
@@ -105,11 +108,11 @@ def cmd_plan() -> None:
 def cmd_build() -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     procs = []
-    for host in ("mini-1", "mini-2"):
+    for host in ("macos-arm64-a", "macos-arm64-b"):
         log_path = LOG_DIR / f"build_{host}.log"
         lf = log_path.open("w")
         p = subprocess.Popen(
-            [str(MAC_RUN), "--host", host, "--", "cargo build --release --example bench_thermally_perfect_cylinder"],
+            [str(MAC_RUN), "--host", mac_host(host), "--", "cargo build --release --example bench_thermally_perfect_cylinder"],
             cwd=REPO,
             stdout=lf,
             stderr=subprocess.STDOUT,
@@ -160,7 +163,7 @@ def run_one_case(case: dict, host: str = "auto") -> tuple[str, int]:
     cmd = [
         str(MAC_RUN),
         "--host",
-        host,
+        mac_host(host),
         "--pull",
         rel_json,
         "--pull",
@@ -190,8 +193,8 @@ def cmd_run(filter_str: str | None, workers: int, host: str) -> None:
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {}
         for idx, c in enumerate(selected):
-            # Alternate mini-1 / mini-2 if host == "split", else use requested host.
-            h = ("mini-1" if idx % 2 == 0 else "mini-2") if host == "split" else host
+            # Alternate macos-arm64-a / macos-arm64-b if host == "split", else use requested host.
+            h = ("macos-arm64-a" if idx % 2 == 0 else "macos-arm64-b") if host == "split" else host
             futs[ex.submit(run_one_case, c, h)] = c["tag"]
         for fut in concurrent.futures.as_completed(futs):
             tag, rc = fut.result()
