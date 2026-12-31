@@ -94,15 +94,17 @@ J. D. Anderson, Jr., *Modern Compressible Flow: With Historical Perspective*,
 
 The goal brief offered "Anderson 2006 or Liepmann and Roshko". `[Anderson2006]`
 is *Hypersonic and High-Temperature Gas Dynamics*,
-2nd ed. (AIAA, 2006) — same material, but its equation numbering could not be
-checked against a copy, and a citation nobody verified is worth nothing. The
-3rd edition of *Modern Compressible Flow* **was** read page by page for the
-table above, so it is cited instead. It is also the source the sibling
-oblique-shock bench already cites, which keeps one reference for both wave
-families.
+2nd ed. (AIAA, 2006) — same material, but its equation numbers were not checked
+for this benchmark. The 3rd edition of *Modern Compressible Flow* is cited
+instead: the author of this benchmark recorded reading the equations above in
+the book. No record of the copy was kept, and the reading has not been confirmed
+since. The formulas are standard. The unit tests check ν, μ and the fan angles
+against the cited values below; they check the isentropic ratios only for
+consistency (constant p/ρ^γ through the fan, and the logarithmic derivatives by
+finite difference), not against cited values.
 
-`pm.rs` is pinned against that book's own numbers before it is used as a
-reference. The unit tests reproduce:
+Pinned against the values cited from Table A.5 and the worked example, before
+`pm.rs` is used as a reference. The unit tests reproduce:
 
 * Table A.5 (γ = 1.4) to its printed 0.01°: ν = 11.91° / 26.38° / 49.76° /
   76.92° and μ = 41.81° / 30.00° / 19.47° / 11.54° at M = 1.5 / 2 / 3 / 5;
@@ -345,7 +347,7 @@ cargo run --release --bin bench_prandtl_meyer -- \
 examples/bench_prandtl_meyer/run_cases.sh
 examples/bench_prandtl_meyer/run_cases.sh m3_t20 grid_n96
 
-# pin the exact solution against Anderson's own numbers (16 tests, < 3 s)
+# pin the exact solution against the cited values, and test the measurement chain (16 tests, < 3 s)
 cargo test --bin bench_prandtl_meyer
 
 # judge against the bands and regenerate every committed plot
@@ -592,7 +594,7 @@ actually been run against the committed evidence rather than asserted about it.
 
 | check | command | result |
 |---|---|---|
-| exact solution pinned to the book | `cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer` on `macos-arm64-b` via `mac-run` | **16 passed, 0 failed** (1.9 s), run twice — before and after the doc edits in this commit |
+| exact solution pinned to the cited values | `cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer` on `macos-arm64-b` via `mac-run` | **16 passed, 0 failed** (1.9 s), run twice — before and after the doc edits in this commit |
 | the gate | `python3 examples/bench_prandtl_meyer/sweep.py --judge-only` | exit **0**: 12/12 cases present, 343 checks, **0 gated failures**, 42 out-of-band checks on the withheld point and its two diagnostics (26 with the records of 2026-12-31) |
 | RESULTS.md is generated, not written | the same command rewrites it | **byte-identical** to the committed file |
 | every plot comes from the JSON | `$BENCH_PYTHON examples/bench_prandtl_meyer/sweep.py` on linux-x86_64 | all **seven** PNGs rewritten, every one **byte-identical** to the committed copy |

@@ -2,8 +2,8 @@
 //!
 //! **Primary source.** J. D. Anderson, Jr., *Modern Compressible Flow: With
 //! Historical Perspective*, 3rd ed., McGraw-Hill, 2003, §4.14 "Prandtl-Meyer
-//! Expansion Waves" (pp. 167–173). Every relation below is one numbered
-//! equation of that section, transcribed, with nothing fitted:
+//! Expansion Waves" (pp. 167–173). The relations below are cited by
+//! equation or item number, with nothing fitted:
 //!
 //! | quantity | equation |
 //! |---|---|
@@ -23,11 +23,12 @@
 //! The goal brief offered "Anderson 2006 or Liepmann and Roshko". `[Anderson2006]`
 //! is *Hypersonic and High-Temperature Gas Dynamics*,
 //! 2nd ed. (AIAA, 2006), which covers the same material but whose equation
-//! numbering could not be checked against a copy. The 3rd edition of *Modern
-//! Compressible Flow* **was** checked page by page, so it is cited instead — the
-//! numbered equations above were read out of the book, not recalled. It is also
-//! the source already cited by the sibling `bench_oblique_shock` for the θ–β–M
-//! relation, which keeps one reference for both wave families.
+//! numbers were not checked for this benchmark. The 3rd edition of *Modern
+//! Compressible Flow* is cited instead: the author of this benchmark recorded
+//! reading the equations above in the book. No record of the copy was kept, and
+//! the reading has not been confirmed since. The formulas are standard. The unit
+//! tests below check `ν`, `μ` and the fan angles against cited values, and the
+//! isentropic ratios only for consistency.
 //!
 //! ## Frame and angle convention
 //!
@@ -274,8 +275,8 @@ mod tests {
         assert!(deg(nu(1.0e6, G)) > 130.45);
     }
 
-    /// **Pinned against Anderson's own tabulated values** (Table A.5, γ = 1.4) as
-    /// quoted in the §4.14 worked example (p. 172): ν(1.5) = 11.91°,
+    /// **Pinned against the values cited from Table A.5** (γ = 1.4) and
+    /// the §4.14 worked example (p. 172): ν(1.5) = 11.91°,
     /// μ(1.5) = 41.81°. Table A.5 is printed to 0.01°, so 0.01° is the tolerance.
     #[test]
     fn nu_and_mu_match_table_a5() {
