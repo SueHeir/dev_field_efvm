@@ -46,6 +46,13 @@ from sweeplib import (  # noqa: E402
 )
 
 
+# A copy made by mac-run has no `.git`. The tests that ask git are skipped there, but
+# never in CI: `TestGitIsThere` fails if CI has no `.git`.
+_HAS_GIT = (_SWEEPLIB_DIR.parents[1] / ".git").exists()
+needs_git = unittest.skipUnless(
+    _HAS_GIT, "asks git, and this copy has no .git (mac-run leaves it out)")
+
+
 def _python_shebang() -> str:
     exe = sys.executable
     if exe and len(exe) < 100 and " " not in exe:
@@ -1091,6 +1098,13 @@ class TestPrivateOutput(unittest.TestCase):
         self.assertEqual((gate.returncode, gate.stdout), (1, "gate line\n"))
 
 
+class TestGitIsThere(unittest.TestCase):
+    def test_ci_does_not_skip_the_tests_that_ask_git(self):
+        if os.environ.get("CI"):
+            self.assertTrue(_HAS_GIT, "CI has no .git, so the tests that ask git would be skipped")
+
+
+@needs_git
 class TestTrackedFilesStayClean(unittest.TestCase):
     """Run each sweep that writes files git tracks, in a small copy of the repo.
 
@@ -1403,12 +1417,12 @@ class TestRecordedHosts(unittest.TestCase):
         rows = csv.DictReader(line for line in text.splitlines() if not line.startswith("#"))
         return found + [row["host"] for row in rows if row.get("host")]
 
+    @needs_git
     def test_every_recorded_host_is_a_label(self):
         root = Path(__file__).resolve().parents[2]
         listed = subprocess.run(["git", "ls-files", "-z", "*.json", "*.csv"], cwd=root,
                                 capture_output=True, text=True)
-        if listed.returncode:
-            self.skipTest("not a git checkout, so the committed records are not known")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
         seen, bad = 0, []
         for name in filter(None, listed.stdout.split("\0")):
             hosts = self.in_file(root / name)
