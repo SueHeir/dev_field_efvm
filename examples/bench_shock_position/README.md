@@ -357,9 +357,11 @@ K-B2 asks that the largest deviation at second order is smaller than at first or
 
 - **None of the second-order runs has settled.** Their residual falls by 0.9 to 2.9 orders, against 7.5 to 11.8 at
   first order. The deviation is that of a flow still moving.
-- **Rusanov + minmod at `M∞ = 6` passes by 1%** (1.125e-1 against 1.135e-1), after a FAIL by 4% before. It never
-  went non-physical, so this is not a rescue: the limit changed the run a little, and its residual now stalls at 2.8
-  orders where it fell by 11.7. Do not read it as an improvement.
+- **Rusanov + minmod at `M∞ = 6` is a marginal, unsettled PASS, and no evidence that the scheme improved.** The ratio
+  is 0.991 against a limit of 1; the old record was a FAIL at 1.038. With the slope limit but the earlier no-slip wall
+  it was 1.031, a FAIL. The run did not blow up before, so "stays physical now" is not the reason. Its residual falls
+  by 2.8 orders, against 11.7 before. The change was not predicted, and its cause is not known. K-B2 asks for a run
+  that stays physical and completes its steps; the residual is reported, not gated, so the unchanged gate gives PASS.
 - **Rusanov + minmod at `M∞ = 10` still fails**, by 2% (before 14%).
 
 #### What changed on 2026-12-27
@@ -383,7 +385,7 @@ Two faults were corrected, one after the other. No band changed.
 | K-B2 check | before | now | why |
 |---|---|---|---|
 | nine checks: all six with MC, minmod with HLLC at `M∞ = 10, 20` and Rusanov at 20 | FAIL, non-physical | PASS, 0.20× to 0.90× | limited slopes keep the run physical |
-| Rusanov 6, minmod | FAIL, 1.04× | PASS, 0.991× | marginal, see §4.2 |
+| Rusanov 6, minmod | FAIL, 1.038× | PASS, 0.991× | marginal, unsettled, not predicted; see §4.2 |
 | Rusanov 10, minmod | FAIL, 1.14× | FAIL, 1.02× | |
 | HLLC 6, minmod | PASS, 0.22× | PASS, 0.16× | |
 

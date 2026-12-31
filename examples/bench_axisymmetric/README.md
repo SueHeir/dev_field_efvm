@@ -377,6 +377,27 @@ something this goal does. So every second-pass number is a **mini-2** number,
 and wall-clock times are not comparable between the two passes to better than
 the contention each saw on a shared host.
 
+**The records predate the current scheme (note of 2026-12-31).** Second-order slopes are now limited so that face
+states stay positive. Six `M = 8` cases were repeated with solver `43f9dd18` on `linux-x86_64`, on a machine that was
+also doing other work, with a 7200 s limit for every case. The table above and the committed files are unchanged.
+
+| `θ_c` | `nr` | record: wall s, verdict | repeat: wall s, verdict | README limit, s | repeat inside it? |
+|---|---|---|---|---|---|
+| 20° | 40 | 215, PASS | 705, PASS | 600 | no |
+| 30° | 40 | 92, PASS | 241, PASS | 600 | **yes** |
+| 20° | 80 | 1306, PASS | 4821, PASS | 1200–1800 | no |
+| 30° | 80 | 867, PASS | 2003, PASS | 1200–1800 | no |
+| 20° | 160 | 7200, WITHHELD | 7200, stopped, no verdict | 7200 | no |
+| 30° | 160 | 4084, PASS | 7200, stopped, no verdict | 5600 | no |
+
+- The four 40- and 80-cell cases pass both gates, with shock angles within 0.003° of the record. Only 30° at 40 cells
+  finished inside the limit stated above.
+- Both 160-cell cases were stopped at 7200 s and have no verdict, including 30°, which is recorded as PASS.
+- **So of the five recorded PASS cases repeated here, only 30° at 40 cells is confirmed on the current scheme at the
+  stated limits.** The other cases in the table above were not repeated.
+- The step counts of the four finished cases are the same as in the record: the extra time is the machine's speed, not
+  more steps.
+
 **WITHHELD, with the reason.** Of the 27 ladder cases, 25 completed inside their
 cap (24 PASS, 1 FAIL). The 2 that did not are listed individually, with how far
 each got (`sweep.py` reports the same breakdown: `24 PASS, 1 FAIL, 2 WITHHELD (1 wall_clock, 1 not run)`):
