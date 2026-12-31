@@ -732,22 +732,23 @@ def main() -> int:
                            "not judged yet\n", encoding="utf-8")
     if args.run:
         bad = dispatch()
-        write_provenance()
         if bad:
             print(f"[dispatch] {bad} host job(s) reported failure; "
                   "re-checking whatever landed", flush=True)
     if args.run_local:
         bad = run_local()
-        write_provenance()
         if bad:
             print(f"[local] {bad} case(s) failed; re-checking whatever landed",
                   flush=True)
     if args.run or args.run_local:
         old = not_rewritten(before)
-        if len(old) == len(before) and judged is not None:  # no new record at all
+        # Untouched records keep their verdict. `old` alone does not say so: a record
+        # fetched from a Mac keeps its file time and can look older than the one it replaced.
+        if judged is not None and record_stamps(before) == before:
             RECHECK.write_text(judged, encoding="utf-8")
         if old:
             return 1
+        write_provenance()  # names the commit of this tree, so only for new records
 
     rep = Report()
     check_provenance(rep)

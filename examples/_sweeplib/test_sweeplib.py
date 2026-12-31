@@ -1104,27 +1104,47 @@ class TestPrivateOutput(unittest.TestCase):
                 self.assertEqual(sweep.gate_verdict(subprocess.CompletedProcess([], rc, stdout)), verdict)
 
     def test_a_stokes_run_that_stops_early_leaves_no_old_verdict(self):
+        """`rsync` keeps the file time of the other machine, so a new record can be older."""
         sweep = self.load("bench_stokes_first")
-        for new, said in ((0, "old verdict\n"), (1, "RESULT: INCOMPLETE")):
-            with self.subTest(new_records=new), tempfile.TemporaryDirectory() as d, \
-                    contextlib.redirect_stdout(io.StringIO()):
-                records = [Path(d) / f"{case['name']}.json" for case in sweep.all_cases()]
-                for path in records:
-                    path.write_text("{}")
-                    os.utime(path, (1, 1))
-                recheck = Path(d) / "recheck.txt"
-                recheck.write_text("old verdict\n")
-
-                def run():
-                    self.assertIn("RESULT: INCOMPLETE", recheck.read_text())
-                    for path in records[:new]:
+        names = [case["name"] for case in sweep.all_cases()]
+        for what, new, time, verdict, commit in (
+                ("nothing written", 0, None, "old verdict", "old commit"),
+                ("one record written", 1, None, "RESULT: INCOMPLETE", "old commit"),
+                ("all fetched with an older time", len(names), 1, "RESULT: INCOMPLETE", "old commit"),
+                ("all written", len(names), None, "judged", "new commit")):
+            for flag, runner in (("--run-local", "run_local"), ("--run", "dispatch")):
+                with self.subTest(what, flag=flag), tempfile.TemporaryDirectory() as d, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    records = [Path(d) / f"{name}.json" for name in names]
+                    for path in records:
                         path.write_text("{}")
-                    return 1
-                with mock.patch.multiple(sweep, JSON_DIR=Path(d), RECHECK=recheck, run_local=run,
-                                         write_provenance=lambda: None), \
-                        mock.patch.object(sys, "argv", ["sweep.py", "--run-local"]):
-                    self.assertEqual(sweep.main(), 1)
-                self.assertTrue(recheck.read_text().startswith(said))
+                        os.utime(path, (1000, 1000))
+                    recheck, provenance = Path(d) / "recheck.txt", Path(d) / "provenance.json"
+                    recheck.write_text("old verdict")
+                    provenance.write_text("old commit")
+
+                    def run():
+                        self.assertIn("RESULT: INCOMPLETE", recheck.read_text())
+                        for path in records[:new]:
+                            path.write_text('{"new": 1}')
+                            if time:
+                                os.utime(path, (time, time))
+                        return 1
+
+                    def judge(rep):  # the first step after the check of the records
+                        recheck.write_text("judged")
+                        raise SystemExit(1)
+                    with mock.patch.multiple(
+                            sweep, JSON_DIR=Path(d), RECHECK=recheck, check_provenance=judge,
+                            write_provenance=lambda: provenance.write_text("new commit"),
+                            **{runner: run}), \
+                            mock.patch.object(sys, "argv", ["sweep.py", flag]):
+                        try:
+                            self.assertEqual(sweep.main(), 1)
+                        except SystemExit:
+                            pass
+                    self.assertTrue(recheck.read_text().startswith(verdict), recheck.read_text())
+                    self.assertEqual(provenance.read_text(), commit)
 
     def test_the_gate_text_of_blast_waves_has_no_error_output(self):
         plot = {n: mock.MagicMock() for n in ("numpy", "matplotlib", "matplotlib.pyplot")}
