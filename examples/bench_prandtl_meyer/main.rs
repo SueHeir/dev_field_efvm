@@ -81,7 +81,7 @@
 //! flow-through cap as backstops; which one fired is recorded.
 //!
 //! ```text
-//! cargo run --release --bin bench_prandtl_meyer -- \
+//! cargo run --release --example bench_prandtl_meyer -- \
 //!     --label m3_t20 --kind matrix --mach 3 --theta-deg 20 --nx 192 \
 //!     --max-secs 1500 --out examples/bench_prandtl_meyer/results
 //! ```

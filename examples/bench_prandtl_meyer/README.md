@@ -597,7 +597,7 @@ actually been run against the committed evidence rather than asserted about it.
 
 | check | command | result |
 |---|---|---|
-| exact solution pinned to the cited values | `cargo test --release -p dev_field_efvm --example bench_prandtl_meyer` on `macos-arm64-b` via `mac-run` | **16 passed, 0 failed** (1.9 s), run twice — before and after the doc edits in this commit |
+| exact solution pinned to the cited values | `cargo test --release -p dev_field_efvm --bin bench_prandtl_meyer` on `macos-arm64-b` via `mac-run` | **16 passed, 0 failed** (1.9 s), run twice — before and after the doc edits in this commit |
 | the gate | `python3 examples/bench_prandtl_meyer/sweep.py --judge-only` | exit **0**: 12/12 cases present, 343 checks, **0 gated failures**, 42 out-of-band checks on the withheld point and its two diagnostics (26 with the records of 2026-12-31) |
 | RESULTS.md is generated, not written | the same command rewrites it | **byte-identical** to the committed file |
 | every plot comes from the JSON | `$BENCH_PYTHON examples/bench_prandtl_meyer/sweep.py` on linux-x86_64 | all **seven** PNGs rewritten, every one **byte-identical** to the committed copy |
