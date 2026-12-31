@@ -18,7 +18,7 @@
 //! feature set in well under a second and is a `smoke` gate.
 //!
 //! ```sh
-//! cargo run --release -p dev_field_efvm --bin bench_cfl_dt_agreement \
+//! cargo run --release -p dev_field_efvm --example bench_cfl_dt_agreement \
 //!   -- examples/bench_cfl_consistency/results_dt.json
 //! ```
 //!

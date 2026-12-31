@@ -597,7 +597,7 @@ Stated plainly, in the spirit of DIRT's `VALIDATION.md`.
 python3 examples/bench_sedov_blast/sedov_exact.py
 
 # one case = one process = one JSON written as it finishes
-cargo run --release --bin bench_sedov_blast -- \
+cargo run --release --example bench_sedov_blast -- \
     --label hllc_n400 --n 400 --mesh uniform --flux hllc1 --rdep-cells 4 \
     --max-secs 3600 --out examples/bench_sedov_blast/out/hllc_n400.json
 

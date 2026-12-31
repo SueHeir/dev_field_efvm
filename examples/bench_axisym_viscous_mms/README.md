@@ -107,7 +107,7 @@ Pre-declared pass bands (fixed before running):
 ```bash
 # Run on a Mac mini and pull results:
 ~/projects/fleet/bin/mac-run --pull examples/bench_axisym_viscous_mms/results \
-    -- cargo run --release --bin bench_axisym_viscous_mms
+    -- cargo run --release --example bench_axisym_viscous_mms
 
 # Independently verify CSV vs JSON and regenerate plots:
 uv run --quiet --with matplotlib --with numpy python examples/bench_axisym_viscous_mms/sweep.py

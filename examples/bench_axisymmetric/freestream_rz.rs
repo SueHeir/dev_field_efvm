@@ -79,7 +79,7 @@
 //!
 //! Run:
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin bench_axisym_freestream
+//! cargo run --release -p dev_field_efvm --example bench_axisym_freestream
 //! ```
 
 use field_efvm_axisym::{

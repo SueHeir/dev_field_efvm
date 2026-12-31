@@ -649,11 +649,11 @@ AMR and rank-invariance gates report **SKIPPED** and the rest still run; a skip
 is never counted as a pass. Individual gates:
 
 ```bash
-cargo run --release --bin bench_verification -- freestream-uniform
-cargo run --release --bin bench_verification -- conservation
-cargo run --release --bin bench_verification -- conservation-control
-mpirun -np 2 target/release/bench_verification freestream-amr     # mpi_backend
-mpirun -np 4 target/release/bench_verification vortex-ranks       # mpi_backend
+cargo run --release --example bench_verification -- freestream-uniform
+cargo run --release --example bench_verification -- conservation
+cargo run --release --example bench_verification -- conservation-control
+mpirun -np 2 target/release/examples/bench_verification freestream-amr     # mpi_backend
+mpirun -np 4 target/release/examples/bench_verification vortex-ranks       # mpi_backend
 ```
 
 ## What is not verified here
@@ -1373,10 +1373,10 @@ Reproducer (serial, no MPI launcher, seconds):
 
 ```bash
 cargo build --release -p dev_field_efvm \
-    --bin bench_viscous_periodic_shear --features mpi_uniform
-./target/release/bench_viscous_periodic_shear --mode seam  --n 16 --steps 160
-./target/release/bench_viscous_periodic_shear --mode shear --n 16 --steps 160
-./target/release/bench_viscous_periodic_shear --mode shear --n 16 --steps 160 --inviscid
+    --example bench_viscous_periodic_shear --features mpi_uniform
+./target/release/examples/bench_viscous_periodic_shear --mode seam  --n 16 --steps 160
+./target/release/examples/bench_viscous_periodic_shear --mode shear --n 16 --steps 160
+./target/release/examples/bench_viscous_periodic_shear --mode shear --n 16 --steps 160 --inviscid
 ```
 
 Energy row with the viscous term on: `8.87e-08` before, `1.23e-14` now. With it off:

@@ -27,7 +27,7 @@
 ## Reproducing
 
 ```bash
-cargo run --release --bin bench_thermally_perfect_air
+cargo run --release --example bench_thermally_perfect_air
 uv run --quiet --with matplotlib --with numpy python3 examples/bench_thermally_perfect_air/plot.py
 ```
 

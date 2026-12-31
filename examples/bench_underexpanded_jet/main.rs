@@ -15,7 +15,7 @@
 //!
 //! Run one case:
 //! ```text
-//! cargo run --release --bin underexpanded_jet -- \
+//! cargo run --release --example underexpanded_jet -- \
 //!     --pr 1000 --cells-per-d 8 --mesh uniform --out results/pr1000_n8_uniform.json
 //! ```
 //! The `amr` mesh mode needs `--features mpi_backend` (p4est).

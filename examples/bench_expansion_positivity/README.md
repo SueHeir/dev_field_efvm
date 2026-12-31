@@ -226,18 +226,18 @@ All 48 runs are in [`cylinder_options.csv`](cylinder_options.csv).
 ## How to run it
 
 ```bash
-cargo build --release --bin bench_expansion_positivity
+cargo build --release --example bench_expansion_positivity
 
 # the whole 42-run matrix, 6 at a time
 ./examples/bench_expansion_positivity/run_cases.sh -j 6
 
 # one point, one option
-target/release/bench_expansion_positivity --label f_m5_t20 --option primitive \
+target/release/examples/bench_expansion_positivity --label f_m5_t20 --option primitive \
     --mach 5 --theta-deg 20 --nx 96 --max-ft 3 --max-secs 240 \
     --out examples/bench_expansion_positivity/results
 
 # pin the exact solution (its own tests, < 1 s), then the unit tests of the fix
-cargo test --bin bench_expansion_positivity
+cargo test --example bench_expansion_positivity
 cargo test -p cfd_solver --lib
 
 # judge against the bands, and regenerate the committed plots

@@ -34,7 +34,7 @@
 //! constants) and in the README, and were committed before any case ran.
 //!
 //! ```text
-//! cargo run --release --bin bench_expansion_positivity -- \
+//! cargo run --release --example bench_expansion_positivity -- \
 //!     --label m5_t20 --mach 5 --theta-deg 20 --option conserved --nx 96 \
 //!     --max-ft 3 --max-secs 600 --out examples/bench_expansion_positivity/results
 //! ```

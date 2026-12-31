@@ -14,7 +14,7 @@
 //! the first run; `main` prints them before it marches anything.
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin bench_local_time_stepping -- \
+//! cargo run --release -p dev_field_efvm --example bench_local_time_stepping -- \
 //!     --case all --out examples/bench_local_time_stepping/data
 //! ```
 

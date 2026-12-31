@@ -48,7 +48,7 @@
 ## Reproducing
 
 ```bash
-cargo run --release --bin bench_equilibrium_air
+cargo run --release --example bench_equilibrium_air
 uv run --quiet --with matplotlib --with numpy python3 examples/bench_equilibrium_air/sweep.py
 ```
 

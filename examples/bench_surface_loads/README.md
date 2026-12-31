@@ -18,9 +18,9 @@ correlations and not another code's output.
 | `cfd` | the viscous solver **and** probe end-to-end | same exact Hiemenz | **reported, not gated** — §5.1 |
 
 ```
-cargo run --release --bin bench_surface_loads -- all              # the gated set
-cargo run --release --bin bench_surface_loads -- sphere           # the immersed-wall case alone
-cargo run --release --bin bench_surface_loads -- cfd --ny 64      # one CFD rung
+cargo run --release --example bench_surface_loads -- all              # the gated set
+cargo run --release --example bench_surface_loads -- sphere           # the immersed-wall case alone
+cargo run --release --example bench_surface_loads -- cfd --ny 64      # one CFD rung
 python3 examples/bench_surface_loads/sweep.py --build --run --plot
 python3 examples/bench_surface_loads/sweep.py --run-cfd --mac-run # the CFD ladder
 ```

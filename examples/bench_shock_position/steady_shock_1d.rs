@@ -167,7 +167,7 @@
 //! # Run
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin bench_shock_position_1d -- \
+//! cargo run --release -p dev_field_efvm --example bench_shock_position_1d -- \
 //!     --mach 1.5,3,6,10,20 --flux hllc,rusanov --limiter none,minmod,mc \
 //!     --csv examples/bench_shock_position/out/shock_position.csv
 //! ```

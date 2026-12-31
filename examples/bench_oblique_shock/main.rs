@@ -70,7 +70,7 @@
 //! the result. That is a publishable finding, not a failed run.
 //!
 //! ```text
-//! cargo run --release --bin bench_oblique_shock -- \
+//! cargo run --release --example bench_oblique_shock -- \
 //!     --label matrix_m3_t20_n64 --mach 3 --theta-deg 20 --nx 64 --steps 8000 \
 //!     --max-secs 70 --out examples/bench_oblique_shock/results
 //! ```

@@ -104,8 +104,8 @@
 //!
 //! Run:
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin bench_axisym_cone -- --self-check
-//! cargo run --release -p dev_field_efvm --bin bench_axisym_cone -- \
+//! cargo run --release -p dev_field_efvm --example bench_axisym_cone -- --self-check
+//! cargo run --release -p dev_field_efvm --example bench_axisym_cone -- \
 //!     --mach 4 --theta-deg 20 --nr 80 --flux muscl_hllc --json out/m4_t20_n80.json
 //! ```
 

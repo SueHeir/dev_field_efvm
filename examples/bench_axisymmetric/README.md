@@ -525,7 +525,7 @@ or implies that cross-check has been made.
 ## Reproducing
 
 ```sh
-cargo build --release --bin bench_axisym_freestream --bin bench_axisym_cone
+cargo build --release --example bench_axisym_freestream --example bench_axisym_cone
 python3 examples/bench_axisymmetric/sweep.py            # runs everything, writes plots/
 ```
 
@@ -533,11 +533,11 @@ python3 examples/bench_axisymmetric/sweep.py            # runs everything, write
 prints the PASS/FAIL table. Individual cases:
 
 ```sh
-./target/release/bench_axisym_freestream
-./target/release/bench_axisym_cone --self-check
-./target/release/bench_axisym_cone --mach 4 --theta-deg 20 --nr 80 \
+./target/release/examples/bench_axisym_freestream
+./target/release/examples/bench_axisym_cone --self-check
+./target/release/examples/bench_axisym_cone --mach 4 --theta-deg 20 --nr 80 \
     --flux muscl_hllc --json out/cone_m4_t20_n80.json
-./target/release/bench_axisym_cone --mach 4 --theta-deg 20 --nr 80 --no-hoop   # control
+./target/release/examples/bench_axisym_cone --mach 4 --theta-deg 20 --nr 80 --no-hoop   # control
 ```
 
 `examples/bench_axisymmetric/run_cases.sh <jobs> <mach:theta:nr> ...` runs a

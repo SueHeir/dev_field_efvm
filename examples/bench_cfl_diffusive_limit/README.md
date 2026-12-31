@@ -306,13 +306,13 @@ in the `smoke` set, so `validation/run.sh` with no argument runs it.
 
 ```sh
 cargo run --release -p dev_field_efvm \
-  --bin bench_cfl_diffusive_gate -- examples/bench_cfl_diffusive_limit/results_gate.json
+  --example bench_cfl_diffusive_gate -- examples/bench_cfl_diffusive_limit/results_gate.json
 ```
 
 The full benchmark adds the bisection (~153 s on an M6):
 
 ```sh
-cargo run --release -p dev_field_efvm --bin bench_cfl_diffusive_limit -- \
+cargo run --release -p dev_field_efvm --example bench_cfl_diffusive_limit -- \
   --out examples/bench_cfl_diffusive_limit/results.json --max-secs 1500
 ```
 

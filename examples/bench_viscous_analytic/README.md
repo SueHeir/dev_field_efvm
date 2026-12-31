@@ -678,9 +678,9 @@ python3 examples/bench_viscous_analytic/sweep.py --plot    # rewrites Sec. 1 and
 Or one case directly:
 
 ```bash
-cargo run --release --bin bench_viscous_couette -- \
+cargo run --release --example bench_viscous_couette -- \
     --mode exact --ny 256 --out /tmp/couette.json --max-seconds 120
-cargo run --release --bin bench_viscous_couette -- \
+cargo run --release --example bench_viscous_couette -- \
     --mode relax --ny 128 --tau-mult 25 --out /tmp/couette.json --max-seconds 1020
 ```
 

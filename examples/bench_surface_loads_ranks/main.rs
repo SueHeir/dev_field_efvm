@@ -40,11 +40,11 @@
 //!
 //! ```text
 //! # serial build, no MPI at all: the 1-rank reference
-//! cargo run --release --bin bench_surface_loads_ranks -- --mode exact --out <dir>
+//! cargo run --release --example bench_surface_loads_ranks -- --mode exact --out <dir>
 //!
 //! # real MPI (no p4est needed, so this is the build the Macs run)
-//! cargo build --release --bin bench_surface_loads_ranks --features mpi_uniform
-//! mpirun -np 4 target/release/bench_surface_loads_ranks --mode exact --out <dir>
+//! cargo build --release --example bench_surface_loads_ranks --features mpi_uniform
+//! mpirun -np 4 target/release/examples/bench_surface_loads_ranks --mode exact --out <dir>
 //! ```
 //!
 //! Every invocation writes one JSON record per `(arm, rank count)` into `--out`

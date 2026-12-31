@@ -110,7 +110,7 @@
 //! # Run
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin bench_shock_position_enthalpy -- \
+//! cargo run --release -p dev_field_efvm --example bench_shock_position_enthalpy -- \
 //!     --mach 6,10,20 --flux hllc,rusanov \
 //!     --csv examples/bench_shock_position/out/enthalpy.csv
 //! ```

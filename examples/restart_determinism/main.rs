@@ -6,9 +6,9 @@
 //!
 //! Build + run (the `mpi_backend` feature is required; it pulls `field_p4est`,
 //! so a p4est install is needed too — set `P4EST_PREFIX`):
-//!   cargo build --release -p dev_field_efvm --bin restart_determinism --features mpi_backend
-//!   mpirun -np 1 target/release/restart_determinism
-//!   mpirun -np 2 target/release/restart_determinism
+//!   cargo build --release -p dev_field_efvm --example restart_determinism --features mpi_backend
+//!   mpirun -np 1 target/release/examples/restart_determinism
+//!   mpirun -np 2 target/release/examples/restart_determinism
 //!
 //! The restart check writes a rank-local checkpoint after a completed step,
 //! rebuilds the app, reads the checkpoint, continues, and requires the final
@@ -20,10 +20,10 @@
 fn main() {
     eprintln!("restart_determinism requires the `mpi_backend` feature:");
     eprintln!(
-        "  cargo build --release -p dev_field_efvm --bin restart_determinism --features mpi_backend"
+        "  cargo build --release -p dev_field_efvm --example restart_determinism --features mpi_backend"
     );
-    eprintln!("  mpirun -np 1 target/release/restart_determinism");
-    eprintln!("  mpirun -np 2 target/release/restart_determinism");
+    eprintln!("  mpirun -np 1 target/release/examples/restart_determinism");
+    eprintln!("  mpirun -np 2 target/release/examples/restart_determinism");
 }
 
 #[cfg(feature = "mpi_backend")]

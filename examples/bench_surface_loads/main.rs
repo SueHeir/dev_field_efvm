@@ -10,7 +10,7 @@
 //! | `erosion` | `field_efvm_erosion`'s law and surface integral | closed-form `Ṁ` on a Gaussian `τ(r)` | T1 (analytic) |
 //! | `sphere` | the probe on a **curved immersed** wall | exact Stokes flow past a sphere, and Stokes' drag law | T1 (analytic) |
 //!
-//! Run `cargo run --release --bin bench_surface_loads -- <case>`; see
+//! Run `cargo run --release --example bench_surface_loads -- <case>`; see
 //! `README.md` for the pass bands and `sweep.py` for the plots.
 //!
 //! ## Why both `probe` and `cfd`

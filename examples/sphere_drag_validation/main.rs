@@ -35,7 +35,7 @@
 //! tolerance) is declarative, read from the TOML passed as `argv[1]`:
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin sphere_drag_validation -- \
+//! cargo run --release -p dev_field_efvm --example sphere_drag_validation -- \
 //!     examples/sphere_drag_validation/config.toml
 //! ```
 

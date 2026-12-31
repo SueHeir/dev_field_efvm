@@ -36,7 +36,7 @@ $BENCH_PYTHON examples/bench_shu_osher/sweep.py --run
 $BENCH_PYTHON examples/bench_shu_osher/sweep.py
 
 # the Rust gate, independently
-cargo run --release --bin bench_shu_osher -- \
+cargo run --release --example bench_shu_osher -- \
     examples/bench_shu_osher/config.toml --gate
 ```
 

@@ -121,7 +121,7 @@ that the unguarded face state has `p < 0` and the guarded one does not. A second
 directions, which is what makes this a limiter rather than a blanket drop to
 first order. Run them with
 
-    cargo test --release --bin underexpanded_jet
+    cargo test --release --example underexpanded_jet
 
 The guard is local to this benchmark on purpose, so that landing it cannot move
 any other benchmark's numbers in the same change. That its absence is fatal above
@@ -425,12 +425,12 @@ Stated honestly, and none of these are fixed by passing the gate.
 
 ```sh
 # one case
-cargo run --release --bin underexpanded_jet -- \
+cargo run --release --example underexpanded_jet -- \
     --pr 1000 --cells-per-d 4 --mesh uniform --out out/json/pr1000_n4_uniform.json
 
 # the AMR arm needs p4est
 P4EST_PREFIX=$HOME/.local/p4est-validation \
-cargo run --release --features mpi_backend --bin underexpanded_jet -- \
+cargo run --release --features mpi_backend --example underexpanded_jet -- \
     --pr 1000 --cells-per-d 6 --mesh amr --amr-levels 3 \
     --out out/json/pr1000_n6_amr.json
 

@@ -23,11 +23,11 @@
 //! committed plots.
 //!
 //! ```text
-//! cargo run --release -p dev_field_efvm --bin bench_verification -- freestream-uniform
-//! cargo run --release -p dev_field_efvm --bin bench_verification -- conservation
-//! P4EST_PREFIX=... cargo build --release -p dev_field_efvm --bin bench_verification --features mpi_backend
-//! mpirun -np 1 target/release/bench_verification freestream-amr
-//! mpirun -np 4 target/release/bench_verification vortex-ranks
+//! cargo run --release -p dev_field_efvm --example bench_verification -- freestream-uniform
+//! cargo run --release -p dev_field_efvm --example bench_verification -- conservation
+//! P4EST_PREFIX=... cargo build --release -p dev_field_efvm --example bench_verification --features mpi_backend
+//! mpirun -np 1 target/release/examples/bench_verification freestream-amr
+//! mpirun -np 4 target/release/examples/bench_verification vortex-ranks
 //! ```
 //!
 //! ## Why these three

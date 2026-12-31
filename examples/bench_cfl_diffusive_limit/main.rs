@@ -37,7 +37,7 @@
 //! # Usage
 //!
 //! ```sh
-//! cargo run --release -p dev_field_efvm --bin bench_cfl_diffusive_limit -- \
+//! cargo run --release -p dev_field_efvm --example bench_cfl_diffusive_limit -- \
 //!   --out examples/bench_cfl_diffusive_limit/results.json [--max-secs 900] [--ny 1024]
 //! ```
 //!
