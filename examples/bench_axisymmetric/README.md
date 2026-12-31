@@ -336,11 +336,12 @@ converge" is a property of the weak-shock pair and not of the control; the
 quantitative `E_p` shift is the part of this check that is load-bearing at every
 pair, and a reviewer should not rely on non-convergence as the tell.
 
-**P1 surface pressure: PASS in all 25 completed cone cases, and converging.** `E_p`
+**P1 surface pressure: PASS in all 25 completed cone cases, and converging in 8 of 9 columns.** `E_p`
 is negative in every completed cone case of the record (not in the 80-cell repeats of 2026-12-31, see below) — the direction a captured shock's
 smearing pushes it — ranging from 1.39 % (`M = 2`, `θ_c = 10°`,
-`nr = 40`) down to 0.09 % at the finest grids, and it falls monotonically
-at roughly first order on every column, against the 2 % band.
+`nr = 40`) down to 0.09 % at the finest grids, against the 2 % band.
+In 8 of the 9 columns its size falls at every refinement, at an observed order of 0.8 to 1.6. The exception is `M = 8`,
+`θ_c = 10°`: it grows from 0.52 % at `nr = 40` to 0.58 % at `nr = 80`, and there is no `nr = 160` case to show more.
 
 **P2 shock angle: PASS in 24 of 25 completed cases**, the only exception being
 the `M = 2`, `θ_c = 10°`, `nr = 40` rung discussed above. 21 of the 25 are inside
@@ -397,8 +398,11 @@ also doing other work, with a 7200 s limit for every case. The table above and t
 - Both 160-cell cases were stopped at 7200 s and have no verdict, including 30°, which is recorded as PASS.
 - **So of the five recorded PASS cases repeated here, only 30° at 40 cells is confirmed on the current scheme at the
   stated limits.** The other cases in the table above were not repeated.
-- The step counts of the four finished cases are the same as in the record: the extra time is the machine's speed, not
-  more steps.
+- **With a limit of 28 800 s**, far outside the README limits and on the same shared machine, the 30° case at 160 cells
+  finished and passes: `E_p` = −0.10 %, 29 359 steps as in the record, 26 878 s. The 20° case was stopped at 49 % of the
+  march and has no verdict. The record and its verdicts stay as they are.
+- The step counts of the four cases that finished within 7200 s are the same as in the record: the extra time is
+  the machine's speed, not more steps.
 
 **WITHHELD, with the reason.** Of the 27 ladder cases, 25 completed inside their
 cap (24 PASS, 1 FAIL). The 2 that did not are listed individually, with how far
