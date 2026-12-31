@@ -1016,7 +1016,7 @@ def write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec, xplat,
       "The limit matters in the near-vacuum test `toro2_123`: its `muscl_rk3` L1 errors at "
       "N = 100/200/400/800 fall from 2.520e-02/1.418e-02/7.425e-03/3.750e-03 to "
       "2.173e-02/1.262e-02/6.832e-03/3.624e-03, and its lowest density rises from "
-      "6.0e-03 to at least 7.5e-03. The other 36 cases were run again only to complete the "
+      "6.0e-03 to 7.48e-03. The other 36 cases were run again only to complete the "
       "set: 32 give the same numbers, and in four (`sod` at N = 800, `toro3_strong_shock` at "
       "N = 200 to 800, all `muscl_rk3`) the limit acts briefly and moves the L1 error by at "
       "most 4e-05 of itself.")

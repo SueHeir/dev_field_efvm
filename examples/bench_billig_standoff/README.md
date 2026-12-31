@@ -578,8 +578,9 @@ of 600, 2400 and 7200 s.
 | front asymmetry (limit 0.5 cells) | none | 0.69 cells: **flagged** |
 
 So its shock distance is not a result, and it does not change any verdict here. Its wall-time limit
-was raised from 7,200 s to 28,800 s, only so that steps or steadiness end the run and not the clock;
-it took 23,122 s. The full history is
+was raised from 7,200 s to 28,800 s **for this run only**, so that steps or steadiness end the run and
+not the clock; it took 23,122 s. `sweep.py` still has 7,200 s for `R/Δx = 40` and would stop this case
+early, so repeating it needs the longer limit. The full history is
 [`history_m6_r40_hllc_muscl.csv`](data/free_slip/history_m6_r40_hllc_muscl.csv).
 
 ---
@@ -1310,6 +1311,8 @@ Scheme cross-check at R/Δx = 40 (`Δ_meas/Δ_Billig − 1`). The cross-checks r
 | `hllc_muscl` | **NONPHYSICAL  (negative or non-finite state)** |
 
 A cross-check with no number did **not** go unrun: it produced no case row because the run ended before writing one, and the reason above is that run's own last status line. `data/crosschecks.csv` carries the same rows.
+
+This table is the no-slip sweep of 2026-12-05. `hllc_muscl` was run again on 2026-12-31 with limited second-order slopes and a free-slip wall: it stays physical but does not settle. See "The second-order cross-check, run again 2026-12-31" in the README.
 
 <!-- /RESULTS -->
 

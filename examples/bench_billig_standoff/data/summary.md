@@ -65,3 +65,5 @@ Scheme cross-check at R/Δx = 40 (`Δ_meas/Δ_Billig − 1`). The cross-checks r
 | `hllc_muscl` | **NONPHYSICAL  (negative or non-finite state)** |
 
 A cross-check with no number did **not** go unrun: it produced no case row because the run ended before writing one, and the reason above is that run's own last status line. `data/crosschecks.csv` carries the same rows.
+
+This table is the no-slip sweep of 2026-12-05. `hllc_muscl` was run again on 2026-12-31 with limited second-order slopes and a free-slip wall: it stays physical but does not settle. See "The second-order cross-check, run again 2026-12-31" in the README.

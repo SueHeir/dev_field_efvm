@@ -451,9 +451,10 @@ its characteristic angles to about a degree. This point shows where that stops:
 at a hypersonic expansion corner strong enough to drop the static pressure by a
 factor of 24, the limiter that buys the accuracy everywhere else was the thing
 that broke, and with limited slopes the state behind the fan is still wrong by a
-sixth. That is a concrete, reproducible, platform-independent statement
-about the solver, obtained from an exact solution, and it is the reason a
-validation case is worth writing.
+sixth. That is a concrete, reproducible statement about the solver, obtained
+from an exact solution, and it is the reason a validation case is worth writing.
+The five passing points and the earlier blow-up were the same on two platforms;
+the error behind the fan with limited slopes was measured on `linux-x86_64` only.
 
 ## Where this test is weak
 

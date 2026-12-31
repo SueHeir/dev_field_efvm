@@ -1602,6 +1602,10 @@ def cmd_graph(args):
                     "produced no case row because the run ended before writing "
                     "one, and the reason above is that run's own last status "
                     "line. `data/crosschecks.csv` carries the same rows.\n")
+        f.write("\nThis table is the no-slip sweep of 2026-12-05. `hllc_muscl` was run "
+                "again on 2026-12-31 with limited second-order slopes and a free-slip "
+                "wall: it stays physical but does not settle. See \"The second-order "
+                "cross-check, run again 2026-12-31\" in the README.\n")
     print(f"[graph] wrote {md}")
 
     # ── keep the README's STATUS block and Results table from drifting ─────
