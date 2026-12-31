@@ -223,6 +223,12 @@ edited by this change — the moves are recorded here as findings.
 | `local_time_stepping_equivalence` | — | covered by `cargo test -p cfd_steady` | — | `lambda_cell` now calls `diffusive_lambda` itself, so `dt_global == min_cells dt_c` stays exact by construction rather than by two copies of a term list agreeing |
 | `sphere_drag_re20`, `dkt_sedimentation` | — | **not re-run** (≈50 min of Mac wall clock each) | — | both are viscous, both are CFL-stepped, so both will move the same way the cylinder did. Recorded as WITHHELD here and as FOLLOWUP 1 below rather than guessed at. |
 
+**Remark, 2026-12-31.** The "committed" 7.610e-4 of `poiseuille_channel` was already
+out of date when this table was made: `eabf27de`, which put the shear work and the
+Fourier flux in one viscous energy flux, had raised it to 7.613e-4. This
+change (`995ab9be`) lowered it from there to 7.611e-4, so its own effect is
+-0.03 %, not +0.01 %. Measured again at the old commits.
+
 Whole-suite evidence, all on this branch:
 
 - `cargo test --release --workspace`: **rc 0**, 29 s, macos-arm64-b (aarch64-apple-darwin).

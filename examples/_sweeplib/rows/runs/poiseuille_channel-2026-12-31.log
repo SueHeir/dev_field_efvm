@@ -4,7 +4,7 @@
 # solver commit = cf4a7cdb03bc948fce2760c0c99d1ece3d71edb8 (main, clean checkout; release build with --locked, rustc 1.96.1)
 # command = target/release/deps/poiseuille_channel_validation-<hash> --nocapture --test-threads=1 (built by `cargo test --release -p field_efvm_solver --test poiseuille_channel_validation`)
 # exit code = 0
-# note = 7.611e-4 where the hand record had 7.610e-4: the diffusive time-step correction of 2026-12-05, see examples/bench_cfl_diffusive_limit/README.md; a second run gave the same digits; below is the test's stdout and stderr, unchanged
+# note = 7.611e-4 where the hand record had 7.610e-4: the viscous energy flux of eabf27de raised it to 7.613e-4 and the diffusive time-step correction of 995ab9be lowered it to 7.611e-4, both on 2026-12-05; a second run gave the same digits; below is the test's stdout and stderr, unchanged
 #
 
 running 1 test
