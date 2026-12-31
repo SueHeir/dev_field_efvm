@@ -23,12 +23,12 @@
 //! files — a `#[path]` include across example directories would make this gate
 //! break when that directory is reorganised, and would make two benchmarks share
 //! a mutable file neither owns. The duplication is deliberate and temporary: the
-//! right home for it is a crate, and a `PROMOTE:` follow-up says so. The two
-//! copies are independently pinned, in their own tests, against values cited from
-//! Anderson (ν(1.5) and the §4.14 worked example) and widely tabulated ν values,
-//! so agreement between them is evidence rather than a shared assumption — and
-//! the tests below additionally pin this copy against the *committed result file*
-//! of `bench_prandtl_meyer`, to all the digits that file carries.
+//! right home for it is a crate, and a `PROMOTE:` follow-up says so. Both copies
+//! are checked in their own tests against the same known values (widely tabulated
+//! ν, and values cited from Anderson for the §4.14 worked example), so their
+//! agreement is not independent evidence. The tests below also pin this copy
+//! against the *committed result file* of `bench_prandtl_meyer`, to all the
+//! digits that file carries, which shows that the two have not drifted apart.
 //!
 //! ## Frame and angle convention
 //!
@@ -225,10 +225,10 @@ mod tests {
         assert!((nu_max(G).to_degrees() - 130.4541).abs() < 1e-3, "{}", nu_max(G).to_degrees());
     }
 
-    /// ν to 0.01°: ν(1.5) = 11.91° is a value cited from Anderson; ν(2) = 26.38°,
-    /// ν(3) = 49.76° and ν(5) = 76.92° are widely tabulated values.
+    /// Widely tabulated ν (γ = 1.4), to 0.01°:
+    /// ν(1.5) = 11.91°, ν(2) = 26.38°, ν(3) = 49.76°, ν(5) = 76.92°.
     #[test]
-    fn nu_matches_andersons_table() {
+    fn nu_matches_tabulated_values() {
         for (m, expect) in [(1.5, 11.91), (2.0, 26.38), (3.0, 49.76), (5.0, 76.92)] {
             let got = nu(m, G).to_degrees();
             assert!((got - expect).abs() < 0.005, "nu({m}) = {got}, table says {expect}");
@@ -256,10 +256,9 @@ mod tests {
     }
 
     /// Pinned against the **committed** `bench_prandtl_meyer/results/m5_t20.json`
-    /// exact block, to all 11 digits that file carries. Two independently written
-    /// transcriptions of Anderson §4.14 agreeing to 1e-10 is evidence that
-    /// neither has a transcription error; this is the whole reason the duplicate
-    /// copy is tolerable.
+    /// exact block, to all 11 digits that file carries. Agreement to 1e-10
+    /// shows that the two copies compute the same thing, not that both are right;
+    /// this is what makes the duplicate copy tolerable.
     #[test]
     fn agrees_with_the_sibling_benchmarks_committed_exact_block() {
         let f = fan(5.0, 20f64.to_radians(), G).unwrap();

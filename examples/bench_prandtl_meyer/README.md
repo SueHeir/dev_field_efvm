@@ -99,9 +99,8 @@ for this benchmark. The 3rd edition of *Modern Compressible Flow* is cited
 instead: the author of this benchmark recorded reading the equations above in
 the book. No record of the copy was kept, and the reading has not been confirmed
 since. The formulas are standard. The unit tests check ν, μ and the fan angles
-against the cited values below; they check the isentropic ratios only for
-consistency (constant p/ρ^γ through the fan, and the logarithmic derivatives by
-finite difference), not against cited values.
+against the cited or widely tabulated values below, and the isentropic ratios
+against exact values of Eqs. (3.28), (3.30) and (3.31) worked out by hand.
 
 Pinned against the values cited from Table A.5 and the worked example, and
 against widely tabulated values, before `pm.rs` is used as a reference. The unit
@@ -110,6 +109,8 @@ tests reproduce, at γ = 1.4:
 * the values cited from Table A.5 at M = 1.5, to 0.01°: ν = 11.91°, μ = 41.81°;
 * widely tabulated values at M = 2 / 3 / 5, to 0.01°: ν = 26.38° / 49.76° /
   76.92° and μ = 30.00° / 19.47° / 11.54°;
+* T₀/T = 9/5 at M = 2 and 14/5 at M = 3, and at M² = 15 T₀/T = 4, p₀/p = 128
+  and ρ₀/ρ = 32;
 * ν_max = 130.454°, the closed form (π/2)(√6 − 1);
 * **the whole §4.14 worked example (p. 172) end to end** — M₁ = 1.5 turned
   through 20° gives ν₂ = 31.91°, M₂ = 2.207, μ₂ = 26.95°, forward Mach line at
@@ -349,7 +350,7 @@ cargo run --release --bin bench_prandtl_meyer -- \
 examples/bench_prandtl_meyer/run_cases.sh
 examples/bench_prandtl_meyer/run_cases.sh m3_t20 grid_n96
 
-# pin the exact solution against the cited values, and test the measurement chain (16 tests, < 3 s)
+# pin the exact solution against the cited values, and test the measurement chain (17 tests)
 cargo test --bin bench_prandtl_meyer
 
 # judge against the bands and regenerate every committed plot
