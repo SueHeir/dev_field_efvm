@@ -450,9 +450,9 @@ sensitive to FMA contraction or libm differences at the precision reported.
   shared between this integration and the two inequalities it is checked against
   would survive. This is the single biggest weakness of gate 2 and a follow-up
   goal carries the table cross-check.
-  * One thing *was* read and checked: Anderson, *Hypersonic and
-    High-Temperature Gas Dynamics*, 2nd ed. (AIAA, `doi:10.2514/4.861956`). Its
-    **§14.8 "Equilibrium Conical Flow"** states the same
+  * One thing *was* checked: Anderson, *Hypersonic and High-Temperature Gas
+    Dynamics*, 2nd ed. (AIAA, `doi:10.2514/4.861956`), of which only the sections
+    cited here were read. Its **§14.8 "Equilibrium Conical Flow"** states the same
     five-step shock-angle iteration used here (assume `β`; oblique-shock the free
     stream; RK-march in `Δθ` *from the shock*; check `V_θ = 0` at `θ_c`; iterate)
     and points to Chapter 10 of *Modern Compressible Flow* for the
@@ -465,7 +465,7 @@ sensitive to FMA contraction or libm differences at the precision reported.
     the one integrated here. (14.64) is identical to the code's `rhs` up to
     negating numerator and denominator together; plus oblique-shock
     **Eqs. (2.1)/(2.3)/(2.5)** and the exact θ–β–M relation **Eq. (2.16)**. That corroborates the **procedure and the equations** against
-    a second primary source, and it is the one that can be opened here.
+    a second primary source, and it is the one whose cited pages were read here.
   * It still corroborates no **number**. The cone results in that book are
     plotted, not tabulated (**Figs. 14.20–14.22**, `p_c/p₁`, `ρ_c/ρ₁`, `T_c/T₁`
     against `M₁ sin θ_c`), so no digit can be read off them. What the book *does*
@@ -474,7 +474,7 @@ sensitive to FMA contraction or libm differences at the precision reported.
     (Fig. 5.61, p. 255) as the tabulation of exactly this flowfield, alongside
     Kopal (1947) as **[17]**. So the citation chain *to* the tables is verified;
     the numbers in them are not.
-  * A third source was read for a usable number and has none either:
+  * A third source was checked for a usable number and has none either:
     Wright et al., *Numerical and Experimental Investigation of Double-Cone
     Shock Interactions*, AIAA J. 38(12):2268–2276 (2000), `doi:10.2514/2.918`,
     computes its inviscid first-cone surface pressure "by numerical integration
@@ -485,8 +485,8 @@ sensitive to FMA contraction or libm differences at the precision reported.
     solution for exactly this measurement, and again supplies no number.
   * **Correction to an earlier version of this README**, which cited "§14.6" and
     "Figs. 4.9, 4.10". Both were wrong: the section is §14.8 and the cone figures
-    are 14.20–14.22. Corrected here against the book itself rather than left
-    to stand.
+    are 14.20–14.22. Corrected here against the pages themselves rather than
+    left to stand.
 * **`M = 8`, `θ_c = 10°` and `M = 8`, `θ_c = 20°` are two-rung ladders**, so their
   observed orders are single ratios of unproven asymptoticity. See WITHHELD
   above.

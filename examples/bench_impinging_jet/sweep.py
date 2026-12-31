@@ -23,7 +23,7 @@ Gates:
       |Delta p_stag|/p_stag <= 0.05 and |Delta C_F|/C_F <= 0.05.
 
 Stagnation-bubble occurrence is RECORDED ONLY and NEVER GATED (Kalghatgi &
-Hunt 1976; Chief of Staff review 2026-12-05).
+Hunt 1976; literature review of 2026-12-05).
 
 Usage:
     python3 examples/bench_impinging_jet/sweep.py          # report + plots

@@ -43,7 +43,7 @@
 //! (`M*`, the Prandtl–Meyer angle `ν`, the Mach angle `μ`) are isentropic
 //! quantities independent of everything in this module, and so authenticate the
 //! row. The higher-Mach pages of the same scan do **not** OCR reliably (columns
-//! interleave and digits corrupt), and this box has no PDF rasteriser, so no
+//! interleave and digits corrupt), and those pages were not read as images, so no
 //! second tabulated row could be read. [`tests`] therefore pins every relation
 //! against the `M₁ = 2.00` row to all printed digits, and covers the rest of the
 //! Mach range with the *analytic* limits and cross-relations the report also

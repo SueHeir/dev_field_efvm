@@ -722,7 +722,7 @@ Every half-jump column above was checked against the `standoff` field the driver
    NASA TM-106524 (March 1994, NTRS 19940020698), Propositions 2.1/2.2 and
    Lemma 2.4; the primary's Eq. (76) reduces to TM-106524's `α = 3/16` at
    `f_a = 1`, which `ausm_alpha_reduces_to_ausm_plus` asserts as the numerical
-   cross-check between the two. **Nothing is taken from the coordinator's
+   cross-check between the two. **Nothing is taken from
    `benchmarks.csv`.**
 
    **What is still not checked against the primary**, and it is not small: §§4–5,
@@ -773,8 +773,8 @@ Every half-jump column above was checked against the `standoff` field the driver
    long-time stability statement about the vortex.
 8. **One limiter, one integrator, first order in space.** Every arm here is
    first-order (no MUSCL) except where `bench_carbuncle` runs its own MUSCL row.
-   `MusclPlugin::ausm_plus_up` exists and is **not** gated by this bench. The
-   Chief of Staff's review flags minmod as the repo's worst accuracy choice
+   `MusclPlugin::ausm_plus_up` exists and is **not** gated by this bench. A
+   literature review of 2026-12-05 flags minmod as the repo's worst accuracy choice
    (Druguet, Candler & Nompelis 2005, Table 2); pairing AUSM⁺-up with a better
    limiter is a separate goal.
 9. **The sweep is from linux-x86_64, not the Macs; the unit and Sod/Toro arms

@@ -7,16 +7,15 @@
 //! *The Air Pressure on a Cone Moving at High Speeds*, Proc. Roy. Soc. London A
 //! **139**(838):278–311, 1933, `doi:10.1098/rspa.1933.0017`).
 //!
-//! **Two textbooks are cited below, and only one of them was checked page by
-//! page.** That distinction is load-bearing for the evidence tier, so
-//! the equation numbers are split accordingly rather than pooled.
+//! **Two textbooks are cited below, and only for one of them were the cited
+//! pages read.** That distinction is load-bearing for the evidence tier, so the
+//! equation numbers are split accordingly rather than pooled.
 //!
-//! ## Verified against the book itself — Anderson, *Hypersonic and High-Temperature
-//! Gas Dynamics*, 2nd ed., AIAA Education Series 2006, `doi:10.2514/4.861956`
+//! ## Cited pages read — Anderson, *Hypersonic and High-Temperature Gas
+//! Dynamics*, 2nd ed., AIAA Education Series 2006, `doi:10.2514/4.861956`
 //!
 //! Every equation number in this block was read off the actual page, not
-//! recalled.
-//! §14.8 derives the conical-flow system for a general (equilibrium) gas, of
+//! recalled. §14.8 derives the conical-flow system for a general (equilibrium) gas, of
 //! which the calorically-perfect Taylor–Maccoll equation is the special case:
 //!
 //! * **Eq. (14.57)** — continuity for conical flow,
@@ -52,8 +51,8 @@
 //! `V_max² = 2a₀²/(γ−1)` from the adiabatic energy equation — and that is the
 //! piece whose provenance is the second book.
 //!
-//! ## Cited but **not** in the local drop — Anderson, *Modern Compressible Flow:
-//! With Historical Perspective*, 3rd ed., McGraw-Hill 2003
+//! ## Cited but **not** read for this benchmark — Anderson, *Modern Compressible
+//! Flow: With Historical Perspective*, 3rd ed., McGraw-Hill 2003
 //!
 //! This is reference `[4]` of the 2006 book, which points at its Chapter 10 for
 //! the calorically-perfect derivation. §10.4 is the zero-incidence cone (§10.5,
@@ -61,10 +60,10 @@
 //! §4.3 (eqs. 4.9, 4.10, 4.11 for `p₂/p₁`, `ρ₂/ρ₁`, `M_{n2}`) and the θ–β–M
 //! relation is §4.4 (eq. 4.17). Eqs. 4.9, 4.10 and 4.17 are the same equations as
 //! Anderson 2006's (2.1), (2.3) and (2.16) above and are therefore corroborated
-//! locally; **eq. 4.11, the post-shock normal Mach number
+//! by pages that were read; **eq. 4.11, the post-shock normal Mach number
 //! `M_{n2}² = (1 + (γ−1)/2·M_{n1}²)/(γM_{n1}² − (γ−1)/2)`, has no counterpart in
-//! the local book** and is the one relation taken on the strength of a text this
-//! machine cannot open. It is, however, just the normal-shock `M₂(M₁)` relation
+//! the 2006 book** and is the one relation taken on the strength of a book that
+//! was not read here. It is, however, just the normal-shock `M₂(M₁)` relation
 //! applied to the normal component, and the `θ_c → 0` Mach-angle limit in
 //! [`self_check`] exercises it directly.
 //!
@@ -82,8 +81,8 @@
 //! Anderson 2006 presents its own cone results only as
 //! plotted figures (Figs. 14.20–14.22), from which no digit can be read.
 //!
-//! So the citation *chain* for the tables is verified — the 2006 book, which is
-//! local, names SP-3004 as the tabulation of this ODE — while the *numbers* are
+//! So the citation *chain* for the tables is verified — the 2006 book, on a page
+//! that was read, names SP-3004 as the tabulation of this ODE — while the *numbers* are
 //! not. This integration is therefore checked against the ODE's own analytic
 //! limits and two textbook inequalities (see [`self_check`]) and **not** against
 //! any independently tabulated value. That is recorded as the headline weakness

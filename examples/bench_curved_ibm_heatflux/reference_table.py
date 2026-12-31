@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate primary-source analytical reference tables for bench_curved_ibm_heatflux.
 
-Primary sources (the papers themselves were read, never a secondary list):
+Primary sources (read as text extracted from the papers, never from a secondary list):
   1. K. Kitamura, E. Shima, Y. Nakamura, and P. L. Roe (2010),
      "Evaluation of Euler Fluxes for Hypersonic Heating Computations",
      AIAA Journal 48(4):763-776, DOI 10.2514/1.41605, Sec. IV (pp. 770-773):

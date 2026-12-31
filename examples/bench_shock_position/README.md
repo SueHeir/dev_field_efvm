@@ -476,9 +476,9 @@ The paper's finding to gate against (lines 1702–1708): only AUSM and AUSMPW
 HLLE, van Leer and Hänel were smooth but **underpredicted**. With this tier
 shipping HLLC and Rusanov, an underprediction is the expected outcome, and the
 measurement that matters is how it converges with `Re_cell` over the goal's
-`0.5 – 10` range — which on a Cartesian immersed boundary is exactly the risk the
-Chief-of-Staff review flags from Gnoffo & White 2004: *"stagnation heating is
-very sensitive to algorithm options and to grid alignment; Cartesian immersed
+`0.5 – 10` range — which on a Cartesian immersed boundary is exactly the risk
+that a literature review of 2026-12-05 flags from Gnoffo & White 2004:
+*"stagnation heating is very sensitive to algorithm options and to grid alignment; Cartesian immersed
 boundaries are our version of that risk, so wall-heating convergence must be
 shown, not assumed."*
 
