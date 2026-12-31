@@ -33,12 +33,11 @@ evidence = "json"
 result = '''{verdict} — `lambda_diff * Pr` constant to {g1:~.3e} (band {g1.band:g}); conduction off gives exactly {g2factor:.15f} = 4/3, rel {g2:~.1e} (band {g2.band:g}); structured, generic and hand-assembled `dt` agree to {g3:~.3e} (band {g3.band:g}); the legacy->corrected factor is {g4m:.12f} against `max(4/3, gamma/Pr)` = {g4e:.12f}, rel {g4:~.3e} (band {g4.band:g}), moving `dt` at Pr = 0.72 from {dtold:~.4e} s to {dtnew:~.4e} s — i.e. the pre-change estimate was optimistic, which is the unsafe direction'''
 
 [row.verdict]
-kind = "json"
 file = "results_gate.json"
 path = "verdict"
-equals = "PASS"
 pass = "**PASS**"
 fail = "**FAIL**"
+withheld = 0
 
 [row.value.g1]
 file = "results_gate.json"

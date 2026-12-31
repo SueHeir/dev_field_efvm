@@ -813,10 +813,10 @@ cargo run --release -p dev_field_efvm --example bench_amr_interface_order \
 and every band it prints out of the committed `out/json/results.json`, and
 derives its verdict word from that same file instead of declaring it — so the row
 cannot be turned green by editing a table. Since 2026-12-05 the verdict is
-`kind = "json"` on `declared_fail_contract.reproduced_exactly`, printing
+read from `declared_fail_contract.reproduced_exactly`, printing
 **`DECLARED FAIL, reproduced (not passed)`** when it is `true` and
-**`DECLARED FAIL, NOT reproduced`** when it is `false`; it was `kind = "bands"`
-(all six gated orders in band ⇒ PASS) before that. The change makes the row
+**`DECLARED FAIL, NOT reproduced`** when it is `false`; it was all
+six gated orders in band ⇒ PASS before that. The change makes the row
 *stricter*, not looser: the old word was plain `FAIL`, which said nothing about
 whether the recorded result still held, whereas the contract flag is false if a
 `muscl_mc` ladder regresses (a key appears), false if a `first_order` ladder

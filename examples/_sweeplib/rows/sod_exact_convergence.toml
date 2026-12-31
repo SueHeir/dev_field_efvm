@@ -13,10 +13,14 @@ result = '''{verdict}, both fluxes — HLLC L1 {hllc100:~.3e} / {hllc200:~.3e} /
 
 # The test exits non-zero when one of its assertions fails.
 [row.verdict]
-kind = "log"
 log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
 re = '''(?m)^test result: (ok|FAILED)\.'''
-equals = "ok"
+withheld = 0
+
+[row.gates.tests]
+file = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''^test result: \w+\. (?P<PASS>\d+) passed; (?P<FAIL>\d+) failed'''
+expect = 3
 
 [row.value.hllc100]
 log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"

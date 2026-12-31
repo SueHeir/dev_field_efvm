@@ -1404,11 +1404,8 @@ class TestIndexVerdicts(unittest.TestCase):
     """A row of VALIDATION.md follows the committed results: flip one, and it changes."""
 
     EXAMPLES = Path(__file__).resolve().parents[1]
-    # Rows whose verdict is typed, because no committed result could supply it.
-    TYPED = {
-        "poiseuille_channel": "a cargo test, commits no result",
-    }
-    OTHER = {"PASS": "FAIL", "FAIL": "PASS", True: False, False: True, "ok": "FAILED"}
+    # Rows whose verdict is typed, with the reason why no committed result supplies it.
+    TYPED = {}
 
     @classmethod
     def setUpClass(cls):
@@ -1442,23 +1439,6 @@ class TestIndexVerdicts(unittest.TestCase):
             self.registry._TEXT_CACHE[os.path.join(frag["_base"], name)] = content
         return self.registry.row_text(frag, row, self.manifest)[0]
 
-    def put(self, doc, path, new):
-        """Set the value at a registry path; `new` gets the old one."""
-        steps = [step for part in path.split(".")
-                 for step in re.findall(r"^[A-Za-z0-9_-]+|-?\d+(?=\])", part)]
-        steps = [int(x) if re.fullmatch(r"-?\d+", x) and i else x for i, x in enumerate(steps)]
-        for step in steps[:-1]:
-            doc = doc[step]
-        doc[steps[-1]] = new(doc[steps[-1]])
-
-    def other(self, old):
-        return self.OTHER.get(old, "flipped") if isinstance(old, (str, bool)) else "flipped"
-
-    def with_json(self, mid, name, change):
-        doc = json.loads((Path(self.rows[mid][0]["_base"]) / name).read_text())
-        change(doc)
-        return self.text(mid, json_files=[(name, doc)])
-
     def with_text(self, mid, spec, new):
         """Replace the captured group in a log."""
         content = (Path(self.rows[mid][0]["_base"]) / spec["log"]).read_text()
@@ -1467,94 +1447,235 @@ class TestIndexVerdicts(unittest.TestCase):
         self.assertNotEqual(out, content, spec)
         return self.text(mid, texts=[(spec["log"], out)])
 
-    def flips(self, mid):
-        """`(what, row text)` for each committed result that decides the verdict."""
-        frag, row = self.rows[mid]
-        base, verdict = Path(frag["_base"]), row.get("verdict", {})
-        if verdict.get("kind") == "json":
-            yield "verdict", self.with_json(
-                mid, verdict["file"], lambda d: self.put(d, verdict["path"], self.other))
-        if verdict.get("kind") == "log":
-            yield "verdict", self.with_text(mid, verdict, self.other)
-        for key, spec in row.get("check", {}).items():
-            if not spec.get("gated", True):
-                continue
-            if "log" in spec:
-                yield f"check {key}", self.with_text(mid, spec, lambda old: self.other(old))
-            else:
-                yield f"check {key}", self.with_json(
-                    mid, spec["file"], lambda d: self.put(d, spec["path"], self.other))
-        for key, spec in row.get("value", {}).items():
-            if not spec.get("gated", True):
-                continue
-            far = -1e30 if spec.get("cmp") == "ge" else 1e30
-            if "log" in spec:
-                yield f"value {key}", self.with_text(
-                    mid, spec, lambda old: "0" if far < 0 else "99999999")
-            else:
-                yield f"value {key}", self.with_json(
-                    mid, spec["file"], lambda d: self.put(d, spec["path"], lambda old: far))
-        for key in verdict.get("fail_counts", []):
-            spec = row.get("value", {}).get(key)
-            if spec and "log" in spec:
-                yield f"value {key}", self.with_text(mid, spec, lambda old: "0" if int(old) else "1")
-            elif spec:
-                yield f"value {key}", self.with_json(
-                    mid, spec["file"], lambda d: self.put(d, spec["path"], lambda old: 0 if old else 1))
-        for key, spec in row.get("agg", {}).items():
-            for field, old in (spec.get("where") or {}).items():
-                # An aggregate that counts nothing today (0 of 6 PASS) has nothing to flip.
-                if old in ("PASS", True) and self.registry.resolve_aggs(row, str(base), "")[key]:
-                    yield f"agg {key} {field}", self.with_json(
-                        mid, spec["file"], lambda d: self.fail_one(d, spec, field, old))
-        for key, spec in row.get("lines", {}).items():
-            word = next((w for w in ("PASS", "WITHHELD") if w in spec["re"]), None)
-            if word and "FAIL" not in spec["re"] and self.registry.resolve_lines(row, str(base), "")[key]:
-                name = spec.get("file") or next(
-                    str(p.relative_to(base)) for p in sorted(base.glob(spec["glob"]))
-                    if re.search(spec["re"], p.read_text(), re.M))
-                content = (base / name).read_text()
-                hit = re.search(spec["re"], content, re.M)
-                yield f"lines {key}", self.text(mid, texts=[(
-                    name, content[:hit.start()] + hit[0].replace(word, "FAIL") + content[hit.end():])])
-        for key, spec in row.get("count", {}).items():
-            if (spec.get("where") or {}).get("verdict") == "PASS":
-                name = next(str(p.relative_to(base)) for p in sorted(base.glob(spec["glob"]))
-                            if str(p.relative_to(base)) not in spec.get("exclude", [])
-                            and all(self.registry.dig(json.loads(p.read_text()), k, "") == v
-                                    for k, v in spec["where"].items()))
-                yield f"count {key}", self.with_json(
-                    mid, name, lambda d: d.__setitem__("verdict", "FAIL"))
-
-    def fail_one(self, doc, spec, field, old):
-        """Flip `field` in the first element that the aggregate counts."""
-        items = self.registry.dig(doc, spec["list"], "")
-        if field == ".":
-            items[next(k for k in items if items[k] == old)] = "FAIL"
-            return
-        items = list(items.values()) if isinstance(items, dict) else items
-        if "flatten" in spec:
-            items = [inner for it in items for inner in self.registry.dig(it, spec["flatten"], "")]
-        hit = next(it for it in items if all(it[k] == v for k, v in spec["where"].items()))
-        hit[field] = self.other(old)
-
     def test_only_the_listed_rows_have_a_typed_verdict(self):
-        typed = {mid for mid, (_, row) in self.rows.items()
-                 if row.get("verdict", {}).get("kind") == "declared"
-                 or not any(row.get(k) for k in ("verdict", "value", "check", "agg", "count", "lines"))}
+        typed = set()
+        for mid, (_, row) in self.rows.items():
+            if "text" in row.get("verdict", {"text": ""}):
+                typed.add(mid)
+            else:  # the word comes first, and nothing typed stands before it
+                self.assertRegex(row["result"], r"^\**\{verdict\}", mid)
         self.assertEqual(typed, set(self.TYPED))
 
-    def test_a_flipped_result_changes_its_row(self):
+    def test_every_row_that_reads_results_needs_the_rule(self):
+        frag, row = self.rows["wall_heatflux"]
+        for change in ({"verdict": None}, {"verdict": {}}, {"result": "**PASS** — {g.pass} PASS"},
+                       {"gates": {"g": {k: v for k, v in row["gates"]["g"].items() if k != "expect"}}}):
+            with self.subTest(change=change), self.assertRaises(self.registry.Fatal):
+                self.registry.row_text(frag, {**row, **change}, self.manifest)
+
+    # What may happen to one gate, as JSON and as text; "" removes it.
+    BROKEN = {"FAIL": "FAIL", "null": None, "NaN": float("nan"), "unknown word": "SKIPPED",
+              "WITHHELD": "WITHHELD", "gone": ""}
+
+    def word(self, frag, row):
+        """The verdict of a row, or None if the generator stops."""
+        real, said = self.registry.resolve_verdict, []
+
+        def spy(*args):
+            said.append(real(*args))
+            return said[-1]
+        with mock.patch.object(self.registry, "resolve_verdict", spy):
+            try:
+                self.registry.row_text(frag, row, self.manifest)
+            except self.registry.Fatal:
+                return None
+        return said[-1]
+
+    def copy_of(self, mid, d):
+        """The row on a copy of every file it reads; also those files."""
+        frag, row = self.rows[mid]
+        reg, caches = self.registry, (self.registry._JSON_CACHE, self.registry._TEXT_CACHE,
+                                      self.registry._PY_CACHE)
+        for cache in caches:
+            cache.clear()
+        reg.row_text(frag, row, self.manifest)
+        read = {Path(p) for cache in caches for p in cache}
+        for spec in [*row.get("gates", {}).values(), *row.get("count", {}).values()]:
+            read |= set(Path(frag["_base"]).glob(spec["glob"])) if "glob" in spec else set()
+        copies = []
+        for path in sorted(read):
+            copy = Path(d) / path.relative_to(reg.REPO)
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(path, copy)
+            copies.append(copy)
+        for cache in caches:
+            cache.clear()
+        base = Path(d) / Path(frag["_base"]).relative_to(reg.REPO)
+        return {**frag, "_base": str(base)}, row, copies
+
+    def places(self, base, row):
+        """`(name, file, change, status)` for each gate: `change(value)` breaks it."""
+        reg = self.registry
+        today = dict(reg.resolve_values(row, str(base), "")[1])
+        today.update(reg.resolve_checks(row, str(base), "")[1])
+        if "log" in row["verdict"]:
+            today["verdict"] = reg.status_of(reg.log_capture(str(base), row["verdict"], "re", ""))
+
+        def at(name, path, key):  # one value of a JSON
+            def change(value):
+                doc = json.loads((base / name).read_text())
+                steps = [int(x) if x.lstrip("-").isdigit() else x
+                         for x in re.findall(r"[^.\[\]]+", path)] + key
+                *way, last = steps
+                node = doc
+                for step in way:
+                    node = node[step]
+                if value == "":
+                    del node[last]
+                else:
+                    node[last] = value
+                return json.dumps(doc)
+            return change
+
+        def match(name, pattern, i, group=1):  # one match in a text
+            def change(value):
+                content = (base / name).read_text()
+                m = list(re.finditer(pattern, content, re.M))[i]
+                if value == "":
+                    return content[:m.start()] + content[m.end():]
+                return content[:m.start(group)] + str(value) + content[m.end(group):]
+            return change
+
+        verdict = row["verdict"]
+        named = [("verdict", verdict)] if "file" in verdict or "log" in verdict else []
+        for kind in ("value", "check"):
+            named += [(f"{kind} {k}", v) for k, v in row.get(kind, {}).items() if v.get("gated", True)]
+        for what, spec in named:
+            status = today.get(what.split()[-1])
+            if "log" in spec:
+                yield what, spec["log"], match(spec["log"], spec["re"], 0), status
+            else:
+                yield what, spec["file"], at(spec["file"], spec["path"], []), status
+        for key, spec in row.get("gates", {}).items():
+            names = [spec["file"]] if "file" in spec else [
+                n for n in (str(p.relative_to(base)) for p in sorted(base.glob(spec["glob"])))
+                if n not in spec.get("exclude", [])]
+            for name in names:
+                if "re" in spec:
+                    # With named groups they are numbers, see `counts` below.
+                    pattern = re.compile(spec["re"], re.M)
+                    found = list(pattern.finditer((base / name).read_text()))
+                    for group in pattern.groupindex or [1]:
+                        for i in range(len(found)):
+                            yield (f"gates {key} {name} {i} {group}", name,
+                                   match(name, spec["re"], i, group),
+                                   "FAIL" if pattern.groupindex else reg.status_of(found[i][group]))
+                elif "counts" in spec:
+                    for path in spec["counts"].values():
+                        # A word is not a number, so nothing here can say FAIL.
+                        yield f"gates {key} {path}", name, at(name, path, []), "FAIL"
+                elif "list" in spec:
+                    yield f"gates {key} as a whole", name, at(name, spec["list"], []), "FAIL"
+                    items = reg.dig(json.loads((base / name).read_text()), spec["list"], "")
+                    keys = list(items) if isinstance(items, dict) else range(len(items))
+                    keys = [k for k in keys if all(items[k][f] == v for f, v in spec.get("where", {}).items())]
+                    for k in keys:
+                        way = [k]
+                        if "flatten" in spec:
+                            if not items[k][spec["flatten"]]:
+                                continue
+                            way = [k, spec["flatten"], 0]
+                        if spec["status"] != ".":
+                            way.append(spec["status"])
+                        now = items
+                        for step in way:
+                            now = now[step]
+                        yield (f"gates {key} {k}", name, at(name, spec["list"], way),
+                               reg.status_of(now, spec.get("words")))
+                elif "status" in spec:
+                    now = reg.dig(json.loads((base / name).read_text()), spec["status"], "")
+                    yield (f"gates {key} {name}", name, at(name, spec["status"], []),
+                           reg.status_of(now, spec.get("words")))
+
+    def test_a_broken_result_never_keeps_the_word(self):
+        """Each gate of each row broken in each way, and each file missing or empty."""
+        seen = 0
         for mid in sorted(set(self.rows) - set(self.TYPED)):
-            shown, seen = self.text(mid), 0
-            word = shown.strip("*").split()[0].rstrip(",")
-            for what, flipped in self.flips(mid):
-                seen += 1
-                with self.subTest(row=mid, flipped=what):
-                    self.assertNotEqual(flipped, shown)
-                    if word == "PASS" and not what.endswith(" gated"):
-                        self.assertNotEqual(flipped.strip("*").split()[0].rstrip(","), "PASS")
-            self.assertGreater(seen, 0, f"{mid}: nothing to flip")
+            with tempfile.TemporaryDirectory() as d:
+                frag, row, files = self.copy_of(mid, d)
+                base, shown = Path(frag["_base"]), self.word(frag, row)
+                failing = shown == row["verdict"].get("fail", "FAIL")
+
+                def check(what, path, content):
+                    nonlocal seen
+                    seen += 1
+                    old = path.read_bytes()
+                    if content is None:
+                        path.unlink()
+                    else:
+                        path.write_text(content)
+                    for cache in (self.registry._JSON_CACHE, self.registry._TEXT_CACHE,
+                                  self.registry._PY_CACHE):
+                        cache.pop(str(path), None)
+                    said = self.word(frag, row)
+                    for cache in (self.registry._JSON_CACHE, self.registry._TEXT_CACHE,
+                                  self.registry._PY_CACHE):
+                        cache.pop(str(path), None)
+                    path.write_bytes(old)
+                    with self.subTest(row=mid, broken=what, said=said):
+                        if said is None:
+                            return
+                        if failing:  # a row that shows FAIL already may stay as it is
+                            self.assertRegex(said, "FAIL|INCOMPLETE")
+                        else:
+                            self.assertNotEqual(said, shown)
+                            if what.endswith("-> FAIL"):
+                                self.assertIn("FAIL", said)
+
+                for path in files:
+                    check(f"{path.name} missing", path, None)
+                    check(f"{path.name} empty", path, "")
+                    if path.suffix == ".json":
+                        check(f"{path.name} {{}}", path, "{}")
+                for place, name, change, status in self.places(base, row):
+                    for how, value in self.BROKEN.items():
+                        if how == status:  # it says so already
+                            continue
+                        content = change(value)
+                        if place.startswith("check") and how == "FAIL" and row["check"][
+                                place.split()[1]].get("equals") == "FAIL":
+                            content = change("PASS")
+                        check(f"{place} -> {how}", base / name, content)
+        self.assertGreater(seen, 9000)
+
+    def test_a_stored_number_of_failed_gates_is_a_fail(self):
+        for mid, (frag, row) in self.rows.items():
+            for spec in row.get("gates", {}).values():
+                if "counts" in spec and re.match(r"\**PASS", self.text(mid)):
+                    path = Path(frag["_base"]) / spec["file"]
+                    doc = json.loads(path.read_text())
+                    *way, last = spec["counts"].get("FAIL", "none").split(".")
+                    if last == "none":
+                        continue
+                    node = doc
+                    for step in way:
+                        node = node[step]
+                    node[last] = 5
+                    self.assertRegex(self.text(mid, json_files=[(spec["file"], doc)]), r"^\**FAIL", mid)
+
+    def test_a_gate_without_a_result_is_not_a_pass(self):
+        """The cases of the review of 2026-12-31."""
+        def change(mid, name, edit):
+            doc = json.loads((Path(self.rows[mid][0]["_base"]) / name).read_text())
+            edit(doc)
+            return self.text(mid, json_files=[(name, doc)])
+        shown = change("moving_ibm_nozzle", "out/summary.json",
+                       lambda d: d["gates"].update(galilean="MISSING"))
+        self.assertTrue(shown.startswith("**INCOMPLETE (6/7 gates, 0 FAIL)**"), shown[:60])
+        shown = change("turbulence_sst", "out/summary.json",
+                       lambda d: [g.update(status="WITHHELD") for g in d["gates"][1:]])
+        self.assertTrue(shown.startswith("**INCOMPLETE (1/15 gates, 0 FAIL, 14 WITHHELD)**"), shown[:60])
+
+    def test_deleted_result_files_are_missed(self):
+        frag, row = self.rows["verification_freestream_preservation"]
+        with tempfile.TemporaryDirectory() as d:
+            results = Path(d) / "results"
+            shutil.copytree(Path(frag["_base"]) / "results", results)
+            for path in sorted(results.glob("*.csv")):
+                if path.name not in ("conservation.csv", "conservation_negative_control.csv"):
+                    path.unlink()
+            text = self.registry.row_text({**frag, "_base": d}, row, self.manifest)[0]
+        self.assertTrue(text.startswith("INCOMPLETE"), text[:40])
 
     def test_a_printed_pass_does_not_outrank_a_value_outside_its_band(self):
         spec = self.rows["isentropic_vortex"][1]["value"]["order"]
@@ -1575,8 +1696,11 @@ class TestIndexVerdicts(unittest.TestCase):
             for point in doc["points"]:
                 point["verdict"] = "PASS"
             doc["points"][0]["verdict"], doc["n_withheld"] = "WITHHELD", 1
-        shown = self.with_json("bench_sedov_blast", "summary.json", change)
-        self.assertTrue(shown.startswith("**FAIL, some points WITHHELD** — 35 PASS / 0 FAIL / 1 WITHHELD"))
+        doc = json.loads((self.EXAMPLES / "bench_sedov_blast/summary.json").read_text())
+        change(doc)
+        shown = self.text("bench_sedov_blast", json_files=[("summary.json", doc)])
+        self.assertTrue(shown.startswith(
+            "**INCOMPLETE, some points WITHHELD** — 35 PASS / 0 FAIL / 1 WITHHELD"), shown[:80])
 
     def test_digests_that_differ_between_rank_counts_fail_the_row(self):
         row = self.rows["restart_determinism"][1]
@@ -1668,7 +1792,7 @@ class TestRecordedHosts(unittest.TestCase):
 
     def test_each_run_of_2026_12_31_names_its_label(self):
         logs = sorted((Path(__file__).resolve().parents[1]).glob("**/runs/*2026-12-31*.log"))
-        self.assertEqual(len(logs), 13)
+        self.assertEqual(len(logs), 14)
         for log in logs:
             self.assertEqual(set(self.in_file(log)), {"linux-x86_64"}, log)
 

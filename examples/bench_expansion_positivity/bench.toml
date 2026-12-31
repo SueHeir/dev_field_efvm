@@ -28,12 +28,19 @@ result = '''{verdict} — reproduces the defect `bench_prandtl_meyer` WITHHELD: 
 # restriction). The three stronger points, up to p1/p2 = 372.6, are run and recorded
 # rather than claimed.
 [row.verdict]
-kind = "log"
 log = "RESULTS.md"
 re = '''(?m)^\*\*Verdict: (PASS|FAIL)\*\*'''
-equals = "PASS"
 pass = "**PASS on the gated set; 3 stronger points recorded, not gated**"
 fail = "**FAIL**"
+withheld = 0
+ungraded = 3
+
+# The three non-physical runs are the recorded defect; `check.baseline_fails` gates one.
+[row.gates.runs]
+glob = "results/*.json"
+status = "run.stop_reason"
+words = { max_flow_through = "PASS", nonphysical = "N/A" }
+expect = 42
 
 # ── the reproduction gate: the defect, caught at the face ───────────────────
 [row.check.baseline_fails]

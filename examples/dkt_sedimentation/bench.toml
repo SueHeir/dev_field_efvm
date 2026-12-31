@@ -17,10 +17,9 @@ evidence = "json"
 result = '''{verdict} — draft {draft:.1f}% (gate {draft.band:.0f}%) with the trailing particle catching up; kiss {kiss:.2f} cells (gate {kiss.band:.1f}) at t.u_g/d {t:.2f}; tumble {tumble:.3f}d (gate {tumble.band:.2f}d) with overtake; max Mach {mach:.3f} (gate {mach.band:.2f}). Measured 2026-12-05 on macos-arm64-b in the viscous revalidation and reproduced on macos-arm64-a (62000/62000 steps, stop_reason = reached_t_out). Were 51.7 / 3.47 / 5.754 / 0.286 (2026-11-28); no threshold touched. TWO solver changes landed between — the full Newtonian momentum stress and the CFL unification — and neither re-run bisected between them, so the move is the pair's. Re-run a fifth time from a third worktree and a fresh upload (macos-arm64-b, aarch64-apple-darwin, release, 1370 s, exit 0): every gated number and every line of the trace reproduced, and the committed transcript was refreshed because main's status! instrumentation (ffdce09) had added two STATUS lines to this example's output after the log was captured -- 0 changed lines, 2 inserted. The committed log now carries stop_reason = reached_t_out and steps = 62000 itself, instead of citing the other goal's run for them. See [VISCOUS-REVALIDATION-2026-12-05.md](VISCOUS-REVALIDATION-2026-12-05.md).'''
 
 [row.verdict]
-kind = "log"
 log = "runs/2026-12-05-full-newtonian-stress.log"
 re = '''(?m)^VALIDATION: (PASS|FAIL)\b'''
-equals = "PASS"
+withheld = 0
 
 [row.value.draft]
 log = "runs/2026-12-05-full-newtonian-stress.log"

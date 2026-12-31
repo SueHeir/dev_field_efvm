@@ -222,7 +222,7 @@ checks = [
   "relative L2 of the velocity profile against the analytic parabola < 0.005",
   "NEGATIVE CONTROL: the same profile scored against a wrong viscosity (mu = 15 instead of 10) must exceed 10x that tolerance, so the metric genuinely resolves mu",
 ]
-measured = "relative L2 7.610e-4 (tol 0.005); wrong-mu control 3.661e-1 -> PASS"
+measured = "relative L2 7.611e-4 (tol 0.005); wrong-mu control 3.661e-1 -> PASS. CHANGED 2026-12-05 by the diffusive time-step correction (see bench_cfl_diffusive_limit): the test marches to a fixed time and now takes more, smaller steps. 7.610e-4 before. The check still passes and no band was touched. Run again 2026-12-31 on linux-x86_64 with the solver of cf4a7cdb, output committed in examples/_sweeplib/rows/runs/."
 weakness = "One steady, laminar, fully-developed 1-D profile. It gates the viscous term and the no-slip wall, not turbulence, entrance effects or 3-D wall geometry."
 
 [[validation]]

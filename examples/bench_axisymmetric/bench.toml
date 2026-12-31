@@ -14,12 +14,18 @@ label = '''[bench_axisymmetric](bench_axisymmetric/README.md) — gate 1'''
 col2 = '''that the r-z cylindrical metrics and the `p/r` hoop source preserve a uniform state to round-off, **including the axis row**, on two grids so that round-off is distinguishable from an O(dr) source error'''
 col3 = '''smoke, no p4est'''
 evidence = "json"
-result = '''{verdict} — all {n_cases:g} cases; worst E = {worst_e:.2e}, worst E_axis = {worst_axis:.2e} over {steps:g} SSP-RK3 steps vs band {worst_e.band:.1e}, and E does not grow under radial refinement'''
+result = '''{verdict} — all {cases.total} cases; worst E = {worst_e:.2e}, worst E_axis = {worst_axis:.2e} over {steps:g} SSP-RK3 steps vs band {worst_e.band:.1e}, and E does not grow under radial refinement'''
 
 [row.verdict]
-kind = "json"
 file = "out/freestream.json"
 path = "pass"
+withheld = 0
+
+[row.gates.cases]
+file = "out/freestream.json"
+list = "cases"
+status = "pass"
+expect = 16
 
 [row.value.worst_e]
 file = "out/freestream.json"
@@ -36,11 +42,6 @@ file = "out/freestream.json"
 path = "steps"
 gated = false
 
-[row.agg.n_cases]
-file = "out/freestream.json"
-list = "cases"
-op = "count"
-
 [[row]]
 manifest_id = "axisym_cone_taylor_maccoll"
 table = "validations"
@@ -51,9 +52,16 @@ evidence = "json"
 result = '''{verdict} — {completed:g}/{total_matrix:g} completed ({pass_count:g} PASS, {fail_count:g} FAIL, {withheld_total:g} WITHHELD on serial cost/cap). P1 surface pressure: PASS in {p1_pass:g}/{completed:g} (worst |E_p| = {worst_ep:.2f}% vs band {worst_ep.band:.0f}%). P2 shock angle: PASS in {p2_pass:g}/{completed:g} (band {m2_t10_n160_dbeta.band:g}°); M=2/10° nr=40 FAIL ({m2_t10_n40_dbeta:+.4f}°, spread {m2_t10_n40_spread:.4f}°) settles as a resolution effect, PASS at nr=80 ({m2_t10_n80_dbeta:+.4f}°) and nr=160 ({m2_t10_n160_dbeta:+.4f}°, spread {m2_t10_n160_spread:.4f}°) with band and cfd_diag locator unchanged. P3 observed order on L1_smooth: FAILS weak >= {p3_band:g} gate on {p3_fail_cols:g}/{p3_total_cols:g} columns. `--no-hoop` control pins hoop coefficient |λ−1| ≲ 1.3e-3 (p_surf/p∞ = {nh_m2:.3f} at M=2/20° nr=160, {nh_m4:.3f} at M=4/20° nr=40, {nh_m8:.3f} at M=8/30° nr=40). Weakness: reference ODE is self-checked only (Sims NASA SP-3004 was not read); serial-only solver withholds remaining M=8 nr=160 cases.'''
 
 [row.verdict]
-kind = "bands"
-pass = "**PASS on P1/P2 at finest completed grids (1 FAIL at M=2/10° nr=40; P3 FAILs weak >=0.8 gate on high-M columns)**"
+withheld = 2
+misses = 1
+declared = "**PASS on P1/P2 at finest completed grids (1 FAIL at M=2/10° nr=40; P3 FAILs weak >=0.8 gate on high-M columns)**"
+pass = "**PASS on P1/P2 at finest completed grids**"
 fail = "**FAIL**"
+
+[row.gates.matrix]
+file = "out/summary.json"
+counts = { PASS = "pass_count", FAIL = "fail_count", WITHHELD = "withheld_total" }
+expect = 27
 
 [row.value.worst_ep]
 file = "out/summary.json"

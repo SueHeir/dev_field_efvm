@@ -13,10 +13,14 @@ result = '''{verdict} — fitted order {order:.3f} (gate >= {order.band:.1f}), f
 
 # The test exits non-zero when one of its assertions fails.
 [row.verdict]
-kind = "log"
 log = "examples/_sweeplib/rows/runs/isentropic_vortex_muscl_convergence-2026-12-31.log"
 re = '''(?m)^test result: (ok|FAILED)\.'''
-equals = "ok"
+withheld = 0
+
+[row.gates.tests]
+file = "examples/_sweeplib/rows/runs/isentropic_vortex_muscl_convergence-2026-12-31.log"
+re = '''^test result: \w+\. (?P<PASS>\d+) passed; (?P<FAIL>\d+) failed'''
+expect = 1
 
 [row.value.order]
 log = "examples/_sweeplib/rows/runs/isentropic_vortex_muscl_convergence-2026-12-31.log"

@@ -11,28 +11,15 @@ col2 = '''experimental (Nonaka et al. 2000 Table 1; Lobb 1964) + analytical/empi
 col3 = '''full (21-case Mac mini + OpenMPI sweep)'''
 evidence = "transcript"
 transcript_note = "Transcribed from examples/bench_noneq_5sp_sphere_standoff/README.md (macos-arm64-a/macos-arm64-b aarch64-macos, release). The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
-result = '''**{verdict} ({n_pass} PASS, {n_fail} FAIL of {n_total} pre-declared gates)** — all 18/18 steady cases converged (l2_drho_rel <= 1.99e-6, bdry_mass_balance <= 2.07e-4); binary scaling, 3-level grid convergence, multi-species flux cross-check, and np=1/2/4 MPI invariance verified.'''
+result = '''**{verdict} ({g.pass} PASS, {g.fail} FAIL of {g.total} pre-declared gates)** — all 18/18 steady cases converged (l2_drho_rel <= 1.99e-6, bdry_mass_balance <= 2.07e-4); binary scaling, 3-level grid convergence, multi-species flux cross-check, and np=1/2/4 MPI invariance verified.'''
 
 [row.verdict]
-kind = "counts"
-fail_counts = ["n_fail"]
 pass = "PASS"
 fail = "FAIL recorded"
+withheld = 0
 
-[row.agg.n_pass]
+[row.gates.g]
 file = "out/summary.json"
 list = "gates"
-op = "count"
-where = { verdict = "PASS" }
-
-[row.agg.n_fail]
-file = "out/summary.json"
-list = "gates"
-op = "count"
-where = { verdict = "FAIL" }
-allow_empty = true
-
-[row.agg.n_total]
-file = "out/summary.json"
-list = "gates"
-op = "total"
+status = "verdict"
+expect = 16

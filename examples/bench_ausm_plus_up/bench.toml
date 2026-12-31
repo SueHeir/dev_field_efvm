@@ -53,7 +53,7 @@ label = '''[bench_ausm_plus_up](bench_ausm_plus_up/README.md)'''
 col2 = '''analytical (exact stationary Shu vortex; Sod/Toro exact Riemann) + analytical/qualitative-structure (Quirk 1992/94 duct + §2.4 carbuncle) + empirical correlation, reported not gated (Billig 1967)'''
 col3 = '''full (four arms, one process and one JSON per case, linux-x86_64 x86_64-linux; whole 67-case matrix also measured on the Mac minis (aarch64-apple-darwin), with the earlier no-slip cylinder wall, and all 112 verdicts agree)'''
 evidence = "json"
-result = '''{verdict} — AUSM⁺-up (Liou 2006, JCP 214:137–170, read from the primary) takes Kitamura grade 2 on all {n_cyl_ausm_pass} carbuncle-cylinder points (nose protrusion `P` = {p_ausm_m10:.2f} / {p_ausm_m20:.2f} cells at 40 cells/D, M∞ = 10 / 20, band {p_ausm_m10.band:.1f}) where HLLC in the same build on the same grids fails all {n_cyl_hllc_fail}, with a carbuncle at 40 cells/D ({p_hllc_m10:.2f} / {p_hllc_m20:.2f} cells). It FAILs Quirk's odd–even duct — `Dmax` {dmax_ausm:~.2e} against band {dmax_ausm.band:~.0e}, against HLLC's {dmax_hllc:~.2e} — and FAILs the low-Mach vortex at CFL 0.3, going non-physical on {n_vtx_ausm_nonphysical} of its {n_vtx_ausm} gated vortex cases; arm (D) locates that in a time-step constraint `CFL ≲ 2.8·f_a`, measured to bracket the prediction, not in a flux defect. Billig standoff reported for both fluxes and separates neither. The cylinder wall is free-slip since 2026-12-27. {n_cases} committed case records.'''
+result = '''{verdict} — AUSM⁺-up (Liou 2006, JCP 214:137–170, read from the primary) takes Kitamura grade 2 on all {cyl_ausm.pass} carbuncle-cylinder points (nose protrusion `P` = {p_ausm_m10:.2f} / {p_ausm_m20:.2f} cells at 40 cells/D, M∞ = 10 / 20, band {p_ausm_m10.band:.1f}) where HLLC in the same build on the same grids fails all {cyl_hllc.fail}, with a carbuncle at 40 cells/D ({p_hllc_m10:.2f} / {p_hllc_m20:.2f} cells). It FAILs Quirk's odd–even duct — `Dmax` {dmax_ausm:~.2e} against band {dmax_ausm.band:~.0e}, against HLLC's {dmax_hllc:~.2e} — and FAILs the low-Mach vortex at CFL 0.3, going non-physical on {vtx_ausm.fail} of its {vtx_ausm.total} gated vortex cases; arm (D) locates that in a time-step constraint `CFL ≲ 2.8·f_a`, measured to bracket the prediction, not in a flux defect. Billig standoff reported for both fluxes and separates neither. The cylinder wall is free-slip since 2026-12-27. {files.total} committed case records.'''
 
 # The recorded result is a deliberate mixture over four arms: the carbuncle-cylinder arm
 # PASSes all four gated points, the Quirk duct and the low-Mach vortex arm FAIL against
@@ -61,13 +61,37 @@ result = '''{verdict} — AUSM⁺-up (Liou 2006, JCP 214:137–170, read from th
 # sweep.py owns that aggregation; the index quotes the one word and derives every number
 # and count beside it.
 [row.verdict]
-kind = "counts"
-fail_counts = ["n_cyl_ausm_not_pass", "n_duct_not_pass", "n_vtx_ausm_nonphysical"]
-pass_counts = ["n_cyl_ausm_pass"]
-misses_are_declared = true
-pass = "PASS"
-mixed = "**MIXED, by design**"
-fail = "FAIL"
+withheld = 0
+misses = 16
+declared = "**MIXED, by design**"
+pass = "**PASS**"
+fail = "**FAIL**"
+
+# Arms with a verdict per file, then the vortex, whose failure is to go non-physical.
+[row.gates.cyl_ausm]
+glob = "out/json/cyl_ausm_*.json"
+status = "verdict"
+expect = 4
+
+[row.gates.cyl_hllc]
+glob = "out/json/cyl_hllc_*.json"
+status = "verdict"
+expect = 4
+
+[row.gates.duct]
+glob = "out/json/duct_*.json"
+status = "verdict"
+expect = 2
+
+[row.gates.vtx_ausm]
+glob = "out/json/vtx_ausm_*.json"
+status = "stop_reason"
+words = { t_final_reached = "PASS", nonphysical = "FAIL" }
+expect = 9
+
+[row.gates.files]
+glob = "out/json/*.json"
+expect = 75
 
 # ── arm (B): the merged carbuncle gate, bands inherited verbatim ──────────────
 
@@ -113,32 +137,7 @@ cmp = "le"
 # --plan` plus the 8 arm (C) sub-cell re-measurements, which are records of the
 # cylinder runs rather than runs of their own. Unfiltered on purpose -- "how
 # many case records does the tree carry" needs no file parsed.
-[row.count.n_cases]
-glob = "out/json/*.json"
-
-[row.count.n_cyl_ausm_pass]
-glob = "out/json/cyl_ausm_*.json"
-where = { verdict = "PASS" }
-
-[row.count.n_cyl_hllc_fail]
-glob = "out/json/cyl_hllc_*.json"
-where = { verdict = "FAIL" }
-
 # The vortex arm records no `verdict` field: its L1/L2/L3 verdicts are a
 # property of the 3x3 table, not of one case, so sweep.py --plot computes them
 # from the whole arm. What one case DOES record is whether it survived, which
 # is the L3 question and the reason L1 and L2 have no number at M <= 0.03.
-[row.count.n_vtx_ausm_nonphysical]
-glob = "out/json/vtx_ausm_*.json"
-where = { stop_reason = "nonphysical" }
-
-[row.count.n_vtx_ausm]
-glob = "out/json/vtx_ausm_*.json"
-
-[row.count.n_cyl_ausm_not_pass]
-glob = "out/json/cyl_ausm_*.json"
-where_not = { verdict = "PASS" }
-
-[row.count.n_duct_not_pass]
-glob = "out/json/duct_ausm.json"
-where_not = { verdict = "PASS" }

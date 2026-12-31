@@ -24,7 +24,7 @@ label = '''[bench_local_time_stepping](bench_local_time_stepping/README.md)'''
 col2 = '''local (per-cell CFL) time stepping reaches the same converged answer as global `dt`, faster on a stiff mesh, and is bitwise inert when off'''
 col3 = '''full (4 cases, one process, x86_64-linux, 2026-12-27; speedup from 2026-12-05)'''
 evidence = "json"
-result = '''{verdict} — wedge/billig/stiff agree to {g1_wedge:~.1e} / {g1_billig:~.1e} / {g1_stiff:~.1e} relative (band {g1_wedge.band:~.0e}); β identical to {beta_deg:~.1e}°, Δ/R to {standoff_diff:~.1e} ({beta_cells:~.1e} and {standoff_cells:~.1e} cells of front position, band {beta_cells.band:.2f}); exact steady solution to {exact_stiff:~.2e} (band {exact_stiff.band:~.0e}); ×{wall_stiff:.2f} wall clock on the stiff viscous mesh (band ×{wall_stiff.band:.1f}, measured 2026-12-05 with `4eafe63`, not measured again); plugin absent vs disabled {inert}; {residual_csvs} committed residual histories; those of 2026-12-05 were {byte_identical} over nine runs on aarch64 and x86_64. Wedge wall clock is only ×{wall_wedge:.2f} ({wedge_spread}) — reported, not gated, see README. {gates.in_band} of {gates.total} gated checks in band'''
+result = '''{verdict} — wedge/billig/stiff agree to {g1_wedge:~.1e} / {g1_billig:~.1e} / {g1_stiff:~.1e} relative (band {g1_wedge.band:~.0e}); β identical to {beta_deg:~.1e}°, Δ/R to {standoff_diff:~.1e} ({beta_cells:~.1e} and {standoff_cells:~.1e} cells of front position, band {beta_cells.band:.2f}); exact steady solution to {exact_stiff:~.2e} (band {exact_stiff.band:~.0e}); ×{wall_stiff:.2f} wall clock on the stiff viscous mesh (band ×{wall_stiff.band:.1f}, measured 2026-12-05 with `4eafe63`, not measured again); plugin absent vs disabled {inert}; {residuals.total} committed residual histories; those of 2026-12-05 were {byte_identical} over nine runs on aarch64 and x86_64. Wedge wall clock is only ×{wall_wedge:.2f} ({wedge_spread}) — reported, not gated, see README. {gates.in_band} of {gates.total} gated checks in band'''
 
 # G1 agreement, per case: the field difference between the global-dt and
 # local-dt marches, against the 1.0e-3 band printed on the same line.
@@ -109,8 +109,6 @@ fail_text = "NOT bitwise identical"
 
 # How many residual histories this benchmark actually committed, counted from
 # the tree rather than stated.
-[row.count.residual_csvs]
-glob = "data/*_residual.csv"
 
 # A claim about nine runs across three hosts cannot be derived from one tree;
 # it is checked to be present, byte for byte, in this benchmark's own committed
@@ -125,8 +123,15 @@ file = "README.md"
 text = "×0.86–×1.02 over nine runs"
 
 [row.verdict]
-kind = "log"
 log = "data/gate.log"
 re = '''OVERALL (PASS|FAIL|WITHHELD)'''
-equals = "PASS"
+withheld = 0
 
+[row.gates.residuals]
+glob = "data/*_residual.csv"
+expect = 9
+
+[row.gates.cases]
+file = "data/gate.log"
+re = '''^# (?:wedge|billig|stiff|timeaccurate) +(\S+)$'''
+expect = 4

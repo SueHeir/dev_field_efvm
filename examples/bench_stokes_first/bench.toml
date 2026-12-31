@@ -47,9 +47,15 @@ result = '''{verdict} — {n_checks_passed} gated checks. Spatial order {space_o
 # the template: this row carried the word "FAIL" as literal text while the
 # benchmark's own README said PASS, and a derived word cannot do that.
 [row.verdict]
-kind = "bands"
 pass = "**PASS**"
 fail = "**FAIL**"
+withheld = 0
+
+[row.gates.runs]
+glob = "out/json/*_ny*.json"
+status = "stop_reason"
+words = { complete = "PASS" }
+expect = 11
 
 [row.value.l2_finest]
 file = "out/json/profile_ny512.json"

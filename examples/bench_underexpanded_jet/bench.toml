@@ -11,29 +11,15 @@ col2 = '''empirical correlation (Ashkenas & Sherman 1966 Eq. 1 & Mach disk; Cris
 col3 = '''full (16-case uniform + p4est AMR sweep)'''
 evidence = "transcript"
 transcript_note = "Transcribed from examples/bench_underexpanded_jet/README.md and out/json/*.json. The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
-result = '''**{verdict} ({n_pass} PASS, {n_fail} FAIL, {n_na} N/A, {n_withheld} WITHHELD)** — uniform arm passes standoff & self-convergence at p0/pa=15/100/1000 (5000 n4 wall_cap); p4est AMR passes at 15 (0.68%) & 100 (0.97%) and loses positivity at 1000 & 5000.'''
+result = '''**{verdict} ({g.pass} PASS, {g.fail} FAIL, {g.na} N/A, {g.withheld} WITHHELD)** — uniform arm passes standoff & self-convergence at p0/pa=15/100/1000 (5000 n4 wall_cap); p4est AMR passes at 15 (0.68%) & 100 (0.97%) and loses positivity at 1000 & 5000.'''
 
 [row.verdict]
-kind = "counts"
-fail_counts = ["n_fail"]
 pass = "PASS"
 fail = "FAIL recorded"
+withheld = 2
+ungraded = 2
 
-[row.lines.n_pass]
+[row.gates.g]
 file = "out/report.md"
-re = '''^\* \*\*p0/pa = .* PASS *\*\*'''
-
-[row.lines.n_fail]
-file = "out/report.md"
-re = '''^\* \*\*p0/pa = .* FAIL *\*\*'''
-allow_empty = true
-
-[row.lines.n_na]
-file = "out/report.md"
-re = '''^\* \*\*p0/pa = .* N/A *\*\*'''
-allow_empty = true
-
-[row.lines.n_withheld]
-file = "out/report.md"
-re = '''^\* \*\*p0/pa = .* WITHHELD *\*\*'''
-allow_empty = true
+re = '''^\* \*\*p0/pa = +\d+ +\S+ +(.*?) *\*\*'''
+expect = 16

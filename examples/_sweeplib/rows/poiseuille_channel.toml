@@ -7,6 +7,23 @@ table = "validations"
 label = '''`crates/field_efvm_solver/tests/poiseuille_channel_validation.rs`'''
 col2 = '''analytical (plane Poiseuille)'''
 col3 = '''smoke'''
-evidence = "transcript"
-result = '''PASS — relative L2 7.610e-4 (tol 5e-3), wrong-mu control rejected'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+# The measured number in the row is read out of the committed run log.
+evidence = "json"
+result = '''{verdict} — relative L2 {l2:~.3e} (tol {l2.band:~.0e}), wrong-mu control rejected (**number moved** 2026-12-05 by the diffusive time-step correction, see [bench_cfl_diffusive_limit](bench_cfl_diffusive_limit/README.md); 7.610e-4 before, no band touched)'''
+
+# The test exits non-zero when one of its assertions fails.
+[row.verdict]
+log = "examples/_sweeplib/rows/runs/poiseuille_channel-2026-12-31.log"
+re = '''(?m)^test result: (ok|FAILED)\.'''
+withheld = 0
+
+[row.gates.tests]
+file = "examples/_sweeplib/rows/runs/poiseuille_channel-2026-12-31.log"
+re = '''^test result: \w+\. (?P<PASS>\d+) passed; (?P<FAIL>\d+) failed'''
+expect = 1
+
+[row.value.l2]
+log = "examples/_sweeplib/rows/runs/poiseuille_channel-2026-12-31.log"
+re = '''relative L2 \(true .*?= ([0-9.e-]+)'''
+band_re = '''relative L2 \(true .*\(tol ([0-9.e-]+)\)'''
+cmp = "le"

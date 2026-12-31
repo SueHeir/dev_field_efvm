@@ -11,35 +11,20 @@ col2 = '''reference-code (NASA TMR 2DZP CFL3D/FUN3D) + experimental/theoretical 
 col3 = '''full (15-gate Mac mini sweep)'''
 evidence = "transcript"
 transcript_note = "Transcribed from examples/bench_turbulence_sst/README.md. The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
-result = '''**{verdict} ({n_pass}/{n_total} gates, {n_fail} FAIL, {n_withheld} WITHHELD)** — Menter SST-Vm & SST-2003m, integrate-to-wall & Spalding wall-function treatments, MMS, Pope round-jet correction, and bit-for-bit laminar invariance.'''
+result = '''**{verdict} ({g.pass}/{g.total} gates, {g.fail} FAIL, {g.withheld} WITHHELD)** — Menter SST-Vm & SST-2003m, integrate-to-wall & Spalding wall-function treatments, MMS, Pope round-jet correction, and bit-for-bit laminar invariance.'''
 
 [row.verdict]
-kind = "counts"
-fail_counts = ["n_fail"]
 pass = "PASS"
 fail = "FAIL"
+withheld = 0
 
-[row.agg.n_pass]
+[row.gates.stored]
+file = "out/summary.json"
+counts = { PASS = "pass", FAIL = "fail", WITHHELD = "withheld" }
+expect = 15
+
+[row.gates.g]
 file = "out/summary.json"
 list = "gates"
-op = "count"
-where = { status = "PASS" }
-
-[row.agg.n_fail]
-file = "out/summary.json"
-list = "gates"
-op = "count"
-where = { status = "FAIL" }
-allow_empty = true
-
-[row.agg.n_withheld]
-file = "out/summary.json"
-list = "gates"
-op = "count"
-where = { status = "WITHHELD" }
-allow_empty = true
-
-[row.agg.n_total]
-file = "out/summary.json"
-list = "gates"
-op = "total"
+status = "status"
+expect = 15

@@ -18,10 +18,9 @@ evidence = "json"
 result = '''{verdict} — fitted order {order:.3f} (**number moved** 2026-12-05 by the exact-time landing; was 0.911, no band touched)'''
 
 [row.verdict]
-kind = "log"
 log = "runs/2026-12-31.log"
 re = '''(?m)^fitted order = .*→ (PASS|FAIL)$'''
-equals = "PASS"
+withheld = 0
 
 [row.value.order]
 log = "runs/2026-12-31.log"

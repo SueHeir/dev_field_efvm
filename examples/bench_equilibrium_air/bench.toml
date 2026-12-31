@@ -11,22 +11,18 @@ col2 = '''analytical + tabulated (NASA RP-1181 equilibrium-air EOS, M=4-15 Ranki
 col3 = '''full (standalone driver, linux-x86_64 x86_64-linux)'''
 # Every measured number in the row is read out of the committed run log.
 evidence = "json"
-result = '''**{verdict} ({gates_pass}/{gates_total} gates)** — NASA RP-1181 thermodynamic consistency, M=4-15 normal-shock Rankine-Hugoniot jumps, 1-D shock-tube positivity across HLLC/Rusanov/AUSM+-up, and viscous isothermal-wall heat flux.'''
+result = '''**{verdict} ({g.pass}/{g.total} gates)** — NASA RP-1181 thermodynamic consistency, M=4-15 normal-shock Rankine-Hugoniot jumps, 1-D shock-tube positivity across HLLC/Rusanov/AUSM+-up, and viscous isothermal-wall heat flux.'''
 
 [row.verdict]
-kind = "log"
-log = "runs/2026-12-31.log"
-re = '''(?m)^=== Result: (.+) PASS ===$'''
-equals = "9/9"
-fail_counts = ["gates_fail"]
+withheld = 0
 
-[row.lines.gates_pass]
+[row.gates.g]
 file = "runs/2026-12-31.log"
-re = '''^\[PASS\] G'''
-[row.lines.gates_fail]
+re = '''^\[(\w+)\] G'''
+expect = 9
+
+# The number of passed gates that the program counted itself.
+[row.gates.stored]
 file = "runs/2026-12-31.log"
-re = '''^\[FAIL\] G'''
-allow_empty = true
-[row.lines.gates_total]
-file = "runs/2026-12-31.log"
-re = '''^\[(PASS|FAIL)\] G'''
+re = '''^=== Result: (?P<PASS>\d+)/\d+ PASS ===$'''
+expect = 9

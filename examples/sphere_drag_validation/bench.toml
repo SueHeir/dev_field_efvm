@@ -17,10 +17,9 @@ evidence = "json"
 result = '''**{verdict}** — Cd {cd:.4f} vs {ref:.4f} ({err:.2f}%, band {err.band:.1f}%), ptp {ptp:.2f}% (steady gate {ptp.band:.1f}%); density residual {resid:.2f} orders, reported and NOT gated. Measured 2026-12-26, x86_64 Linux, with 13100 RK substeps instead of 9000; nothing re-banded. A study of gas crossing immersed curved walls is under way and may move this result. At 9000 substeps: {short} — Cd {short_cd:.4f} vs {short_ref:.4f} ({short_err:.2f}%, band {short_err.band:.1f}%), ptp {short_ptp:.2f}% (steady gate {short_ptp.band:.1f}%); density residual {short_resid:.2f} orders, reported and NOT gated. Measured 2026-12-25, x86_64 Linux. Since `995ab9be` corrected the diffusive time step, a fixed number of substeps covers less physical time. Before it: {old} — Cd {old_cd:.4f} vs {old_ref:.4f} ({old_err:.2f}%, band {old_err.band:.1f}%), ptp {old_ptp:.2f}% (steady gate {old_ptp.band:.1f}%); density residual {old_resid:.2f} orders, reported and NOT gated. Measured 2026-12-05 under the full Newtonian momentum stress, aarch64 macOS, and reproduced byte-for-byte twice since. Previously recorded: Cd 2.5402 (2.66%), ptp 2.65% — same reference, same bands, nothing re-banded. The 0.04% move is one sixtieth of this gate's own plateau ripple, i.e. BELOW what this case can resolve, so it is not evidence that the operator change is invisible. Re-run a fourth time from a third worktree and a fresh upload (aarch64 macOS, aarch64-apple-darwin, release, 2902 s, exit 0) and the committed transcript reproduced BYTE-FOR-BYTE, every step of the Cd trace included, with nothing on stderr. See [VISCOUS-REVALIDATION-2026-12-05.md](VISCOUS-REVALIDATION-2026-12-05.md).'''
 
 [row.verdict]
-kind = "log"
 log = "runs/2026-12-26-13100-substeps.log"
 re = '''(?m)^VALIDATION: (PASS|FAIL)\b'''
-equals = "PASS"
+withheld = 0
 
 [row.value.cd]
 log = "runs/2026-12-26-13100-substeps.log"

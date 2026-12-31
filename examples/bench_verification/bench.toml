@@ -19,23 +19,21 @@ result = '''{verdict} — drift 1.634e-16 (one ulp), mass/energy 2.0e-13 / 6.1e-
 transcript_note = '''The verdict is read from results/*.csv, and the negative control has to fail. The other numbers are transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date.'''
 
 [row.verdict]
-kind = "counts"
-fail_counts = ["n_fail"]
 pass = "PASS"
 fail = "FAIL"
+withheld = 0
+ungraded = 73
 
-[row.lines.n_pass]
+[row.gates.rows]
 glob = "results/*.csv"
-exclude = ["results/conservation_negative_control.csv"]
-exclude_reason = "the control has to fail; see row.check.control"
-re = ''',PASS$'''
+exclude = ["results/conservation_negative_control.csv", "results/vortex_summary_np1.csv", "results/vortex_summary_np2.csv", "results/vortex_summary_np4.csv"]
+exclude_reason = "the control has to fail, see row.check.control; the summaries have no status"
+re = '''^(?!gate,case,).*,([^,\n]*)$'''
+expect = 175
 
-[row.lines.n_fail]
+[row.gates.files]
 glob = "results/*.csv"
-exclude = ["results/conservation_negative_control.csv"]
-exclude_reason = "the control has to fail; see row.check.control"
-re = ''',FAIL$'''
-allow_empty = true
+expect = 12
 
 [row.check.control]
 log = "results/conservation_negative_control.csv"

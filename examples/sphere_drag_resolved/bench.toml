@@ -17,10 +17,9 @@ evidence = "json"
 result = '''{verdict} — {volume:.2f}% / {uniform:~.1e} / {buoyancy:.2f}%, byte-identical before and after the 2026-12-05 full-Newtonian-stress change. That is a statement about COVERAGE, not safety: this case runs no flow solve, never calls assemble_viscous, and so gives the viscous operator none. See [VISCOUS-REVALIDATION-2026-12-05.md](VISCOUS-REVALIDATION-2026-12-05.md).'''
 
 [row.verdict]
-kind = "log"
 log = "runs/2026-12-05-full-newtonian-stress.log"
 re = '''(?m)^VALIDATION: (PASS|FAIL)\b'''
-equals = "PASS"
+withheld = 0
 
 [row.value.volume]
 log = "runs/2026-12-05-full-newtonian-stress.log"

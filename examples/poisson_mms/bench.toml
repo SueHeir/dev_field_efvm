@@ -18,10 +18,9 @@ evidence = "json"
 result = '''{verdict} — order {order:.3f}, finest L2 {finest:~.3e}'''
 
 [row.verdict]
-kind = "log"
 log = "runs/2026-12-31.log"
 re = '''(?m)^fitted order = .*-> (PASS|FAIL)$'''
-equals = "PASS"
+withheld = 0
 
 [row.value.order]
 log = "runs/2026-12-31.log"

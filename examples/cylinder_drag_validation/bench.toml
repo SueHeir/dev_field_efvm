@@ -17,10 +17,9 @@ evidence = "json"
 result = '''{verdict} — Cd {cd:.4f} vs {ref:.4f} ({err:.2f}%, band {err.band:.1f}%), ptp {ptp:.2f}% (steady gate {ptp.band:.1f}%); Cl diagnostic {cl:.4f} vs {cl_ref:.4f} and density residual {resid:.2f} orders, both reported and NOT gated. Measured 2026-12-05 under the full Newtonian momentum stress, macos-arm64-b, and reproduced byte-for-byte on a later tree. Previously recorded: Cd 5.6312 (0.93%), ptp 0.19%, residual 1.88 orders — same reference, same bands, nothing re-banded, and the error moved AWAY from the benchmark. See [VISCOUS-REVALIDATION-2026-12-05.md](VISCOUS-REVALIDATION-2026-12-05.md).'''
 
 [row.verdict]
-kind = "log"
 log = "runs/2026-12-05-full-newtonian-stress.log"
 re = '''(?m)^VALIDATION: (PASS|FAIL)\b'''
-equals = "PASS"
+withheld = 0
 
 [row.value.cd]
 log = "runs/2026-12-05-full-newtonian-stress.log"

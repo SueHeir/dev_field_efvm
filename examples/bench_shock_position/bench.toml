@@ -27,11 +27,16 @@ result = '''{verdict} — (a) 1-D steady shock: {n_pass_a:.0f}/{n_cells_a:.0f} m
 # first-order column, both diagnosed in the README. sweep.py owns that aggregation; the
 # index quotes it and reads every count from summary.json.
 [row.verdict]
-kind = "counts"
-fail_counts = ["n_not_pass_total"]
-misses_are_declared = true
 pass = "PASS"
-fail = "**FAIL recorded, by design**"
+withheld = 0
+misses = 36
+declared = "**FAIL recorded, by design**"
+fail = "**FAIL**"
+
+[row.gates.totals]
+file = "out/json/summary.json"
+counts = { PASS = "totals.n_pass", FAIL = "totals.n_not_pass" }
+expect = 318
 
 # ── part (a) ────────────────────────────────────────────────────────────────
 
@@ -150,8 +155,3 @@ gated = false
 [row.quote.part_c_status_reason]
 file = "out/json/summary.json"
 text = "needs an isothermal / fixed-heat-flux viscous wall BC"
-
-[row.value.n_not_pass_total]
-file = "out/json/summary.json"
-path = "totals.n_not_pass"
-gated = false

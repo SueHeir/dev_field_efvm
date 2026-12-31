@@ -11,26 +11,27 @@ col2 = '''analytical (NASA/TP-2002-211556 thermally-perfect Riemann & normal sho
 col3 = '''full (standalone driver, linux-x86_64 x86_64-linux)'''
 # Every measured number in the row is read out of the committed run log.
 evidence = "json"
-result = '''**{verdict} ({gates_pass}/{gates_total} gates)** — 1-D shock tube L1_T={l1_t:.3f}% (<{l1_t.band:.1f}%), L1_p={l1_p:.3f}%, L1_rho={l1_rho:.3f}%, monotone N=100..400 refinement, HLLC/Rusanov/AUSM+-up positivity clean, M=6 normal shock err <= 0.001%.'''
+result = '''**{verdict} ({g.pass}/{g.total} gates)** — 1-D shock tube L1_T={l1_t:.3f}% (<{l1_t.band:.1f}%), L1_p={l1_p:.3f}%, L1_rho={l1_rho:.3f}%, monotone N=100..400 refinement, HLLC/Rusanov/AUSM+-up positivity clean, M=6 normal shock err <= 0.001%.'''
 
 [row.verdict]
-kind = "counts"
-fail_counts = ["gates_fail"]
+withheld = 0
 
-[row.lines.gates_pass]
+[row.gates.g]
 file = "runs/2026-12-31.log"
-re = '''^\[PASS\] G'''
-[row.lines.gates_fail]
+re = '''^\[(\w+)\] G'''
+expect = 9
+
+# The number of passed gates that the program counted itself.
+[row.gates.stored]
 file = "runs/2026-12-31.log"
-re = '''^\[FAIL\] G'''
-allow_empty = true
-[row.lines.gates_total]
+re = '''^ALL (?P<PASS>\d+) GATES PASSED\.$'''
+expect = 9
+
+# Not shown: the M=6 errors are at most the 0.001% that the row states.
+[row.gates.m6_errors]
 file = "runs/2026-12-31.log"
-re = '''^\[(PASS|FAIL)\] G'''
-# Not shown: the index stops if an M=6 error is above the 0.001% that the row states.
-[row.lines.m6_errors]
-file = "runs/2026-12-31.log"
-re = '''^\[(PASS|FAIL)\] G2a_.*err 0\.00[01]%.*err 0\.00[01]%.*err 0\.00[01]%'''
+re = '''^\[(\w+)\] G2a_.*err 0\.00[01]%.*err 0\.00[01]%.*err 0\.00[01]%'''
+expect = 1
 
 [row.value.l1_t]
 log = "runs/2026-12-31.log"

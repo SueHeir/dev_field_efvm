@@ -18,16 +18,12 @@ result = '''**{verdict}** — no grid study survives and the front carbuncles, a
 transcript_note = '''The verdict is read from data/summary.csv. The other numbers are transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. The manifest id is still `billig_standoff_m6` although the entry now covers M = 4, 6 and 8: validation/run.sh names that id in three places and tools/registry.py checks that every `run_by_run_sh = false` id appears there, so renaming it is a change to a shared file that this rung deliberately did not make.'''
 
 [row.verdict]
-kind = "counts"
-fail_counts = ["n_other"]
-pass = "WITHHELD at all three Mach numbers, no value reportable"
-fail = "a verdict other than WITHHELD at one Mach number or more"
+withheld = 3
+all_withheld = "WITHHELD at all three Mach numbers, no value reportable"
+pass = "a verdict other than WITHHELD at one Mach number or more"
 
-[row.lines.n_withheld]
+# One line per Mach number; the verdict is the field before the quoted reason.
+[row.gates.mach]
 file = "data/summary.csv"
-re = ''',WITHHELD,"'''
-
-[row.lines.n_other]
-file = "data/summary.csv"
-re = ''',(PASS|FAIL),"'''
-allow_empty = true
+re = '''^(?!host,)[^"\n]*,([^,"\n]*),"'''
+expect = 3

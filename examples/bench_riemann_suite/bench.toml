@@ -27,11 +27,36 @@ result = '''{verdict} (band defect, not widened) — {n_l1_fail} of {n_cases} ca
 # The gate's own recorded verdict, so a suite that starts passing turns this
 # row green without anyone editing this file.
 [row.verdict]
-kind = "json"
 file = "results.json"
 path = "verdict"
-equals = "PASS"
 fail = "**FAIL**"
+withheld = 0
+
+[row.gates.l1]
+file = "results.json"
+list = "cases"
+status = "l1_verdict"
+expect = 40
+
+[row.gates.positivity]
+file = "results.json"
+list = "cases"
+status = "positivity_verdict"
+expect = 40
+
+[row.gates.shocks]
+file = "results.json"
+list = "cases"
+flatten = "shocks"
+status = "verdict"
+expect = 40
+
+[row.gates.reached]
+file = "results.json"
+list = "cases"
+status = "stop_reason"
+words = { reached_t_out = "PASS" }
+expect = 40
 
 # ── the L1 FAIL: how many, on which scheme, and by how much ────────────────
 [row.agg.n_cases]

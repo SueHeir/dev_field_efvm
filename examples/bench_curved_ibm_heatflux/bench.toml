@@ -23,11 +23,28 @@ result = '''{verdict} — {n_gates_pass:.0f}/{n_gates_total:.0f} gates PASS ({n_
 # which does not hold at Re_r = 240: a separate body-fitted solution has an RMS of
 # 0.0955, above the band of 0.08. Every band was fixed before running and never changed.
 [row.verdict]
-kind = "counts"
-fail_counts = ["n_a_fail", "n_b_fail"]
-misses_are_declared = true
 pass = "PASS"
-fail = "**FAIL recorded, by design**"
+withheld = 0
+misses = 15
+declared = "**FAIL recorded, by design**"
+fail = "**FAIL**"
+
+[row.gates.stored]
+file = "out/json/summary.json"
+counts = { PASS = "n_gates_pass", FAIL = "n_gates_fail" }
+expect = 11
+
+[row.gates.arm_a]
+file = "out/json/summary.json"
+list = "arm_a.gates"
+status = "pass"
+expect = 5
+
+[row.gates.arm_b]
+file = "out/json/summary.json"
+list = "arm_b.gates"
+status = "pass"
+expect = 6
 
 [row.value.n_gates_pass]
 file = "out/json/summary.json"
@@ -118,17 +135,3 @@ file = "out/json/summary.json"
 path = "arm_b.gates.B5_shoulder_expansion_profile.measured.shoulder_q_rms"
 band = "arm_b.gates.B5_shoulder_expansion_profile.band.shoulder_q_rms"
 cmp = "le"
-
-[row.agg.n_a_fail]
-file = "out/json/summary.json"
-list = "arm_a.gates"
-op = "count"
-where = { pass = false }
-allow_empty = true
-
-[row.agg.n_b_fail]
-file = "out/json/summary.json"
-list = "arm_b.gates"
-op = "count"
-where = { pass = false }
-allow_empty = true

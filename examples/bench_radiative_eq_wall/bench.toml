@@ -11,35 +11,20 @@ col2 = '''exact radiative-equilibrium wall balance q_conv = eps * sigma * (T_w^4
 col3 = '''full (20 cases, x86_64-linux, 2026-12-27)'''
 evidence = "transcript"
 transcript_note = "Transcribed from examples/bench_radiative_eq_wall/README.md. The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
-result = '''**{verdict} ({n_pass}/{n_total} gates, {n_fail} FAIL, {n_withheld} WITHHELD)** — body-fitted RadiativeEquilibriumWall, RadiativeEquilibriumGhostCellIbmPlugin, adiabatic eps=0 limit, and grid convergence. Bit-identical to the record of 2026-12-07.'''
+result = '''**{verdict} ({g.pass}/{g.total} gates, {g.fail} FAIL, {g.withheld} WITHHELD)** — body-fitted RadiativeEquilibriumWall, RadiativeEquilibriumGhostCellIbmPlugin, adiabatic eps=0 limit, and grid convergence. Bit-identical to the record of 2026-12-07.'''
 
 [row.verdict]
-kind = "counts"
-fail_counts = ["n_fail"]
 pass = "PASS"
 fail = "FAIL"
+withheld = 0
 
-[row.agg.n_pass]
+[row.gates.stored]
+file = "out/gate_summary.json"
+counts = { PASS = "n_pass", FAIL = "n_fail", WITHHELD = "n_withheld" }
+expect = 69
+
+[row.gates.g]
 file = "out/gate_summary.json"
 list = "gates"
-op = "count"
-where = { verdict = "PASS" }
-
-[row.agg.n_fail]
-file = "out/gate_summary.json"
-list = "gates"
-op = "count"
-where = { verdict = "FAIL" }
-allow_empty = true
-
-[row.agg.n_withheld]
-file = "out/gate_summary.json"
-list = "gates"
-op = "count"
-where = { verdict = "WITHHELD" }
-allow_empty = true
-
-[row.agg.n_total]
-file = "out/gate_summary.json"
-list = "gates"
-op = "total"
+status = "verdict"
+expect = 69

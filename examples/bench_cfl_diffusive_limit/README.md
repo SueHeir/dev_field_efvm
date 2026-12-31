@@ -331,8 +331,8 @@ $BENCH_PYTHON -I examples/bench_cfl_diffusive_limit/sweep.py
 None of these is in scope here; each is a separate goal.
 
 1. **Re-run the rest of the viscous gate set and record the moves.**
-   `poiseuille_channel` now measures 7.611e-4 where its manifest line says
-   7.610e-4, and `cylinder_drag_re20`'s ptp is 0.28 % where its line says
+   `poiseuille_channel` now measures 7.611e-4 where its manifest line said
+   7.610e-4 (corrected 2026-12-31, with the run committed), and `cylinder_drag_re20`'s ptp is 0.28 % where its line says
    0.16 %; `sphere_drag_re20` and `dkt_sedimentation` are viscous, CFL-stepped
    and were **not** re-run here (≈50 min of Mac wall clock each). Editing
    another benchmark's recorded number is deliberately out of scope for this

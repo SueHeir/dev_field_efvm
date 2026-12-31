@@ -11,7 +11,7 @@
 # aggregate taking the WORSE of the two hosts. There is not one literal in this
 # fragment, and no `quote`: the band travels in the same file as the number it
 # bounds, so the row cannot show an order without showing what it was gated
-# against, and `[row.verdict] kind = "json"` takes the PASS/FAIL word from the
+# against, and `[row.verdict]` takes the PASS/FAIL word from the
 # gate's own `pass` field. If the viscous operator ever drifts out of the
 # declared band, this table goes red by itself.
 #
@@ -38,15 +38,30 @@ label = '''[bench_mms_viscous_operator](bench_mms_viscous_operator/README.md)'''
 col2 = '''closed-form analytic (the continuum Newtonian stress tensor and viscous energy flux, differentiated by hand: `div tau`, `div(tau.u)`, `div(kappa grad T)`; form as in Roy, Nelson, Smith & Ober, *Int. J. Numer. Meth. Fluids* **44**(6):599-620 (2004), Eqs. (9)-(10) = White, *Viscous Fluid Flow* 3rd ed. Eq. (2-29) under Stokes' hypothesis. Differentiated in `field.rs`, which never calls `cfd_solver`)'''
 col3 = '''full (4 cases x 2 variants, N = 8..128, both Macs)'''
 evidence = "json"
-result = '''{verdict} — {gates_pass} of {gates_total} order gates and {nonvac_pass:.0f} of {nonvac_total:.0f} non-vacuity checks, nothing WITHHELD. Over **every** gate the fitted order lies in [{order_lo:.3f}, {order_hi:.3f}] and the order from the two finest levels in [{pair_lo:.3f}, {pair_hi:.3f}] (bands {order_lo.band:g} and {pair_lo.band:g} about formal order 2); worst relative error at N = 128 is {worst_rel:~.2e} of the reference field's own L2. The shear work `div(tau.u)` is gated SEPARATELY from the total viscous energy flux, because at `mu = 0.25`, `T ~ 300 K` conduction is four orders larger: {tg_work:.3f} on the Taylor-Green case (live mixed derivatives, `tau` entirely off-diagonal) and {sut_work:.3f} on the stretched mesh with Sutherland `mu(T)`. The object measured is the shipped operator, not a copy: the reconstructed flux divergence is **bitwise** the `rhs` `cfd_solver::assemble_viscous` writes, at all {bitwise_cells:.0f} owned cells of the ladder ({bitwise_ok}). Non-vacuity: stretched meshes really stretch (worst min(y,z) spacing ratio {stretch:.3f}, need >= {stretch.band:g}), the closed-form algebra matches a 4th-order finite difference of itself to {selfcheck:~.1e} (tol {selfcheck.band:g}), the Taylor-Green plane-wave series equals its product form to {tgid:~.1e} (tol {tgid.band:g}), and no ladder point is round-off limited -- the smallest error/floor ratio anywhere is {floor:~.2e} against the declared {floor.band:g}x margin. Negative control C3 reproduces the historical defect (drop `tau.u` from the energy flux): `work` collapses to {c3_work:.4f} at relative error {c3_rel:.4f} while the **total** energy flux still PASSES at {c3_energy:.4f} — which is why the two are gated apart.'''
+result = '''{verdict} — {order.pass} of {order.total} order gates and {nonvac_pass:.0f} of {nonvac_total:.0f} non-vacuity checks, nothing WITHHELD. Over **every** gate the fitted order lies in [{order_lo:.3f}, {order_hi:.3f}] and the order from the two finest levels in [{pair_lo:.3f}, {pair_hi:.3f}] (bands {order_lo.band:g} and {pair_lo.band:g} about formal order 2); worst relative error at N = 128 is {worst_rel:~.2e} of the reference field's own L2. The shear work `div(tau.u)` is gated SEPARATELY from the total viscous energy flux, because at `mu = 0.25`, `T ~ 300 K` conduction is four orders larger: {tg_work:.3f} on the Taylor-Green case (live mixed derivatives, `tau` entirely off-diagonal) and {sut_work:.3f} on the stretched mesh with Sutherland `mu(T)`. The object measured is the shipped operator, not a copy: the reconstructed flux divergence is **bitwise** the `rhs` `cfd_solver::assemble_viscous` writes, at all {bitwise_cells:.0f} owned cells of the ladder ({bitwise_ok}). Non-vacuity: stretched meshes really stretch (worst min(y,z) spacing ratio {stretch:.3f}, need >= {stretch.band:g}), the closed-form algebra matches a 4th-order finite difference of itself to {selfcheck:~.1e} (tol {selfcheck.band:g}), the Taylor-Green plane-wave series equals its product form to {tgid:~.1e} (tol {tgid.band:g}), and no ladder point is round-off limited -- the smallest error/floor ratio anywhere is {floor:~.2e} against the declared {floor.band:g}x margin. Negative control C3 reproduces the historical defect (drop `tau.u` from the energy flux): `work` collapses to {c3_work:.4f} at relative error {c3_rel:.4f} while the **total** energy flux still PASSES at {c3_energy:.4f} — which is why the two are gated apart.'''
 
 [row.verdict]
-kind = "json"
 file = "results/gate.mac.json"
 path = "pass"
-fail_counts = ["gates_failed"]
 pass = "**PASS**"
 fail = "**FAIL**"
+withheld = 0
+
+[row.gates.order]
+file = "results/gate.mac.json"
+list = "gates"
+status = "pass"
+expect = 32
+
+[row.gates.tally]
+file = "results/gate.mac.json"
+counts = { PASS = "tally.pass", FAIL = "tally.fail", WITHHELD = "tally.withheld" }
+expect = 58
+
+[row.gates.nonvacuity]
+file = "results/gate.mac.json"
+counts = { PASS = "tally.nonvacuity_pass" }
+expect = 26
 
 # ── the worst order in each direction over all 32 gates ─────────────────────
 [row.value.order_lo]
@@ -95,24 +110,6 @@ field = "fitted_order"
 where = { case = "trig3d-stretched-sutherland", variant = "stencil", quantity = "work" }
 
 # ── the tally, counted over the committed gate list / taken from the gate ───
-[row.agg.gates_total]
-file = "results/gate.mac.json"
-list = "gates"
-op = "total"
-
-[row.agg.gates_failed]
-file = "results/gate.mac.json"
-list = "gates"
-op = "count"
-where_not = { pass = true }
-allow_empty = true
-
-[row.agg.gates_pass]
-file = "results/gate.mac.json"
-list = "gates"
-op = "count"
-where = { pass = true }
-
 [row.value.nonvac_total]
 file = "results/gate.mac.json"
 path = "tally.nonvacuity"

@@ -18,7 +18,7 @@ evidence = "json"
 result = '''{verdict} — {ghosts:.0f} ghost cells, {faces:.0f} C/F faces'''
 
 [row.verdict]
-kind = "bands"
+withheld = 0
 
 [row.value.ghosts]
 log = "runs/2026-12-31.log"

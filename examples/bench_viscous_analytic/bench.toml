@@ -18,7 +18,7 @@
 # per-gate ledger. If the README is revised and a literal goes, the generator
 # stops rather than keeping a stale number.
 #
-# The verdict is `kind = "bands"`: it is derived from the gated values in this
+# The verdict is derived from the gated values in this
 # row, so if the viscous flux ever drifts off mu*U/H this table goes red by
 # itself.
 
@@ -97,6 +97,12 @@ file = "README.md"
 text = "8.84e-12"
 
 [row.verdict]
-kind = "bands"
 pass = "**PASS**"
 fail = "**FAIL**"
+withheld = 0
+
+[row.gates.runs]
+glob = "out/json/*.json"
+status = "stop_reason"
+words = { complete = "PASS" }
+expect = 8

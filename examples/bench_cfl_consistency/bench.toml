@@ -22,9 +22,9 @@ evidence = "json"
 result = '''{verdict} — fitted order {uniform_order:.3f} (uniform) vs {forest_order:.3f} (forest), each in band 1.0 +/- {uniform_order.band:g} and both L1 ladders monotone; gap {order_gap:.3f} <= {order_gap.band:g}'''
 
 [row.verdict]
-kind = "json"
 file = "results.json"
 path = "gate2_order.pass"
+withheld = 0
 
 [row.value.uniform_order]
 file = "results.json"
@@ -60,9 +60,9 @@ result = '''{verdict} — worst relative difference {worst:.3e} (band {worst.ban
 # `results.json`; `sweep.py` cross-checks the two and refuses to plot if they
 # disagree.
 [row.verdict]
-kind = "json"
 file = "results_dt.json"
 path = "gate1_dt_consistency.pass"
+withheld = 0
 
 [row.value.worst]
 file = "results_dt.json"

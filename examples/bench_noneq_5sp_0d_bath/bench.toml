@@ -11,28 +11,22 @@ col2 = '''analytical (N01 Landau-Teller) + independent Gibbs free-energy minimiz
 col3 = '''full (18-gate Mac mini sweep)'''
 evidence = "transcript"
 transcript_note = "Transcribed from examples/bench_noneq_5sp_0d_bath/README.md and out/*.json (aarch64-macos, release). The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
-result = '''**{verdict} ({n_pass}/{n_total} gates, {n_fail} FAIL)** — N01 isothermal N2/O2 err <= 7.73e-7 (<=1e-5), ROS2/SDIRK2 order 2.002, PIE order 0.996, adiabatic energy drift 2.57e-16; N02 mass/element/energy drift <= 4.09e-14, strict positivity.'''
+result = '''**{verdict} ({g.pass}/{g.total} gates, {g.fail} FAIL)** — N01 isothermal N2/O2 err <= 7.73e-7 (<=1e-5), ROS2/SDIRK2 order 2.002, PIE order 0.996, adiabatic energy drift 2.57e-16; N02 mass/element/energy drift <= 4.09e-14, strict positivity.'''
 
 [row.verdict]
-kind = "counts"
-fail_counts = ["n_fail"]
+file = "out/summary.json"
+path = "overall"
 pass = "PASS"
 fail = "FAIL"
+withheld = 0
 
-[row.agg.n_pass]
+[row.gates.stored]
+file = "out/summary.json"
+counts = { PASS = "n_pass", FAIL = "n_fail" }
+expect = 18
+
+[row.gates.g]
 file = "out/summary.json"
 list = "gates"
-op = "count"
-where = { verdict = "PASS" }
-
-[row.agg.n_fail]
-file = "out/summary.json"
-list = "gates"
-op = "count"
-where = { verdict = "FAIL" }
-allow_empty = true
-
-[row.agg.n_total]
-file = "out/summary.json"
-list = "gates"
-op = "total"
+status = "verdict"
+expect = 18
