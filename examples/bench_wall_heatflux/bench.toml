@@ -95,7 +95,7 @@ path = "overall"
 [row.gates.stored]
 file = "out/json/gate_summary.json"
 counts = { PASS = "n_pass", FAIL = "n_fail", WITHHELD = "n_withheld" }
-expect = 46
+same_as = ["g"]
 
 [row.gates.g]
 file = "out/json/gate_summary.json"

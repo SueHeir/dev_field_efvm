@@ -21,7 +21,7 @@ withheld = 0
 [row.gates.stored]
 file = "out/gate_summary.json"
 counts = { PASS = "n_pass", FAIL = "n_fail", WITHHELD = "n_withheld" }
-expect = 69
+same_as = ["g"]
 
 [row.gates.g]
 file = "out/gate_summary.json"

@@ -18,15 +18,20 @@ file = "out/summary.json"
 path = "overall"
 withheld = 0
 pass = "{g.pass}/{g.total} PASS, {g.fail} FAIL ({g.withheld} WITHHELD)"
-fail = "{g.pass}/{g.total} PASS, {g.fail} FAIL ({g.withheld} WITHHELD)"
+declared = "{g.pass}/{g.total} PASS, {g.fail} FAIL ({g.withheld} WITHHELD)"
+
+[row.misses]
+g = ["base_L3_self_similar", "boundedness_and_convergence"]
+verdict = true
 
 [row.gates.stored]
 file = "out/summary.json"
 counts = { PASS = "n_pass", FAIL = "n_fail", WITHHELD = "n_withheld" }
-expect = 14
+same_as = ["g"]
 
 [row.gates.g]
 file = "out/summary.json"
 list = "gates"
+name = ["id"]
 status = "status"
 expect = 14

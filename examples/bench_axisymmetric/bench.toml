@@ -53,15 +53,27 @@ result = '''{verdict} — {completed:g}/{total_matrix:g} completed ({pass_count:
 
 [row.verdict]
 withheld = 2
-misses = 1
 declared = "**PASS on P1/P2 at finest completed grids (1 FAIL at M=2/10° nr=40; P3 FAILs weak >=0.8 gate on high-M columns)**"
 pass = "**PASS on P1/P2 at finest completed grids**"
-fail = "**FAIL**"
+
+[row.misses]
+cases = ["cone_m2_t10_n40"]
+
+[row.gates.cases]
+glob = "out/cone_*.json"
+status = "verdict"
+words = { "WITHHELD(wall_clock)" = "WITHHELD" }
+expect = 26
+
+[row.gates.not_run]
+file = "out/summary.json"
+counts = { WITHHELD = "withheld_not_run" }
+expect = 1
 
 [row.gates.matrix]
 file = "out/summary.json"
 counts = { PASS = "pass_count", FAIL = "fail_count", WITHHELD = "withheld_total" }
-expect = 27
+same_as = ["cases", "not_run"]
 
 [row.value.worst_ep]
 file = "out/summary.json"

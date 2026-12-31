@@ -29,18 +29,40 @@ result = '''{verdict} (band defect, not widened) — {n_l1_fail} of {n_cases} ca
 [row.verdict]
 file = "results.json"
 path = "verdict"
-fail = "**FAIL**"
+declared = "**FAIL**"
 withheld = 0
+
+[row.misses]
+l1 = [
+    "lax hllc1 100",
+    "lax hllc1 200",
+    "lax hllc1 400",
+    "lax hllc1 800",
+    "toro2_123 hllc1 100",
+    "toro2_123 hllc1 200",
+    "toro2_123 hllc1 400",
+    "toro3_strong_shock hllc1 100",
+    "toro3_strong_shock hllc1 200",
+    "toro3_strong_shock hllc1 400",
+    "toro3_strong_shock hllc1 800",
+    "toro4_two_shock hllc1 100",
+    "toro4_two_shock hllc1 200",
+    "toro4_two_shock hllc1 400",
+    "toro4_two_shock hllc1 800",
+]
+verdict = true
 
 [row.gates.l1]
 file = "results.json"
 list = "cases"
+name = ["test", "scheme", "n"]
 status = "l1_verdict"
 expect = 40
 
 [row.gates.positivity]
 file = "results.json"
 list = "cases"
+name = ["test", "scheme", "n"]
 status = "positivity_verdict"
 expect = 40
 
@@ -48,12 +70,14 @@ expect = 40
 file = "results.json"
 list = "cases"
 flatten = "shocks"
+name = ["test", "scheme", "n", "wave"]
 status = "verdict"
 expect = 40
 
 [row.gates.reached]
 file = "results.json"
 list = "cases"
+name = ["test", "scheme", "n"]
 status = "stop_reason"
 words = { reached_t_out = "PASS" }
 expect = 40

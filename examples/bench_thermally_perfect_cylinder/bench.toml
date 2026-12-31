@@ -15,8 +15,11 @@ result = '''**{verdict} ({g.pass} PASS, {g.fail} FAIL of {g.total} gates)** — 
 
 [row.verdict]
 pass = "PASS"
-fail = "FAIL recorded"
+declared = "FAIL recorded"
 withheld = 0
+
+[row.misses]
+g = ["G6_absolute_heatflux_fay_riddell_wieting"]
 
 [row.gates.g]
 file = "out/summary.json"

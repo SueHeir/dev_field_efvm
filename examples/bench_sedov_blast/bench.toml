@@ -45,10 +45,15 @@ result = '''**{verdict}, {held}** — {points.pass} PASS / {points.fail} FAIL / 
 # sweep.py scores every point and writes its verdicts to summary.json.
 [row.verdict]
 withheld = 0
+declared = "FAIL"
+
+[row.misses]
+points = ["G6 amr_n400 energy drift (worst of 4 gate times, at t=0.75)"]
 
 [row.gates.points]
 file = "summary.json"
 list = "points"
+name = ["gate", "subject"]
 status = "verdict"
 expect = 36
 

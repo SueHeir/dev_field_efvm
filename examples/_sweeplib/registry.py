@@ -797,28 +797,34 @@ def status_of(value, words: dict | None = None) -> str:
 
 
 def resolve_gates(row: dict, base: str, where: str) -> tuple[dict, list]:
-    """Every `[row.gates.<key>]`: the status of each gate in committed results.
+    """Every `[row.gates.<key>]`: the name and status of each gate in committed results.
 
     `file` or `glob` (with `exclude` as in `resolve_counts`) names the results, and one
-    of these finds the statuses in each file:
+    of these finds the gates in each file:
 
       * `list` + `status`: a list (or dict) of gates and the path of the status in each,
-        "." for a list of words; `flatten` and `where` as in `resolve_aggs`;
-      * `re`: every match is a gate and group 1 its status; with groups named PASS,
-        FAIL, WITHHELD or NA, each group is a number of gates;
-      * `counts`: the paths of such numbers in a JSON;
-      * `status` alone: one status per file;
+        "." for a list of words; `flatten` and `where` as in `resolve_aggs`. The name is
+        the key in a dict, or the fields in `name`;
+      * `re`: every match is a gate and group 1 its status, or the group `status`, with
+        the groups `name`, `name2`, ... as its name;
+      * `counts`: the paths of numbers of gates in a JSON, by status;
+      * a `re` with groups named PASS, FAIL, WITHHELD or NA: the same in a text;
+      * `status` alone: one status per file, which gives the name;
       * nothing: one gate per file, which is that the file is there and not empty.
 
     `words` translates words that are not in STATUS. `expect` is the number of gates.
+    `same_as` replaces it for numbers that count the gates of other blocks once more:
+    they add no gate, but they must agree.
+
     The row can show `<key>.pass`, `.fail`, `.withheld`, `.na` and `.total`. A file that
     is missing or cannot be read has no gates, so the number is not the expected one.
     """
-    out, gates = {}, []
+    blocks, gates = {}, []
     for key, spec in (row.get("gates") or {}).items():
         w = f"{where}: gates {key!r}"
-        if not isinstance(spec.get("expect"), int) or ("file" in spec) == ("glob" in spec):
-            raise Fatal(f"{w}: needs `expect` and one of `file` or `glob`")
+        if (isinstance(spec.get("expect"), int) == ("same_as" in spec)
+                or ("file" in spec) == ("glob" in spec)):
+            raise Fatal(f"{w}: needs one of `expect` or `same_as`, and one of `file` or `glob`")
         if spec.get("exclude") and not spec.get("exclude_reason"):
             raise Fatal(f"{w}: `exclude` needs an `exclude_reason`")
         names = [spec["file"]] if "file" in spec else [
@@ -827,59 +833,92 @@ def resolve_gates(row: dict, base: str, where: str) -> tuple[dict, list]:
             if n not in spec.get("exclude", [])]
         found = []
         for name in names:
+            stem = os.path.splitext(os.path.basename(name))[0]
             try:
-                found += file_gates(base, name, spec, w)
+                for gate, status in file_gates(base, name, spec, w):
+                    parts = [stem] if "glob" in spec else []
+                    found.append((" ".join(parts + ([gate] if gate else [])), status))
             except Fatal:
-                found.append("UNKNOWN")
-        for word in ("PASS", "FAIL", "WITHHELD", "N/A"):
-            out[f"{key}.{word.lower().replace('/', '')}"] = found.count(word)
-        out[f"{key}.total"] = len(found)
+                found.append((stem, "UNKNOWN"))
+        blocks[key] = found
+        if "same_as" in spec:
+            continue
+        gates += [(key, name, status) for name, status in found]
         if len(found) != spec["expect"]:
-            found.append("UNKNOWN")
-        gates += [(key, status) for status in found]
+            gates.append((key, "number of gates", "UNKNOWN"))
+    out = {}
+    for key, found in blocks.items():
+        said = [status for _, status in found]
+        for word in ("PASS", "FAIL", "WITHHELD", "N/A"):
+            out[f"{key}.{word.lower().replace('/', '')}"] = said.count(word)
+        out[f"{key}.total"] = len(said)
+    for key, spec in (row.get("gates") or {}).items():
+        if "same_as" not in spec:
+            continue
+        said = [status for _, status in blocks[key]]
+        real = [status for other in spec["same_as"] for _, status in blocks[other]]
+        if said.count("FAIL") > real.count("FAIL"):
+            gates.append((key, "number of failed gates", "FAIL"))
+        elif "UNKNOWN" in said or not said or any(
+                said.count(word) != real.count(word) for word in counted(spec)):
+            gates.append((key, "number of gates", "UNKNOWN"))
     return out, gates
 
 
-def file_gates(base: str, name: str, spec: dict, where: str) -> list[str]:
-    """The statuses that one result file holds for a `[row.gates.<key>]`."""
+def counted(spec: dict) -> set:
+    """The statuses for which a `[row.gates.<key>]` gives a number."""
+    return {status_of(word) for word in spec.get("counts") or re.compile(spec["re"]).groupindex}
+
+
+def file_gates(base: str, name: str, spec: dict, where: str) -> list[tuple[str, str]]:
+    """The name and status of the gates that one result file holds."""
     words = spec.get("words")
 
-    def several(counts: dict) -> list[str]:
+    def several(counts: dict) -> list[tuple[str, str]]:
         found = []
         for word, n in counts.items():
             if isinstance(n, str) and n.isdigit():
                 n = int(n)
             good = isinstance(n, int) and not isinstance(n, bool) and 0 <= n < 10**6
-            found += [status_of(word)] * n if good else ["UNKNOWN"]
+            found += [("", status_of(word))] * n if good else [("", "UNKNOWN")]
         return found
 
     if "re" in spec:
         text, pattern = read_text(base, name, where), re.compile(spec["re"], re.M)
-        if pattern.groupindex:
+        groups = pattern.groupindex
+        if groups and "status" not in groups:
             return [s for m in pattern.finditer(text) for s in several(m.groupdict())]
-        return [status_of(m[1], words) for m in pattern.finditer(text)]
+        return [(" ".join(" ".join(m[g] for g in groups if g != "status").split()),
+                 status_of(m["status" if groups else 1], words)) for m in pattern.finditer(text)]
     if not name.endswith(".json"):
-        return ["PASS" if read_text(base, name, where).strip() else "UNKNOWN"]
+        return [("", "PASS" if read_text(base, name, where).strip() else "UNKNOWN")]
     doc = read_json(base, name, where)
     if "counts" in spec:
         return several({word: dig(doc, path, where) for word, path in spec["counts"].items()})
     if "list" not in spec:
-        return [status_of(dig(doc, spec["status"], where), words) if "status" in spec
-                else "PASS" if doc else "UNKNOWN"]
-    items = dig(doc, spec["list"], where)
-    items = list(items.values()) if isinstance(items, dict) else items
-    if not isinstance(items, list):
-        raise Fatal(f"{where}: {spec['list']!r} is not a list")
+        return [("", status_of(dig(doc, spec["status"], where), words) if "status" in spec
+                 else "PASS" if doc else "UNKNOWN")]
+
+    def named(items) -> list:
+        if isinstance(items, dict):
+            return list(items.items())
+        if not isinstance(items, list):
+            raise Fatal(f"{where}: {spec['list']!r} is not a list")
+        return [(" ".join(str(it[f]) for f in spec.get("name", [])
+                          if isinstance(it, dict) and f in it), it) for it in items]
+
+    items = named(dig(doc, spec["list"], where))
     if "flatten" in spec:
-        items = [inner for it in items for inner in dig(it, spec["flatten"], where)]
+        items = [(f"{outer} {inner}".strip(), it) for outer, whole in items
+                 for inner, it in named(dig(whole, spec["flatten"], where))]
     found = []
-    for it in items:
+    for gate, it in items:
         try:
             if all(dig(it, k, where) == v for k, v in spec.get("where", {}).items()):
-                found.append(status_of(it if spec["status"] == "." else
-                                       dig(it, spec["status"], where), words))
+                found.append((gate, status_of(it if spec["status"] == "." else
+                                              dig(it, spec["status"], where), words)))
         except Fatal:
-            found.append("UNKNOWN")
+            found.append((gate, "UNKNOWN"))
     return found
 
 
@@ -926,14 +965,17 @@ def resolve_verdict(row: dict, base: str, gates: list, where: str) -> str:
     `log` + `re`):
 
       1. `fail` ("FAIL") if a gate failed or a gated value is outside its band or not
-         a number;
+         a number, unless the row declares that failure;
       2. else INCOMPLETE if a gate is missing, null or has an unknown status, or if more
          gates are WITHHELD than `withheld` declares, or not graded than `ungraded`;
       3. else the recorded word: `pass` ("PASS"), or `all_withheld` if no gate passed.
 
-    `misses` is for a benchmark whose result is that some gates fail: exactly that number
-    of failed gates is no reason for step 1, and the recorded word is `declared`. A value
-    that is not a number is never such a miss.
+    `[row.misses]` is for a benchmark whose result is that some gates fail. It names each
+    of them: `value`, `check` or the key of a `[row.gates.<key>]`, with the names of its
+    failed gates, and `verdict = true` if the stored overall verdict is a failure. If
+    exactly these fail, the recorded word is `declared`. With another failure, or with one
+    of these repaired and others left, it is `fail` ("FAIL, not as declared"). A value that
+    is not a number is never a declared miss.
 
     A file or number that the row's text itself needs is not a matter of the word: without
     it there is no row, and the generator stops.
@@ -951,24 +993,33 @@ def resolve_verdict(row: dict, base: str, gates: list, where: str) -> str:
     if not isinstance(spec.get("withheld"), int):
         raise Fatal(f"{where}: [row.verdict] needs `withheld`, the number of WITHHELD "
                     f"gates that is accepted")
-    if spec.get("misses") and not spec.get("declared"):
-        raise Fatal(f"{where}: `misses` needs the word `declared`")
-    found = [status for _, status in gates]
+    misses = {(source, name) for source, names in row.get("misses", {}).items()
+              for name in ([source] if names is True else names)}
+    if bool(misses) != ("declared" in spec):
+        raise Fatal(f"{where}: [row.misses] and the word `declared` need each other")
     if "file" in spec:
         doc = read_json(base, spec["file"], where)
-        found.append(status_of(dig(doc, spec["path"], f"{where}: verdict")))
+        gates = gates + [("verdict", "verdict", status_of(
+            dig(doc, spec["path"], f"{where}: verdict")))]
     elif "log" in spec:
-        found.append(status_of(log_capture(base, spec, "re", f"{where}: verdict")))
-    if not found:
+        gates = gates + [("verdict", "verdict", status_of(
+            log_capture(base, spec, "re", f"{where}: verdict")))]
+    if not gates:
         raise Fatal(f"{where}: the row reads no gate, so nothing supplies its verdict")
-    failed, passed = found.count("FAIL"), spec.get("pass", "PASS")
-    if "BROKEN" in found or failed and failed != spec.get("misses", 0):
-        return spec.get("fail", "FAIL")
+    found = [status for _, _, status in gates]
+    failures = [(source, name) for source, name, status in gates if status == "FAIL"]
+    passed = spec.get("pass", "PASS")
+    bold = "**{}**" if spec.get("declared", passed).startswith("**") else "{}"
+    fail = spec.get("fail", bold.format("FAIL, not as declared") if misses else "FAIL")
+    # Two gates of one name cannot be told apart, so a second one is no declared miss.
+    if ("BROKEN" in found or not misses.issuperset(failures)
+            or len(failures) != len(set(failures))):
+        return fail
     if ("UNKNOWN" in found or found.count("WITHHELD") > spec["withheld"]
             or found.count("N/A") > spec.get("ungraded", 0)):
-        return "**INCOMPLETE**" if passed.startswith("**") else "INCOMPLETE"
-    if failed:
-        return spec["declared"]
+        return bold.format("INCOMPLETE")
+    if failures:
+        return spec["declared"] if misses == set(failures) else fail
     if "PASS" not in found:
         return spec.get("all_withheld", "WITHHELD")
     return passed
@@ -1033,7 +1084,7 @@ def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
         values.update(checks)
         counts = resolve_counts(row, frag["_base"], where)
         counts.update(resolve_aggs(row, frag["_base"], where))
-        gate_counts, listed = resolve_gates(row, frag["_base"], where)
+        gate_counts, in_blocks = resolve_gates(row, frag["_base"], where)
         counts.update(gate_counts)
         counts.update(resolve_consts(row, frag["_base"], where))
         counts.update(resolve_quotes(row, frag["_base"], where))
@@ -1047,13 +1098,14 @@ def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
         # value explicitly marked `gated = false` that carries a band for
         # display -- bench_sedov_blast's per-level contour errors, whose band
         # gates their fitted ORDER and not each value.
+        listed = [("value", *gate) for gate in gates] + [("check", *gate) for gate in check_gates]
         gates += check_gates
         # Namespaced so they cannot collide with a fragment's own keys.
         values["gates.total"] = len(gates)
         values["gates.in_band"] = sum(1 for _, status in gates if status == "PASS")
         if "result" not in row:
             raise Fatal(f"{where}: evidence = \"json\" needs a `result` template")
-        verdict = resolve_verdict(row, frag["_base"], gates + listed, where)
+        verdict = resolve_verdict(row, frag["_base"], listed + in_blocks, where)
         values["verdict"] = render(verdict, values, where)
         return (render(row["result"], values, where),
                 evidence == "json" and not row.get("quote"))

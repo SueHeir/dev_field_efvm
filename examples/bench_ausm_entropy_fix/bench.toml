@@ -27,10 +27,29 @@ result = '''{verdict} -- Liou 2006 Eq. (30) is the right a_1/2 and it does not f
 # quotes it and derives the counts.
 [row.verdict]
 withheld = 0
-misses = 15
 declared = "**MIXED, by design -- and no band was moved**"
 pass = "**PASS**"
-fail = "**FAIL**"
+
+[row.misses]
+value = [
+    "err_mean",
+    "jump_eq28",
+    "dmax_eq30",
+    "dmax_mean",
+    "dmax_ctrl",
+]
+points = [
+    "inverse_eq28_n100",
+    "inverse_eq28_n200",
+    "inverse_eq28_n400",
+    "quirk_carbuncle_binary_ausm",
+    "quirk_eq28",
+    "quirk_eq30",
+    "quirk_mean",
+    "stationary_mean_n100",
+    "stationary_mean_n200",
+    "stationary_mean_n40",
+]
 
 [row.gates.points]
 glob = "out/json/*.json"

@@ -25,4 +25,4 @@ expect = 9
 [row.gates.stored]
 file = "runs/2026-12-31.log"
 re = '''^=== Result: (?P<PASS>\d+)/\d+ PASS ===$'''
-expect = 9
+same_as = ["g"]

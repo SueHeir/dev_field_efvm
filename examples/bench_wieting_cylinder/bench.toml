@@ -27,8 +27,20 @@ result = '''**{verdict} (Arm A {a.pass}/{a.total} PASS; Arm B {b.pass}/{b.total}
 # the curved cylinder shoulder. No pass bands were relaxed.
 [row.verdict]
 pass = "PASS"
-fail = "FAIL recorded"
+declared = "FAIL recorded"
 withheld = 0
+
+[row.misses]
+value = ["q_rms", "q_inc", "str_qrms"]
+a = ["G5_heatflux_profile_norm", "G6_stagnation_heatflux_abs_and_gci"]
+c = [
+    "G1_steadiness_and_symmetry",
+    "G2_pressure_profile_norm",
+    "G3_stagnation_pressure_abs",
+    "G4_pressure_grid_convergence",
+    "G5_heatflux_profile_norm",
+    "G6_stagnation_heatflux_abs_and_gci",
+]
 
 [row.gates.a]
 file = "out/summary.json"

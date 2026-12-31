@@ -56,7 +56,7 @@ expect = 32
 [row.gates.tally]
 file = "results/gate.mac.json"
 counts = { PASS = "tally.pass", FAIL = "tally.fail", WITHHELD = "tally.withheld" }
-expect = 58
+same_as = ["order", "nonvacuity"]
 
 [row.gates.nonvacuity]
 file = "results/gate.mac.json"

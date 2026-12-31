@@ -25,14 +25,23 @@ result = '''{verdict} — {n_gates_pass:.0f}/{n_gates_total:.0f} gates PASS ({n_
 [row.verdict]
 pass = "PASS"
 withheld = 0
-misses = 15
 declared = "**FAIL recorded, by design**"
-fail = "**FAIL**"
+
+[row.misses]
+value = [
+    "a_q0_err",
+    "a_re_cell",
+    "a_shq",
+    "b_srip",
+    "b_shp",
+]
+arm_a = ["A3_stagnation_heatflux_fr", "A4_klopfer_yee_re_cell", "A5_shoulder_expansion_and_ripple"]
+arm_b = ["B4_staircase_ripple", "B5_shoulder_expansion_profile"]
 
 [row.gates.stored]
 file = "out/json/summary.json"
 counts = { PASS = "n_gates_pass", FAIL = "n_gates_fail" }
-expect = 11
+same_as = ["arm_a", "arm_b"]
 
 [row.gates.arm_a]
 file = "out/json/summary.json"

@@ -62,10 +62,31 @@ result = '''{verdict} — AUSM⁺-up (Liou 2006, JCP 214:137–170, read from th
 # and count beside it.
 [row.verdict]
 withheld = 0
-misses = 16
 declared = "**MIXED, by design**"
 pass = "**PASS**"
-fail = "**FAIL**"
+
+[row.misses]
+value = [
+    "dmax_ausm",
+    "dmax_hllc",
+    "p_hllc_m10",
+    "p_hllc_m20",
+]
+cyl_hllc = [
+    "cyl_hllc_m10_n20",
+    "cyl_hllc_m10_n40",
+    "cyl_hllc_m20_n20",
+    "cyl_hllc_m20_n40",
+]
+duct = ["duct_ausm", "duct_hllc"]
+vtx_ausm = [
+    "vtx_ausm_m0.01_n160",
+    "vtx_ausm_m0.01_n40",
+    "vtx_ausm_m0.01_n80",
+    "vtx_ausm_m0.03_n160",
+    "vtx_ausm_m0.03_n40",
+    "vtx_ausm_m0.03_n80",
+]
 
 # Arms with a verdict per file, then the vortex, whose failure is to go non-physical.
 [row.gates.cyl_ausm]

@@ -15,10 +15,29 @@ result = '''**{verdict} ({g.pass} PASS, {g.fail} FAIL, {g.withheld} WITHHELD)** 
 
 [row.verdict]
 pass = "PASS"
-fail = "FAIL recorded"
+declared = "FAIL recorded"
 withheld = 0
+
+[row.misses]
+g = [
+    "G1",
+    "G2",
+    "G3-h10",
+    "G3-h08",
+    "G3-h05",
+    "G3-h04",
+    "G3-h03",
+    "G3-h02",
+    "G4-h10",
+    "G4-h02",
+]
 
 [row.gates.g]
 file = "out/report.md"
-re = '''^\*\*Summary:\*\* `(?P<PASS>\d+) PASS`, `(?P<FAIL>\d+) FAIL`, `(?P<WITHHELD>\d+) WITHHELD`'''
+re = '''^\| (?P<name>G\d[\w-]*) \|.*\| \*\*(?P<status>[^*|\n]*)\*\* \|$'''
 expect = 16
+
+[row.gates.summary]
+file = "out/report.md"
+re = '''^\*\*Summary:\*\* `(?P<PASS>\d+) PASS`, `(?P<FAIL>\d+) FAIL`, `(?P<WITHHELD>\d+) WITHHELD`'''
+same_as = ["g"]

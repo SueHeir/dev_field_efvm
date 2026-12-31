@@ -15,11 +15,14 @@ result = '''**{verdict} ({g.pass} PASS, {g.fail} FAIL, {g.na} N/A, {g.withheld} 
 
 [row.verdict]
 pass = "PASS"
-fail = "FAIL recorded"
+declared = "FAIL recorded"
 withheld = 2
 ungraded = 2
 
+[row.misses]
+g = ["p0/pa = 5000 standoff", "p0/pa = 5000 self-convergence", "p0/pa = 5000 mach-decay"]
+
 [row.gates.g]
 file = "out/report.md"
-re = '''^\* \*\*p0/pa = +\d+ +\S+ +(.*?) *\*\*'''
+re = '''^\* \*\*(?P<name>p0/pa = +\d+ +\S+) +(?P<status>.*?) *\*\*'''
 expect = 16

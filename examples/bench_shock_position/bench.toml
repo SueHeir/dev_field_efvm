@@ -29,14 +29,74 @@ result = '''{verdict} — (a) 1-D steady shock: {n_pass_a:.0f}/{n_cells_a:.0f} m
 [row.verdict]
 pass = "PASS"
 withheld = 0
-misses = 36
 declared = "**FAIL recorded, by design**"
-fail = "**FAIL**"
+
+[row.misses]
+value = ["dev_worst"]
+cells = [
+    "sp1d_hllc_mc 1.5,0",
+    "sp1d_hllc_mc 1.5,0.1",
+    "sp1d_hllc_mc 1.5,0.4",
+    "sp1d_hllc_mc 1.5,0.5",
+    "sp1d_hllc_mc 1.5,0.6",
+    "sp1d_hllc_mc 1.5,0.7",
+    "sp1d_hllc_mc 1.5,0.8",
+    "sp1d_hllc_mc 1.5,0.9",
+    "sp1d_rusanov_mc 1.5,0",
+    "sp1d_rusanov_mc 1.5,0.1",
+    "sp1d_rusanov_mc 1.5,0.2",
+    "sp1d_rusanov_mc 1.5,0.3",
+    "sp1d_rusanov_mc 1.5,0.4",
+    "sp1d_rusanov_mc 1.5,0.5",
+    "sp1d_rusanov_mc 1.5,0.6",
+    "sp1d_rusanov_mc 1.5,0.7",
+    "sp1d_rusanov_mc 1.5,0.8",
+    "sp1d_rusanov_mc 1.5,0.9",
+    "sp1d_rusanov_none 1.5,0",
+    "sp1d_rusanov_none 1.5,0.1",
+    "sp1d_rusanov_none 1.5,0.2",
+    "sp1d_rusanov_none 1.5,0.3",
+    "sp1d_rusanov_none 1.5,0.4",
+    "sp1d_rusanov_none 1.5,0.5",
+    "sp1d_rusanov_none 1.5,0.6",
+    "sp1d_rusanov_none 1.5,0.7",
+    "sp1d_rusanov_none 1.5,0.8",
+    "sp1d_rusanov_none 1.5,0.9",
+]
+kb1 = [
+    "hllc_m10",
+    "hllc_m20",
+    "hllc_m6",
+    "rusanov_m10",
+    "rusanov_m20",
+    "rusanov_m6",
+]
+kb2 = ["rusanov_m10 muscl_minmod"]
+
+[row.gates.cells]
+glob = "out/csv/sp1d_*.csv"
+exclude = ["out/csv/sp1d_hllc_none_primitive.csv", "out/csv/sp1d_rusanov_none_primitive.csv", "out/csv/sp1d_rusanov_none_m15_long.csv"]
+exclude_reason = "comparison runs outside the gated matrix"
+re = '''^(?!flux,)(?:[^,\n]*,){3}(?P<name>[^,\n]*,[^,\n]*),(?:[^,\n]*,){16}(?P<status>[^,\n]*),'''
+expect = 300
+
+[row.gates.kb1]
+file = "out/json/summary.json"
+list = "part_b.columns"
+status = "K_B1_pass"
+expect = 6
+
+[row.gates.kb2]
+file = "out/json/summary.json"
+list = "part_b.columns"
+flatten = "second_order"
+status = "K_B2_pass"
+expect = 12
 
 [row.gates.totals]
 file = "out/json/summary.json"
 counts = { PASS = "totals.n_pass", FAIL = "totals.n_not_pass" }
-expect = 318
+same_as = ["cells", "kb1", "kb2"]
 
 # ── part (a) ────────────────────────────────────────────────────────────────
 

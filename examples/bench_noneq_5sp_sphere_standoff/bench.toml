@@ -15,11 +15,20 @@ result = '''**{verdict} ({g.pass} PASS, {g.fail} FAIL of {g.total} pre-declared 
 
 [row.verdict]
 pass = "PASS"
-fail = "FAIL recorded"
+declared = "FAIL recorded"
 withheld = 0
+
+[row.misses]
+g = [
+    "G02_nonaka_3490_standoff",
+    "G03_nonaka_3850_standoff",
+    "G05_lobb_6000_standoff",
+    "G08_frozen_vs_billig_sphere",
+]
 
 [row.gates.g]
 file = "out/summary.json"
 list = "gates"
+name = ["id"]
 status = "verdict"
 expect = 16

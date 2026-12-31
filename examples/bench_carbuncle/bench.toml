@@ -27,9 +27,18 @@ result = '''{verdict} — Rusanov PASSes all {n_rusanov_pass} of its gated point
 [row.verdict]
 pass = "PASS"
 withheld = 0
-misses = 9
 declared = "**FAIL recorded, by design**"
-fail = "**FAIL**"
+
+[row.misses]
+value = ["dmax_hllc", "p_hllc_m10", "p_hllc_m20"]
+points = [
+    "cyl_hllc_m10_n20",
+    "cyl_hllc_m10_n40",
+    "cyl_hllc_m20_n20",
+    "cyl_hllc_m20_n40",
+    "quirk_hllc",
+    "quirk_muscl_hllc",
+]
 
 [row.gates.files]
 glob = "out/json/*.json"

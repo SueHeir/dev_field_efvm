@@ -16,9 +16,12 @@ result = '''**{verdict}** — mass, 3 momenta and total energy PASS at 1/2/4/8 r
 [row.verdict]
 withheld = 0
 pass = "{g.pass} PASS, {g.fail} FAIL of {g.total} gated rows"
-fail = "{g.pass} PASS, {g.fail} FAIL of {g.total} gated rows"
+declared = "{g.pass} PASS, {g.fail} FAIL of {g.total} gated rows"
+
+[row.misses]
+g = ["G3,n64/r1-r2,initial_mass"]
 
 [row.gates.g]
 file = "out/gates.csv"
-re = '''^(?!gate,case,).*,((?!DIAGNOSTIC$)[^,\n]*)$'''
+re = '''^(?!gate,case,)(?P<name>[^,\n]*,[^,\n]*,[^,\n]*),.*,(?P<status>(?!DIAGNOSTIC$)[^,\n]*)$'''
 expect = 158

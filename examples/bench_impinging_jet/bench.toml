@@ -15,16 +15,43 @@ result = '''**{verdict} — Euler: {euler.pass} PASS, {euler.fail} FAIL, {euler.
 
 [row.verdict]
 pass = "PASS"
-fail = "FAIL recorded"
+declared = "FAIL recorded"
 withheld = 10
 ungraded = 13
 
+[row.misses]
+euler = [
+    "G3_Pstag pr1.42_z10.00_n16",
+    "G2_Standoff pr3.57_z5.00_n16",
+    "G3_Pstag pr3.57_z10.00_n16",
+    "G4_Radial pr3.57_z7.32_n16",
+]
+rans = [
+    "G1_CF sst_pope_pr1.42_z1.96_n16",
+    "G1_CF sst_pope_pr1.42_z5.00_n16",
+    "G1_CF sst_pope_pr1.42_z7.32_n16",
+    "G3_Pstag sst_pope_pr3.57_z7.32_n16",
+    "G4_Radial sst_pope_pr3.57_z7.32_n16",
+    "G5_GridConv sst_pope_pr1.42_z1.96 (16 vs 24)",
+    "G5_GridConv sst_pope_pr3.57_z1.96 (16 vs 24)",
+]
+
 [row.gates.euler]
 file = "out/report.md"
-re = '''(?s)\A.*?\*\*Totals:\*\* (?P<PASS>\d+) PASS, (?P<FAIL>\d+) FAIL, (?P<NA>\d+) N/A, (?P<WITHHELD>\d+) WITHHELD'''
+re = '''^\| (?P<name>G\w+) \| `(?P<name2>pr[^`\n]+)` \|.*\| \*\*(?P<status>[^*|\n]*)\*\* \|$'''
 expect = 29
+
+[row.gates.euler_totals]
+file = "out/report.md"
+re = '''(?s)\A.*?\*\*Totals:\*\* (?P<PASS>\d+) PASS, (?P<FAIL>\d+) FAIL, (?P<NA>\d+) N/A, (?P<WITHHELD>\d+) WITHHELD'''
+same_as = ["euler"]
 
 [row.gates.rans]
 file = "out/report.md"
-re = '''(?s)\A.*\*\*Totals:\*\* (?P<PASS>\d+) PASS, (?P<FAIL>\d+) FAIL, (?P<NA>\d+) N/A, (?P<WITHHELD>\d+) WITHHELD'''
+re = '''^\| (?P<name>G\w+) \| `(?P<name2>sst_pope_pr[^`\n]+)` \|.*\| \*\*(?P<status>[^*|\n]*)\*\* \|$'''
 expect = 29
+
+[row.gates.rans_totals]
+file = "out/report.md"
+re = '''(?s)\A.*\*\*Totals:\*\* (?P<PASS>\d+) PASS, (?P<FAIL>\d+) FAIL, (?P<NA>\d+) N/A, (?P<WITHHELD>\d+) WITHHELD'''
+same_as = ["rans"]

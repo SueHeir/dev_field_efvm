@@ -25,7 +25,7 @@ expect = 9
 [row.gates.stored]
 file = "runs/2026-12-31.log"
 re = '''^ALL (?P<PASS>\d+) GATES PASSED\.$'''
-expect = 9
+same_as = ["g"]
 
 # Not shown: the M=6 errors are at most the 0.001% that the row states.
 [row.gates.m6_errors]

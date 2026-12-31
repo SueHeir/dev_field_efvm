@@ -63,14 +63,16 @@ result = '''{verdict} — {checks.pass} of {checks.total} checks PASS, no band w
 log = "data/gate.log"
 re = '''(?m)^OVERALL: (PASS|FAIL)\b'''
 withheld = 0
-misses = 2
 declared = "**FAIL recorded, by design**"
-fail = "**FAIL**"
+
+[row.misses]
+checks = ["G4"]
+verdict = true
 
 # The one failed check (G4) and the overall FAIL are the two declared misses.
 [row.gates.checks]
 file = "data/gate.log"
-re = '''^G\d +(\S+) '''
+re = '''^(?P<name>G\d) +(?P<status>\S+) '''
 expect = 9
 
 # ── the four gated scalars, each beside the band printed on its own line ─────

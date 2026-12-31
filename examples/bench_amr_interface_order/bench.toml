@@ -59,15 +59,19 @@ file = "out/json/results.json"
 path = "declared_fail_contract.reproduced_exactly"
 fail = "**DECLARED FAIL, NOT reproduced**"
 withheld = 0
-misses = 6
 declared = "**DECLARED FAIL, reproduced (not passed)**"
 pass = "**PASS**"
+
+[row.misses]
+value = ["fo_if", "fo_uf", "fo_uc"]
+ladders = ["first_order uniform_fine", "first_order uniform_coarse", "first_order interface"]
 
 # The three misses, as stored verdicts and as values against their bands: six.
 [row.gates.ladders]
 file = "out/json/results.json"
 list = "ladders"
 where = { gated = true }
+name = ["scheme", "config"]
 status = "verdict"
 expect = 6
 

@@ -1491,7 +1491,9 @@ class TestIndexVerdicts(unittest.TestCase):
         reg.row_text(frag, row, self.manifest)
         read = {Path(p) for cache in caches for p in cache}
         for spec in [*row.get("gates", {}).values(), *row.get("count", {}).values()]:
-            read |= set(Path(frag["_base"]).glob(spec["glob"])) if "glob" in spec else set()
+            if "glob" in spec:
+                base = Path(frag["_base"])
+                read |= set(base.glob(spec["glob"])) - {base / n for n in spec.get("exclude", [])}
         copies = []
         for path in sorted(read):
             copy = Path(d) / path.relative_to(reg.REPO)
@@ -1508,7 +1510,10 @@ class TestIndexVerdicts(unittest.TestCase):
         reg = self.registry
         today = dict(reg.resolve_values(row, str(base), "")[1])
         today.update(reg.resolve_checks(row, str(base), "")[1])
-        if "log" in row["verdict"]:
+        if "file" in row["verdict"]:
+            doc = json.loads((base / row["verdict"]["file"]).read_text())
+            today["verdict"] = reg.status_of(reg.dig(doc, row["verdict"]["path"], ""))
+        elif "log" in row["verdict"]:
             today["verdict"] = reg.status_of(reg.log_capture(str(base), row["verdict"], "re", ""))
 
         def at(name, path, key):  # one value of a JSON
@@ -1555,11 +1560,12 @@ class TestIndexVerdicts(unittest.TestCase):
                     # With named groups they are numbers, see `counts` below.
                     pattern = re.compile(spec["re"], re.M)
                     found = list(pattern.finditer((base / name).read_text()))
-                    for group in pattern.groupindex or [1]:
+                    numbers = "status" not in pattern.groupindex and pattern.groupindex
+                    for group in numbers or ["status" if pattern.groupindex else 1]:
                         for i in range(len(found)):
                             yield (f"gates {key} {name} {i} {group}", name,
                                    match(name, spec["re"], i, group),
-                                   "FAIL" if pattern.groupindex else reg.status_of(found[i][group]))
+                                   "FAIL" if numbers else reg.status_of(found[i][group]))
                 elif "counts" in spec:
                     for path in spec["counts"].values():
                         # A word is not a number, so nothing here can say FAIL.
@@ -1569,12 +1575,13 @@ class TestIndexVerdicts(unittest.TestCase):
                     items = reg.dig(json.loads((base / name).read_text()), spec["list"], "")
                     keys = list(items) if isinstance(items, dict) else range(len(items))
                     keys = [k for k in keys if all(items[k][f] == v for f, v in spec.get("where", {}).items())]
-                    for k in keys:
-                        way = [k]
-                        if "flatten" in spec:
-                            if not items[k][spec["flatten"]]:
-                                continue
-                            way = [k, spec["flatten"], 0]
+                    ways = [[k] for k in keys]
+                    if "flatten" in spec:
+                        inner = {k: items[k][spec["flatten"]] for k in keys}
+                        ways = [[k, spec["flatten"], i] for k in keys for i in
+                                (inner[k] if isinstance(inner[k], dict) else range(len(inner[k])))]
+                    for way in ways:
+                        k = " ".join(map(str, way))
                         if spec["status"] != ".":
                             way.append(spec["status"])
                         now = items
@@ -1594,7 +1601,6 @@ class TestIndexVerdicts(unittest.TestCase):
             with tempfile.TemporaryDirectory() as d:
                 frag, row, files = self.copy_of(mid, d)
                 base, shown = Path(frag["_base"]), self.word(frag, row)
-                failing = shown == row["verdict"].get("fail", "FAIL")
 
                 def check(what, path, content):
                     nonlocal seen
@@ -1615,12 +1621,9 @@ class TestIndexVerdicts(unittest.TestCase):
                     with self.subTest(row=mid, broken=what, said=said):
                         if said is None:
                             return
-                        if failing:  # a row that shows FAIL already may stay as it is
-                            self.assertRegex(said, "FAIL|INCOMPLETE")
-                        else:
-                            self.assertNotEqual(said, shown)
-                            if what.endswith("-> FAIL"):
-                                self.assertIn("FAIL", said)
+                        self.assertNotEqual(said, shown)
+                        if what.endswith("-> FAIL"):
+                            self.assertIn("FAIL", said)
 
                 for path in files:
                     check(f"{path.name} missing", path, None)
@@ -1631,12 +1634,50 @@ class TestIndexVerdicts(unittest.TestCase):
                     for how, value in self.BROKEN.items():
                         if how == status:  # it says so already
                             continue
+                        if how == "null" and place.startswith("check") and row["check"][
+                                place.split()[1]].get("equals") == "@null":
+                            continue  # and here null is what the gate asks for
                         content = change(value)
                         if place.startswith("check") and how == "FAIL" and row["check"][
                                 place.split()[1]].get("equals") == "FAIL":
                             content = change("PASS")
                         check(f"{place} -> {how}", base / name, content)
         self.assertGreater(seen, 9000)
+
+    def test_a_repaired_failure_does_not_hide_a_new_one(self):
+        """For every declared failure: repaired, and any one other gate broken instead."""
+        real, seen = self.registry.resolve_verdict, 0
+        for mid, (frag, row) in self.rows.items():
+            if "misses" not in row:
+                continue
+            with mock.patch.object(self.registry, "resolve_verdict", side_effect=real) as spy:
+                self.registry.row_text(frag, row, self.manifest)
+            _, base, gates, where = spy.call_args.args
+            shown = real(row, base, gates, where)
+            self.assertEqual(shown, row["verdict"]["declared"], mid)
+            failed = [i for i, gate in enumerate(gates) if gate[2] == "FAIL"]
+            passed = [i for i, gate in enumerate(gates) if gate[2] == "PASS"]
+            for i in failed:
+                repaired = [(*g[:2], "PASS") if n == i else g for n, g in enumerate(gates)]
+                if len(failed) > 1:
+                    self.assertNotEqual(real(row, base, repaired, where), shown, (mid, gates[i]))
+                for j in passed:
+                    seen += 1
+                    swapped = [(*g[:2], "FAIL") if n == j else g for n, g in enumerate(repaired)]
+                    said = real(row, base, swapped, where)
+                    self.assertIn("FAIL", said)
+                    self.assertNotEqual(said, shown, (mid, gates[i], gates[j]))
+        self.assertGreater(seen, 9000)
+
+    def test_a_swap_in_the_result_file_changes_the_word(self):
+        path = self.EXAMPLES / "bench_riemann_suite/results.json"
+        doc = json.loads(path.read_text())
+        words = [case["l1_verdict"] for case in doc["cases"]]
+        doc["cases"][words.index("FAIL")]["l1_verdict"] = "PASS"
+        doc["cases"][words.index("PASS")]["l1_verdict"] = "FAIL"
+        shown = self.text("riemann_suite", json_files=[("results.json", doc)])
+        self.assertTrue(shown.startswith("**FAIL, not as declared** (band defect"), shown[:60])
+        self.assertIn("15 of 40 cases", shown)
 
     def test_a_stored_number_of_failed_gates_is_a_fail(self):
         for mid, (frag, row) in self.rows.items():
