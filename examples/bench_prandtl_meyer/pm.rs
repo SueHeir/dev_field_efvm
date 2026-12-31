@@ -2,8 +2,8 @@
 //!
 //! **Primary source.** J. D. Anderson, Jr., *Modern Compressible Flow: With
 //! Historical Perspective*, 3rd ed., McGraw-Hill, 2003, §4.14 "Prandtl-Meyer
-//! Expansion Waves" (pp. 167–173). Every relation below is one numbered
-//! equation of that section, transcribed, with nothing fitted:
+//! Expansion Waves" (pp. 167–173). The relations below are cited by
+//! equation or item number, with nothing fitted:
 //!
 //! | quantity | equation |
 //! |---|---|
@@ -23,11 +23,13 @@
 //! The goal brief offered "Anderson 2006 or Liepmann and Roshko". `[Anderson2006]`
 //! is *Hypersonic and High-Temperature Gas Dynamics*,
 //! 2nd ed. (AIAA, 2006), which covers the same material but whose equation
-//! numbering could not be checked against a copy. The 3rd edition of *Modern
-//! Compressible Flow* **was** checked page by page, so it is cited instead — the
-//! numbered equations above were read out of the book, not recalled. It is also
-//! the source already cited by the sibling `bench_oblique_shock` for the θ–β–M
-//! relation, which keeps one reference for both wave families.
+//! numbers were not checked for this benchmark. The 3rd edition of *Modern
+//! Compressible Flow* is cited instead: the author of this benchmark recorded
+//! reading the equations above in the book. No record of the copy was kept, and
+//! the reading has not been confirmed since. The formulas are standard. The unit
+//! tests below check `ν`, `μ` and the fan angles against cited or widely tabulated
+//! values, and the isentropic ratios against exact values of Eqs. (3.28), (3.30)
+//! and (3.31) worked out by hand.
 //!
 //! ## Frame and angle convention
 //!
@@ -274,11 +276,12 @@ mod tests {
         assert!(deg(nu(1.0e6, G)) > 130.45);
     }
 
-    /// **Pinned against Anderson's own tabulated values** (Table A.5, γ = 1.4) as
-    /// quoted in the §4.14 worked example (p. 172): ν(1.5) = 11.91°,
-    /// μ(1.5) = 41.81°. Table A.5 is printed to 0.01°, so 0.01° is the tolerance.
+    /// **Pinned against the values cited from Table A.5** (γ = 1.4) and
+    /// the §4.14 worked example (p. 172): ν(1.5) = 11.91°,
+    /// μ(1.5) = 41.81°. At M = 2, 3 and 5 the values are
+    /// widely tabulated ones. All are given to 0.01°, so 0.01° is the tolerance.
     #[test]
-    fn nu_and_mu_match_table_a5() {
+    fn nu_and_mu_match_tabulated_values() {
         assert!((deg(nu(1.5, G)) - 11.91).abs() <= 0.01, "{}", deg(nu(1.5, G)));
         assert!((deg(mach_angle(1.5)) - 41.81).abs() <= 0.01);
         // Widely tabulated values at the three sweep Mach numbers.
@@ -375,6 +378,21 @@ mod tests {
             let back = m_from_nu(nu(m, G), G).unwrap();
             assert!((back - m).abs() < 1e-9, "M {m} -> {back}");
         }
+    }
+
+    /// Eqs. (3.28), (3.30) and (3.31) at γ = 1.4 against exact fractions worked out
+    /// by hand. `T₀/T = 1 + M²/5`: 9/5 at M = 2 and 14/5 at M = 3. At M² = 15 it is
+    /// 4, so `p₀/p = 4^(7/2) = 128` and `ρ₀/ρ = 4^(5/2) = 32`. The stagnation state
+    /// is the one at M = 0.
+    #[test]
+    fn isentropic_ratios_match_exact_fractions() {
+        let close = |got: f64, want: f64| assert!((got / want - 1.0).abs() < 1e-12, "{got} vs {want}");
+        close(isentropic_ratios(2.0, 0.0, G).2, 9.0 / 5.0);
+        close(isentropic_ratios(3.0, 0.0, G).2, 14.0 / 5.0);
+        let (p, rho, t) = isentropic_ratios(15f64.sqrt(), 0.0, G);
+        close(t, 4.0);
+        close(p, 128.0);
+        close(rho, 32.0);
     }
 
     /// The stated sensitivity really is the local logarithmic derivative of the
