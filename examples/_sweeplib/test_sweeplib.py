@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import stat
 import subprocess
@@ -1055,20 +1056,6 @@ class TestPrivateOutput(unittest.TestCase):
             self.assertNotIn("someone", note)
             self.assertIn("someone", screen.getvalue())
 
-    def test_the_build_log_of_ausm_entropy_fix_is_not_tracked(self):
-        sweep = self.load("bench_ausm_entropy_fix")
-        with tempfile.TemporaryDirectory() as d, \
-                mock.patch.object(sweep, "MAC_RUN", self.fake_mac_run(d, 255)), \
-                mock.patch.object(sweep, "LOG_DIR", Path(d) / "log"), \
-                contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(sweep.stage_build(["macos-arm64-a"]), 1)
-            names = [p.name for p in (Path(d) / "log").iterdir()]
-        self.assertEqual(len(names), 1)
-        tracked = subprocess.run(
-            ["git", "check-ignore", "-q", f"bench_ausm_entropy_fix/out/log/{names[0]}"],
-            cwd=self.EXAMPLES).returncode
-        self.assertEqual(tracked, 0, f"{names[0]} is a file that git tracks")
-
     def test_the_gate_text_of_riemann_suite_has_no_error_output(self):
         plot = {n: mock.MagicMock() for n in ("numpy", "matplotlib", "matplotlib.pyplot")}
         sweep = self.load("bench_riemann_suite", **plot)
@@ -1079,22 +1066,150 @@ class TestPrivateOutput(unittest.TestCase):
             gate = sweep.run_gate(["macos-arm64-a"])
         self.assertEqual((gate.returncode, gate.stdout), (1, "gate line\n"))
 
-    def test_the_gate_text_of_blast_waves_has_no_error_output(self):
-        text = (self.EXAMPLES / "bench_blast_waves/sweep.py").read_text()
-        self.assertNotIn("stderr=subprocess.STDOUT", text)
+        self.assertEqual(sweep.gate_verdict(gate), ("FAIL", "gate line\n"))
 
-    def test_the_case_logs_of_oblique_shock_have_no_error_output(self):
-        with tempfile.TemporaryDirectory() as d:
-            out = Path(d) / "out"
-            done = subprocess.run(
-                ["bash", str(self.EXAMPLES / "bench_oblique_shock/run_matrix.sh"),
-                 "matrix_m2_t10_n64"], capture_output=True, text=True,
-                env={**os.environ, "BENCH_BIN": str(self.fake_mac_run(d, 101)),
-                     "OBLIQUE_OUT": str(out)})
-            logs = {p.name: p.read_text() for p in out.iterdir()}
-        self.assertEqual(logs, {"matrix_m2_t10_n64.log": "gate line\n"})
-        self.assertIn("rc=101", done.stdout)
-        self.assertIn("192.0.2.7", done.stderr)
+    def test_a_gate_of_riemann_suite_that_did_not_run_says_so(self):
+        plot = {n: mock.MagicMock() for n in ("numpy", "matplotlib", "matplotlib.pyplot")}
+        sweep = self.load("bench_riemann_suite", **plot)
+        for rc, stdout in ((255, ""), (255, "half a table"), (101, "")):
+            said = f"gate did not run, exit {rc}"
+            self.assertEqual(sweep.gate_verdict(subprocess.CompletedProcess([], rc, stdout)),
+                             (said, said))
+
+    def test_the_gate_text_of_blast_waves_has_no_error_output(self):
+        plot = {n: mock.MagicMock() for n in ("numpy", "matplotlib", "matplotlib.pyplot")}
+        sweep = self.load("bench_blast_waves", **plot)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(sweep, "ROOT", Path(d)):
+            program = self.fake_mac_run(d, 1)
+            (Path(d) / "target/release/examples").mkdir(parents=True)
+            program.rename(Path(d) / "target/release/examples/blast_waves")
+            gate = sweep.run_gate()
+        self.assertEqual((gate.returncode, gate.stdout), (1, "gate line\n"))
+
+
+class TestTrackedFilesStayClean(unittest.TestCase):
+    """Run each sweep that writes files git tracks, in a small copy of the repo.
+
+    Every program it starts is a stand-in that prints private text on stderr. After
+    the sweep no file that git tracks, or would add, may hold that text. `riemann_suite`
+    and `blast_waves` need numpy and their uncommitted records; see TestPrivateOutput.
+    """
+
+    EXAMPLES = Path(__file__).resolve().parents[1]
+    PRIVATE = "192.0.2.7 someone@node-1 /Users/someone/x"
+    SWEEPS = (
+        ("bench_axisymmetric", ["python3", "sweep.py", "--nr", "40"]),
+        ("bench_axisymmetric", ["bash", "run_cases.sh", "2", "2:10:40", "4:20:40"]),
+        ("bench_ausm_entropy_fix", ["python3", "sweep.py", "--build"]),
+        ("bench_local_time_stepping", ["python3", "sweep.py", "--run"]),
+        ("bench_oblique_shock", ["bash", "run_matrix.sh"]),
+        ("bench_shock_position", ["python3", "sweep.py", "--run"]),
+        ("bench_shu_osher", ["python3", "sweep.py", "--gate-log"]),
+    )
+    # Prints on both streams and, if asked for a record, writes one.
+    STAND_IN = """#!/bin/sh
+[ "$1" != --status ] || exit 0
+echo "$PRIVATE" >&2
+echo "stand-in output"
+if [ -n "$HALF" ]; then exit "$RC"; fi
+echo "OVERALL: PASS"
+while [ $# -gt 0 ]; do
+  [ "$1" != --json ] || echo '{"pass": true, "band": 1, "cases": []}' > "$2"
+  shift
+done
+exit "$RC"
+"""
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.home = Path(tmp.name).resolve()
+        cls.repo = cls.home / "repo"
+        source = cls.EXAMPLES.parent
+        benches = sorted({f"examples/{bench}" for bench, _ in cls.SWEEPS})
+        names = subprocess.run(
+            ["git", "ls-files", "-z", ".gitignore", "examples/_sweeplib/sweeplib.py", *benches],
+            cwd=source, capture_output=True, text=True, check=True).stdout.split("\0")
+        for name in filter(None, names):
+            (cls.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source / name, cls.repo / name)
+        cls.git("init", "-q")
+        cls.git("add", "-f", ".")
+        cls.git("-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "start")
+        programs = [cls.home / "bin" / n for n in ("cargo", "ssh", "rsync", "mpirun", "qsub")]
+        programs.append(cls.home / "projects/fleet/bin/mac-run")
+        cls.local = [cls.repo / "target/release/examples" / n for n in (
+            "bench_axisym_cone", "bench_axisym_freestream", "bench_shu_osher")]
+        for path in programs + cls.local:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(cls.STAND_IN)
+            path.chmod(0o755)
+
+    @classmethod
+    def git(cls, *args):
+        return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=cls.repo,
+                              capture_output=True, text=True, check=True).stdout
+
+    def sweep(self, bench, command, rc, half=False):
+        """Run one sweep in the fresh copy; return the finished process and the
+        tracked files that it changed."""
+        self.git("checkout", "-q", "--", ".")
+        self.git("clean", "-fdxq", "examples")
+        env = {**os.environ, "HOME": str(self.home), "PRIVATE": self.PRIVATE, "RC": str(rc),
+               "HALF": "1" if half else "", "PATH": f"{self.home / 'bin'}:{os.environ['PATH']}"}
+        env.pop("BENCH_BIN", None)
+        env.pop("OBLIQUE_OUT", None)
+        program, script, *args = command
+        done = subprocess.run([sys.executable if program == "python3" else program,
+                               f"examples/{bench}/{script}", *args],
+                              cwd=self.repo, env=env, capture_output=True, text=True, timeout=120)
+        files = self.git("ls-files", "-zco", "--exclude-standard").split("\0")
+        dirty = [n for n in filter(None, files) if (self.repo / n).is_file()
+                 and b"192.0.2.7" in (self.repo / n).read_bytes()]
+        self.assertEqual(dirty, [], f"{bench} {' '.join(command)} (exit {rc})")
+        return done, self.git("diff", "--name-only").split()
+
+    def test_error_output_reaches_no_tracked_file(self):
+        for bench, command in self.SWEEPS:
+            for rc in (0, 101):
+                with self.subTest(bench=bench, script=command[1], rc=rc):
+                    done, _ = self.sweep(bench, command, rc)
+                    # Shown, or in a log that git ignores and the sweep names.
+                    if bench != "bench_ausm_entropy_fix" or rc:
+                        self.assertIn(self.PRIVATE, done.stdout + done.stderr)
+
+    def test_a_good_run_writes_the_logs(self):
+        _, changed = self.sweep(*self.SWEEPS[0], 0)
+        self.assertEqual(len([n for n in changed if n.endswith(".log")]), 11)
+
+    def test_a_crash_leaves_the_records_of_axisymmetric(self):
+        done, changed = self.sweep(*self.SWEEPS[0], 101)
+        self.assertEqual((done.returncode, changed), (1, []))
+        self.assertIn("tm_self_check", done.stdout)
+
+    def test_a_crash_leaves_the_gate_log_of_shu_osher(self):
+        bench, command = self.SWEEPS[-1]
+        local = self.local[-1]
+        for where in ("local", "mac"):
+            if where == "mac":
+                away = local.with_suffix(".away")
+                local.rename(away)
+            try:
+                for rc in (101, 255, 0):
+                    with self.subTest(where=where, rc=rc):
+                        done, changed = self.sweep(bench, command, rc, half=True)
+                        self.assertNotEqual(done.returncode, 0)
+                        self.assertEqual(changed, [])
+                        self.assertIn(self.PRIVATE, done.stderr)
+                for rc in (0, 1):  # a FAIL of the gate is a result
+                    with self.subTest(where=where, rc=rc, finished=True):
+                        done, changed = self.sweep(bench, command, rc)
+                        self.assertEqual(done.returncode, 0)
+                        self.assertEqual(changed, ["examples/bench_shu_osher/data/gate.log"])
+            finally:
+                if where == "mac":
+                    away.rename(local)
 
 
 class TestNoMachineName(unittest.TestCase):

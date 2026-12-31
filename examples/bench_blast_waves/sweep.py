@@ -219,6 +219,13 @@ def _landing_err_phrase(meta: dict) -> str:
     return "= 0" if worst == 0.0 else f"<= {worst:.3e}"
 
 
+def run_gate() -> subprocess.CompletedProcess:
+    """The Rust gate. Its stdout goes into the README, its stderr to the screen only."""
+    return subprocess.run(
+        [f"./target/release/examples/{BIN}", "examples/bench_blast_waves/config.toml", "--gate"],
+        cwd=ROOT, text=True, stdout=subprocess.PIPE)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-run", action="store_true", help="gate and plot from out/ as it stands")
@@ -238,10 +245,7 @@ def main() -> int:
         raise SystemExit(f"missing case output for {missing}; rerun without --no-run")
 
     # --- the Rust gate is the gate; this script must agree with it -----------
-    # Its stdout goes into the README, its stderr to the screen only.
-    gate = subprocess.run(
-        [f"./target/release/examples/{BIN}", "examples/bench_blast_waves/config.toml", "--gate"],
-        cwd=ROOT, text=True, stdout=subprocess.PIPE)
+    gate = run_gate()
     print(gate.stdout, end="")
     verdict = "PASS" if gate.returncode == 0 else "FAIL"
 
