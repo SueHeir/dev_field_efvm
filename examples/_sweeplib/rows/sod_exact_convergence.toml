@@ -7,6 +7,76 @@ table = "validations"
 label = '''`crates/field_efvm_solver/tests/sod_exact_convergence.rs`'''
 col2 = '''analytical (exact Riemann, Sod 1978 / Toro Ch. 4), HLLC **and** AUSM+-up'''
 col3 = '''smoke'''
-evidence = "transcript"
-result = '''PASS, both fluxes — HLLC L1 1.729e-2 / 1.094e-2 / 6.782e-3 and AUSM+-up L1 2.468e-2 / 1.588e-2 / 1.005e-2 (1.427x / 1.451x / 1.482x HLLC's), each under the same 0.25/sqrt(N) band; AUSM+-up L1 orders 0.636 / 0.660 over the 0.5 floor; both wrong-gamma controls correctly rejected. The AUSM+-up arm was added 2026-12-05 by `bench_ausm_plus_up` at m_co = 1, i.e. in the AUSM+ limit f_a = 1, on the same three grids with the band untouched; its N=100 margin is 1.3%, reported rather than tuned away. Reproduced digit for digit on macos-arm64-b (aarch64-apple-darwin) as well as linux-x86_64 (x86_64-linux). (**numbers moved** 2026-12-05 by the exact-time landing, which removed a per-grid output-time overshoot; HLLC was 1.734e-2 / 1.071e-2 / 6.782e-3. Every check still passes, no band touched — see `docs/migrations/verification-time-target-2026-12-05.md`)'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+# Every measured number in the row is read out of the committed run log.
+evidence = "json"
+result = '''{verdict}, both fluxes — HLLC L1 {hllc100:~.3e} / {hllc200:~.3e} / {hllc400:~.3e} and AUSM+-up L1 {ausm100:~.3e} / {ausm200:~.3e} / {ausm400:~.3e} ({ratio100:.3f}x / {ratio200:.3f}x / {ratio400:.3f}x HLLC's), each under the same 0.25/sqrt(N) band; AUSM+-up L1 orders {order1:.3f} / {order2:.3f} over the {order2.band:.1f} floor; both wrong-gamma controls correctly rejected. The AUSM+-up arm was added 2026-12-05 by `bench_ausm_plus_up` at m_co = 1, i.e. in the AUSM+ limit f_a = 1, on the same three grids with the band untouched; its N=100 margin is 1.3%, reported rather than tuned away. Reproduced digit for digit on macos-arm64-b (aarch64-apple-darwin) as well as linux-x86_64 (x86_64-linux). (**numbers moved** 2026-12-05 by the exact-time landing, which removed a per-grid output-time overshoot; HLLC was 1.734e-2 / 1.071e-2 / 6.782e-3. Every check still passes, no band touched — see `docs/migrations/verification-time-target-2026-12-05.md`)'''
+
+# The test exits non-zero when one of its assertions fails.
+[row.verdict]
+kind = "log"
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''(?m)^test result: (ok|FAILED)\.'''
+equals = "ok"
+
+[row.value.hllc100]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''(?m)^ +100 \| +([0-9.e-]+) \|'''
+band_re = '''(?m)^ +100 \|.*\| ([0-9.e-]+)$'''
+cmp = "le"
+
+[row.value.ausm100]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''(?m)^ +100 \| +[0-9.e-]+ \| +([0-9.e-]+) \|'''
+band_re = '''(?m)^ +100 \|.*\| ([0-9.e-]+)$'''
+cmp = "le"
+
+[row.value.ratio100]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''(?m)^ +100 \| +[0-9.e-]+ \| +[0-9.e-]+ \| +([0-9.]+) \|'''
+gated = false
+
+[row.value.hllc200]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''(?m)^ +200 \| +([0-9.e-]+) \|'''
+band_re = '''(?m)^ +200 \|.*\| ([0-9.e-]+)$'''
+cmp = "le"
+
+[row.value.ausm200]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''(?m)^ +200 \| +[0-9.e-]+ \| +([0-9.e-]+) \|'''
+band_re = '''(?m)^ +200 \|.*\| ([0-9.e-]+)$'''
+cmp = "le"
+
+[row.value.ratio200]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''(?m)^ +200 \| +[0-9.e-]+ \| +[0-9.e-]+ \| +([0-9.]+) \|'''
+gated = false
+
+[row.value.hllc400]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''(?m)^ +400 \| +([0-9.e-]+) \|'''
+band_re = '''(?m)^ +400 \|.*\| ([0-9.e-]+)$'''
+cmp = "le"
+
+[row.value.ausm400]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''(?m)^ +400 \| +[0-9.e-]+ \| +([0-9.e-]+) \|'''
+band_re = '''(?m)^ +400 \|.*\| ([0-9.e-]+)$'''
+cmp = "le"
+
+[row.value.ratio400]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''(?m)^ +400 \| +[0-9.e-]+ \| +[0-9.e-]+ \| +([0-9.]+) \|'''
+gated = false
+
+[row.value.order1]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''AUSM\+-up L1 orders: \[([0-9.]+),'''
+gated = false
+
+[row.value.order2]
+log = "examples/_sweeplib/rows/runs/sod_exact_convergence-2026-12-31.log"
+re = '''AUSM\+-up L1 orders: \[[0-9.]+, ([0-9.]+)\]'''
+band_re = '''finest_order >= ([0-9.]+)'''
+band_log = "crates/field_efvm_solver/tests/sod_exact_convergence.rs"
+cmp = "ge"

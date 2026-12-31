@@ -622,7 +622,8 @@ finishes early simply exits, and every JSON records its own `timed_out`.
 and the committed exact solution under `reference/`, recomputes every metric in
 Python with its own implementation (it does not trust the Rust arithmetic),
 applies the bands above, and regenerates `plots/`. Any disagreement with the
-JSON's own numbers is a hard error.
+JSON's own numbers is a hard error. It writes the verdict of every point to
+`summary.json`, which [`VALIDATION.md`](../VALIDATION.md) reads.
 
 ---
 

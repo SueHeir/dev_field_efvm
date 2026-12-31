@@ -13,6 +13,24 @@ table = "validations"
 label = '''[periodic_advected_pulse](periodic_advected_pulse/README.md)'''
 col2 = '''analytical (exact contact wave)'''
 col3 = '''smoke'''
-evidence = "transcript"
-result = '''PASS — order 0.790, mass drift 3.002e-14 (**numbers moved** 2026-12-05 by the exact-time landing; were 0.791 / 3.035e-14, no band touched)'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+# Every measured number in the row is read out of the committed run log.
+evidence = "json"
+result = '''{verdict} — order {order:.3f}, mass drift {drift:~.3e} (**numbers moved** 2026-12-05 by the exact-time landing; were 0.791 / 3.035e-14, no band touched)'''
+
+[row.verdict]
+kind = "log"
+log = "runs/2026-12-31.log"
+re = '''(?m)^fitted order = .*-> (PASS|FAIL)$'''
+equals = "PASS"
+
+[row.value.order]
+log = "runs/2026-12-31.log"
+re = '''(?m)^fitted order = ([0-9.]+)'''
+band_re = '''(?m)^fitted order = .*\(design 1 \+/- ([0-9.]+)\)'''
+center = 1.0
+
+[row.value.drift]
+log = "runs/2026-12-31.log"
+re = '''max mass drift = ([0-9.e-]+)'''
+band_re = '''max mass drift = .*\(tol ([0-9.e-]+)\)'''
+cmp = "le"

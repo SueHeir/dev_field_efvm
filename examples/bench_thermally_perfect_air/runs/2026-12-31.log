@@ -1,0 +1,19 @@
+# host = linux-x86_64
+# ranks = 1
+# date = 2026-12-31
+# solver commit = cf4a7cdb03bc948fce2760c0c99d1ece3d71edb8 (main, clean checkout; release build with --locked, rustc 1.96.1)
+# command = target/release/examples/bench_thermally_perfect_air
+# exit code = 0
+# note = same digits as in README.md, which is undated; below is the program's stdout, unchanged
+#
+=== bench_thermally_perfect_air (host=linux-x86_64) ===
+[PASS] G1a_shock_tube_accuracy: N=400 HLLC TP: L1_T=0.659% (<2.5%), L1_p=0.209% (<2.5%), L1_rho=2.077% (<3.5%)
+[PASS] G1b_shock_tube_refinement: L1_T: N100=1.358% -> N200=0.995% -> N400=0.659%
+[PASS] G1c_riemann_solvers_and_positivity: N=200 L1_T: hllc=0.995%, rusanov=1.347%, ausm_plus_up=1.026%; positivity clean
+[PASS] G1d_cp_control_sensitivity: CP control N=400 vs exact TP: L1_T=2.089% (>2.0% sensitivity)
+[PASS] G2a_normal_shock_tp_jump: M=6 TP: rho2/rho1=6.0803 (ex 6.0802, err 0.001%), p2/p1=43.109 (ex 43.109, err 0.000%), T2/T1=7.0899 (ex 7.0900, err 0.001%)
+[PASS] G2b_normal_shock_cp_control: M=6 CP: rho2/rho1=5.2683 (ex 5.2683, err 0.001%), T2/T1=7.9405 (ex 7.9406, err 0.001%)
+[PASS] G2c_normal_shock_tp_vs_cp_trend: M=6: T2_tp=2127.0 K vs T2_cp=2382.2 K (-10.71%); rho2/rho1_tp=6.080 vs cp=5.268 (+15.41%)
+[PASS] G3a_couette_m10_wall_heatflux: TP T_max=1294.3 K (ex 1290.8, err 0.27%) vs CP 1385.7 K; TP q_w=246996.2 W/m² (ex 248410.2, err 0.57%) vs CP 253910.2 W/m² (ex 255198.3)
+[PASS] G3b_stagnation_endwall_heating_trend: T_stag: TP=2143.3 K vs CP=2531.0 K (-15.32%); q_w: TP=9.015e4 vs CP=9.430e4 W/m² (ratio 0.9560)
+ALL 9 GATES PASSED.

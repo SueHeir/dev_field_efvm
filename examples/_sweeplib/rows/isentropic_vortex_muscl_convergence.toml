@@ -7,6 +7,27 @@ table = "validations"
 label = '''`crates/field_efvm_solver/tests/isentropic_vortex_muscl_convergence.rs`'''
 col2 = '''analytical (Shu vortex, MUSCL)'''
 col3 = '''smoke'''
-evidence = "transcript"
-result = '''PASS — fitted order 2.062 (gate >= 1.8), finest L1 4.808e-5 (**numbers moved** 2026-12-05 by the exact-time landing; was 2.064 / 4.820e-5, no band touched)'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+# Every measured number in the row is read out of the committed run log.
+evidence = "json"
+result = '''{verdict} — fitted order {order:.3f} (gate >= {order.band:.1f}), finest L1 {finest:~.3e} (**numbers moved** 2026-12-05 by the exact-time landing; was 2.064 / 4.820e-5, no band touched)'''
+
+# The test exits non-zero when one of its assertions fails.
+[row.verdict]
+kind = "log"
+log = "examples/_sweeplib/rows/runs/isentropic_vortex_muscl_convergence-2026-12-31.log"
+re = '''(?m)^test result: (ok|FAILED)\.'''
+equals = "ok"
+
+[row.value.order]
+log = "examples/_sweeplib/rows/runs/isentropic_vortex_muscl_convergence-2026-12-31.log"
+re = '''(?m)^ +fitted order = ([0-9.]+)'''
+band_re = '''\bfitted >= ([0-9.]+),'''
+band_log = "crates/field_efvm_solver/tests/isentropic_vortex_muscl_convergence.rs"
+cmp = "ge"
+
+[row.value.finest]
+log = "examples/_sweeplib/rows/runs/isentropic_vortex_muscl_convergence-2026-12-31.log"
+re = '''(?m)^ +N= 160 +err=([0-9.e-]+)'''
+band_re = '''errs\[ns\.len\(\) - 1\] < ([0-9.]+e-[0-9]+)'''
+band_log = "crates/field_efvm_solver/tests/isentropic_vortex_muscl_convergence.rs"
+cmp = "le"

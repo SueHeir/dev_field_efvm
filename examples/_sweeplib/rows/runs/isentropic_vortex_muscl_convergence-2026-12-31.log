@@ -1,0 +1,19 @@
+# host = linux-x86_64
+# ranks = 1
+# date = 2026-12-31
+# solver commit = cf4a7cdb03bc948fce2760c0c99d1ece3d71edb8 (main, clean checkout; release build with --locked, rustc 1.96.1)
+# command = target/release/deps/isentropic_vortex_muscl_convergence-<hash> --nocapture --test-threads=1 (built by `cargo test --release -p field_efvm_solver --test isentropic_vortex_muscl_convergence`)
+# exit code = 0
+# note = same digits as recorded by hand on 2026-12-05; below is the test's stdout and stderr, unchanged
+#
+
+running 1 test
+test isentropic_vortex_muscl_is_second_order_accurate ... isentropic vortex MUSCL convergence (L1 density error):
+  N=  40  err=8.385735e-4
+  N=  80  err=2.120622e-4  order=1.983
+  N= 160  err=4.808164e-5  order=2.141
+  fitted order = 2.062 (design 2.0)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.72s
+

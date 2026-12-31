@@ -7,6 +7,27 @@ table = "validations"
 label = '''`crates/test_cfd/tests/p4est_isentropic_vortex_order.rs`'''
 col2 = '''analytical (Shu vortex on a p4est forest)'''
 col3 = '''full, needs p4est'''
-evidence = "transcript"
-result = '''PASS — fitted order 0.846, finest L1 1.937e-3 (**numbers moved** 2026-12-05: this gate rides `cfl_generic_system`, whose estimate was corrected, so it now runs at a larger, correct time step; was 0.848 / 1.933e-3. Every check still passes, no band touched — see [bench_cfl_consistency](bench_cfl_consistency/README.md))'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+# Every measured number in the row is read out of the committed run log.
+evidence = "json"
+result = '''{verdict} — fitted order {order:.3f}, finest L1 {finest:~.3e} (**numbers moved** 2026-12-05: this gate rides `cfl_generic_system`, whose estimate was corrected, so it now runs at a larger, correct time step; was 0.848 / 1.933e-3. Every check still passes, no band touched — see [bench_cfl_consistency](bench_cfl_consistency/README.md))'''
+
+# The test exits non-zero when one of its assertions fails.
+[row.verdict]
+kind = "log"
+log = "examples/_sweeplib/rows/runs/p4est_isentropic_vortex_order-2026-12-31.log"
+re = '''(?m)^test result: (ok|FAILED)\.'''
+equals = "ok"
+
+[row.value.order]
+log = "examples/_sweeplib/rows/runs/p4est_isentropic_vortex_order-2026-12-31.log"
+re = '''(?m)^ +fitted order = ([0-9.]+)'''
+band_re = '''not within 1\.0 (?:±|\+/-) ([0-9.]+)'''
+band_log = "crates/test_cfd/tests/p4est_isentropic_vortex_order.rs"
+center = 1.0
+
+[row.value.finest]
+log = "examples/_sweeplib/rows/runs/p4est_isentropic_vortex_order-2026-12-31.log"
+re = '''(?m)^ +base N= 128 +err=([0-9.e-]+)'''
+band_re = '''errs\[ns\.len\(\) - 1\] < ([0-9.]+e-[0-9]+)'''
+band_log = "crates/test_cfd/tests/p4est_isentropic_vortex_order.rs"
+cmp = "le"

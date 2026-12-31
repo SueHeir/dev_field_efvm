@@ -51,7 +51,9 @@ it is read out of:
     JSON, with `band` (another path), `band_py` (a module-level literal in the
     benchmark's own gate script, read by AST) or `band_re` beside it;
   * `[row.value.<k>]` with `log` + `re` -- a number out of a committed gate
-    log, optionally anchored to one `# -- case:` block by `section`. A gate log
+    log, optionally anchored to one `# -- case:` block by `section`. `band_re`
+    reads the band from the same log, or from the file `band_log` names (the
+    source of a cargo test that prints no band). A gate log
     the benchmark wrote and the repo stores is a result file in the same sense
     its JSON is, and some gates record a number ONLY there, on the same line as
     the band it was gated against;
@@ -97,12 +99,9 @@ which are not generated at all.
 
 What is NOT fixed here, on the record
 -------------------------------------
-Eight rows are typed end to end, because their gate prints its numbers and the
-repo stores nothing: the five `cargo test` gates under `_sweeplib/rows/`,
-`periodic_advected_pulse`, `bench_equilibrium_air` and
-`bench_thermally_perfect_air`. `bench_sedov_blast` derives its numbers, but its
-verdict word is typed: its sweep.py scores 36 points over 13 files and commits no
-summary. Every other verdict is read from committed results, and
+One row is typed end to end, because its gate prints its numbers and the repo
+stores nothing: the `cargo test` gate `poiseuille_channel` under
+`_sweeplib/rows/`. Every other verdict is read from committed results, and
 `TestIndexVerdicts` in test_sweeplib.py flips those results one by one to prove it.
 More rows, `evidence = "transcript"` with a `[row.verdict]`, read the verdict and
 the counts of gates and transcribe the numbers beside them. Each transcribed row
@@ -642,7 +641,9 @@ def resolve_values(row: dict, base: str, where: str) -> tuple[dict, list]:
         elif "band_re" in spec:
             # The band read out of the same gate log, normally out of the same
             # line as the value: "... = 4.243e-10 ... (band 1.0e-3)".
-            band = log_number(base, dict(spec, re=spec["band_re"]),
+            # `band_log` is for a test that prints no band: its own source.
+            band = log_number(base, dict(spec, re=spec["band_re"],
+                                         log=spec.get("band_log", spec["log"])),
                               "re", f"{w}: band")
         elif "band_py" in spec:
             band = resolve_py(base, spec["band_py"], w)

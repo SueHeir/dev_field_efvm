@@ -1364,6 +1364,33 @@ class TestValidationReadmes(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.generate(lambda text: text.replace("PASS", ""))
 
+    def test_a_value_outside_its_band_beside_a_printed_pass_is_a_fail(self):
+        for case, old, new in (
+                ("cylinder_drag_validation", "error: 1.38%", "error: 5.38%"),
+                ("cylinder_drag_validation", "window: 0.16%", "window: 2.16%"),
+                ("sphere_drag_validation", "error: 3.73%", "error: 5.73%"),
+                ("sphere_drag_validation", "window: 0.81%", "window: 3.81%"),
+                ("sphere_drag_resolved", "err 0.10%", "err 2.10%"),
+                ("sphere_drag_resolved", "uniform-residual 4.3e-12", "uniform-residual 4.3e-1"),
+                ("sphere_drag_resolved", "err 0.58%", "err 5.58%"),
+                ("dkt_sedimentation", "50.6%", "30.6%"),
+                ("dkt_sedimentation", "= 3.53 cells", "= 5.53 cells"),
+                ("dkt_sedimentation", "5.463 d", "0.463 d"),
+                ("dkt_sedimentation", "0.269 ", "0.369 "),
+                ("isentropic_vortex", "order = 0.910", "order = 0.710"),
+                ("isentropic_vortex", "7.574386e-4", "7.574386e-3"),
+                ("poisson_mms", "order = 2.001", "order = 2.301"),
+                ("poisson_mms", "L2 = 1.004109e-4", "L2 = 3.004109e-4")):
+            with self.subTest(case=case, new=new):
+                logs = "".join(p.read_text() for p in (self.EXAMPLES / case / "runs").iterdir())
+                self.assertIn(old, logs)
+                made = self.result(self.generate(lambda text: text.replace(old, new))[case])
+                if case == "sphere_drag_validation":  # also tells of an older run
+                    self.assertIn("**The gate FAILS at 13100", made)
+                else:
+                    self.assertRegex(made, "FAIL")
+                    self.assertNotRegex(made, "PASS")
+
     def test_the_index_reads_the_same_logs(self):
         for case in ("isentropic_vortex", "poisson_mms", "p4est_multirank", "restart_determinism"):
             row = tomllib.loads((self.EXAMPLES / case / "bench.toml").read_text())["row"][0]
@@ -1379,17 +1406,9 @@ class TestIndexVerdicts(unittest.TestCase):
     EXAMPLES = Path(__file__).resolve().parents[1]
     # Rows whose verdict is typed, because no committed result could supply it.
     TYPED = {
-        "equilibrium_air": "commits no result",
-        "thermally_perfect_air": "commits no result",
-        "periodic_advected_pulse": "commits no result",
-        "isentropic_vortex_convergence": "a cargo test, commits no result",
-        "isentropic_vortex_muscl_convergence": "a cargo test, commits no result",
-        "p4est_isentropic_vortex_order": "a cargo test, commits no result",
         "poiseuille_channel": "a cargo test, commits no result",
-        "sod_exact_convergence": "a cargo test, commits no result",
-        "bench_sedov_blast": "sweep.py scores 36 points over 13 files and commits no summary",
     }
-    OTHER = {"PASS": "FAIL", "FAIL": "PASS", True: False, False: True}
+    OTHER = {"PASS": "FAIL", "FAIL": "PASS", True: False, False: True, "ok": "FAILED"}
 
     @classmethod
     def setUpClass(cls):
@@ -1399,7 +1418,8 @@ class TestIndexVerdicts(unittest.TestCase):
         for path in sorted(cls.EXAMPLES.glob("*/bench.toml")) + sorted(
                 (cls.EXAMPLES / "_sweeplib/rows").glob("*.toml")):
             frag = tomllib.loads(path.read_text())
-            frag["_path"], frag["_base"] = str(path), str(path.parent)
+            frag["_path"] = str(path)
+            frag["_base"] = str(path.parent if path.name == "bench.toml" else registry.REPO)
             for row in frag.get("row", []):
                 if row["evidence"] != "none":
                     cls.rows[row["manifest_id"]] = (frag, row)
@@ -1527,13 +1547,13 @@ class TestIndexVerdicts(unittest.TestCase):
     def test_a_flipped_result_changes_its_row(self):
         for mid in sorted(set(self.rows) - set(self.TYPED)):
             shown, seen = self.text(mid), 0
-            word = shown.strip("*").split()[0]
+            word = shown.strip("*").split()[0].rstrip(",")
             for what, flipped in self.flips(mid):
                 seen += 1
                 with self.subTest(row=mid, flipped=what):
                     self.assertNotEqual(flipped, shown)
                     if word == "PASS" and not what.endswith(" gated"):
-                        self.assertNotEqual(flipped.strip("*").split()[0], "PASS")
+                        self.assertNotEqual(flipped.strip("*").split()[0].rstrip(","), "PASS")
             self.assertGreater(seen, 0, f"{mid}: nothing to flip")
 
     def test_a_printed_pass_does_not_outrank_a_value_outside_its_band(self):
@@ -1541,6 +1561,22 @@ class TestIndexVerdicts(unittest.TestCase):
         self.assertTrue(self.text("isentropic_vortex").startswith("PASS"))
         self.assertTrue(self.with_text("isentropic_vortex", spec, lambda old: "0.710")
                         .startswith("FAIL — fitted order 0.710"))
+
+    def test_the_sedov_summary_is_the_score_of_the_committed_files(self):
+        case = self.EXAMPLES / "bench_sedov_blast"
+        with tempfile.TemporaryDirectory() as d:
+            copy = Path(d) / case.name
+            shutil.copytree(case, copy, ignore=shutil.ignore_patterns("summary.json", "plots"))
+            subprocess.run([sys.executable, copy / "sweep.py", "--gate-only"], capture_output=True)
+            self.assertEqual((copy / "summary.json").read_text(), (case / "summary.json").read_text())
+
+    def test_a_withheld_sedov_point_is_not_a_pass(self):
+        def change(doc):
+            for point in doc["points"]:
+                point["verdict"] = "PASS"
+            doc["points"][0]["verdict"], doc["n_withheld"] = "WITHHELD", 1
+        shown = self.with_json("bench_sedov_blast", "summary.json", change)
+        self.assertTrue(shown.startswith("**FAIL, some points WITHHELD** — 35 PASS / 0 FAIL / 1 WITHHELD"))
 
     def test_digests_that_differ_between_rank_counts_fail_the_row(self):
         row = self.rows["restart_determinism"][1]
@@ -1602,7 +1638,7 @@ class TestRecordedHosts(unittest.TestCase):
         if path.suffix == ".json":
             return list(self.hosts(json.loads(text)))
         if path.suffix == ".log":  # `host=x`, a line `host = x`, and OpenMPI's `[name][[1,1],0]`
-            return re.findall(r"\bhost=([^\s,]+)", text) \
+            return re.findall(r"\bhost=([^\s,)]+)", text) \
                 + re.findall(r"^#?\s*host\s*[=:]\s*(?!an )([^\s,]+)", text, re.M | re.I) \
                 + re.findall(r"^\[([^\]\s]+)\]\[\[\d+,", text, re.M)
         found = re.findall(r"^#.*?\bhost\s*[=:]\s*([^\s,]+)", text, re.M)
@@ -1631,10 +1667,10 @@ class TestRecordedHosts(unittest.TestCase):
             self.assertEqual(sorted(self.in_file(log)), ["linux-x86_64", "other-name", "real-name"])
 
     def test_each_run_of_2026_12_31_names_its_label(self):
-        logs = sorted((Path(__file__).resolve().parents[1]).glob("*/runs/2026-12-31*.log"))
-        self.assertEqual(len(logs), 6)
+        logs = sorted((Path(__file__).resolve().parents[1]).glob("**/runs/*2026-12-31*.log"))
+        self.assertEqual(len(logs), 13)
         for log in logs:
-            self.assertEqual(self.in_file(log), ["linux-x86_64"], log)
+            self.assertEqual(set(self.in_file(log)), {"linux-x86_64"}, log)
 
 
 if __name__ == "__main__":

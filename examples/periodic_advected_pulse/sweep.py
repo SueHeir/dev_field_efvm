@@ -84,11 +84,15 @@ def main() -> int:
         monotone
         and design_order - order_tol <= recomputed_order <= design_order + order_tol
         and max(mass) <= mass_tol
+        # the printed values, which the README shows beside its PASS
+        and abs(order - design_order) <= order_tol + 1e-9
+        and max_mass <= mass_tol
     )
     if not independent_pass:
         raise SystemExit(
             "independent plot-gate check failed: "
-            f"monotone={monotone}, order={recomputed_order:.3f}, max_mass={max(mass):.3e}"
+            f"monotone={monotone}, order={recomputed_order:.3f} (printed {order:.3f}), "
+            f"max_mass={max(mass):.3e} (printed {max_mass:.3e})"
         )
 
     plot_dir = CASE / "plots"

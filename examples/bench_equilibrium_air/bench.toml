@@ -8,7 +8,25 @@ manifest_id = "equilibrium_air"
 table = "validations"
 label = '''[bench_equilibrium_air](bench_equilibrium_air/README.md)'''
 col2 = '''analytical + tabulated (NASA RP-1181 equilibrium-air EOS, M=4-15 Rankine-Hugoniot, NACA 1135 & NASA-9 controls)'''
-col3 = '''full (standalone driver, macos-arm64-a aarch64-macos)'''
-evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_equilibrium_air/README.md (macos-arm64-a, aarch64-apple-darwin, release)."
-result = '''**PASS (9/9 gates)** — NASA RP-1181 thermodynamic consistency, M=4-15 normal-shock Rankine-Hugoniot jumps, 1-D shock-tube positivity across HLLC/Rusanov/AUSM+-up, and viscous isothermal-wall heat flux.'''
+col3 = '''full (standalone driver, linux-x86_64 x86_64-linux)'''
+# Every measured number in the row is read out of the committed run log.
+evidence = "json"
+result = '''**{verdict} ({gates_pass}/{gates_total} gates)** — NASA RP-1181 thermodynamic consistency, M=4-15 normal-shock Rankine-Hugoniot jumps, 1-D shock-tube positivity across HLLC/Rusanov/AUSM+-up, and viscous isothermal-wall heat flux.'''
+
+[row.verdict]
+kind = "log"
+log = "runs/2026-12-31.log"
+re = '''(?m)^=== Result: (.+) PASS ===$'''
+equals = "9/9"
+fail_counts = ["gates_fail"]
+
+[row.lines.gates_pass]
+file = "runs/2026-12-31.log"
+re = '''^\[PASS\] G'''
+[row.lines.gates_fail]
+file = "runs/2026-12-31.log"
+re = '''^\[FAIL\] G'''
+allow_empty = true
+[row.lines.gates_total]
+file = "runs/2026-12-31.log"
+re = '''^\[(PASS|FAIL)\] G'''

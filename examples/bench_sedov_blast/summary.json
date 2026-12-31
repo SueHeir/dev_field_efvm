@@ -1,0 +1,498 @@
+{
+ "cases": [
+  "amr_n400",
+  "amr_n400_noref",
+  "hllc_n100",
+  "hllc_n200",
+  "hllc_n400",
+  "hllc_n800",
+  "muscl_n400",
+  "rdep2_n200",
+  "rdep8_n200",
+  "rdepfix_n200",
+  "rdepfix_n400",
+  "ugen_n200",
+  "ugen_n400"
+ ],
+ "n_withheld": 0,
+ "points": [
+  {
+   "gate": "G1",
+   "subject": "hllc_n100 t=0.25",
+   "measured": "|dR_front|=0.01323 = 0.55h (+3.688%), 64/64 rays",
+   "band": "<= 0.07200 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n100 t=0.50",
+   "measured": "|dR_front|=0.01528 = 0.64h (+3.013%), 64/64 rays",
+   "band": "<= 0.07200 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n100 t=0.75",
+   "measured": "|dR_front|=0.01460 = 0.61h (+2.349%), 64/64 rays",
+   "band": "<= 0.07200 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n100 t=1.00",
+   "measured": "|dR_front|=0.01406 = 0.59h (+1.960%), 64/64 rays",
+   "band": "<= 0.07200 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n200 t=0.25",
+   "measured": "|dR_front|=0.00703 = 0.59h (+1.960%), 64/64 rays",
+   "band": "<= 0.03600 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n200 t=0.50",
+   "measured": "|dR_front|=0.00717 = 0.60h (+1.413%), 64/64 rays",
+   "band": "<= 0.03600 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n200 t=0.75",
+   "measured": "|dR_front|=0.00721 = 0.60h (+1.160%), 64/64 rays",
+   "band": "<= 0.03600 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n200 t=1.00",
+   "measured": "|dR_front|=0.00705 = 0.59h (+0.983%), 64/64 rays",
+   "band": "<= 0.03600 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n400 t=0.25",
+   "measured": "|dR_front|=0.00352 = 0.59h (+0.983%), 64/64 rays",
+   "band": "<= 0.01800 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n400 t=0.50",
+   "measured": "|dR_front|=0.00352 = 0.59h (+0.694%), 64/64 rays",
+   "band": "<= 0.01800 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n400 t=0.75",
+   "measured": "|dR_front|=0.00342 = 0.57h (+0.550%), 64/64 rays",
+   "band": "<= 0.01800 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n400 t=1.00",
+   "measured": "|dR_front|=0.00330 = 0.55h (+0.460%), 64/64 rays",
+   "band": "<= 0.01800 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n800 t=0.25",
+   "measured": "|dR_front|=0.00165 = 0.55h (+0.460%), 64/64 rays",
+   "band": "<= 0.00900 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n800 t=0.50",
+   "measured": "|dR_front|=0.00160 = 0.53h (+0.316%), 64/64 rays",
+   "band": "<= 0.00900 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n800 t=0.75",
+   "measured": "|dR_front|=0.00156 = 0.52h (+0.251%), 64/64 rays",
+   "band": "<= 0.00900 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1",
+   "subject": "hllc_n800 t=1.00",
+   "measured": "|dR_front|=0.00152 = 0.51h (+0.213%), 64/64 rays",
+   "band": "<= 0.00900 (3h), 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G1b",
+   "subject": "fitted order of |dR_front| at t=1 vs h",
+   "measured": "1.071",
+   "band": ">= 0.7",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G2",
+   "subject": "fitted order of L1(rho) at t=1",
+   "measured": "0.710",
+   "band": ">= 0.5",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G2",
+   "subject": "fitted order of L1(p) at t=1",
+   "measured": "0.788",
+   "band": ">= 0.5",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G2b",
+   "subject": "L1(rho)/rho2 at n=800",
+   "measured": "0.00896",
+   "band": "<= 0.01",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G2b",
+   "subject": "L1(p)/P2 at n=800",
+   "measured": "0.00928",
+   "band": "<= 0.01",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G3",
+   "subject": "hllc_n100 azimuthal asymmetry at t=1",
+   "measured": "5.082% (64/64 rays)",
+   "band": "<= 10.595%, 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G3",
+   "subject": "hllc_n200 azimuthal asymmetry at t=1",
+   "measured": "1.766% (64/64 rays)",
+   "band": "<= 5.297%, 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G3",
+   "subject": "hllc_n400 azimuthal asymmetry at t=1",
+   "measured": "0.137% (64/64 rays)",
+   "band": "<= 3.000%, 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G3",
+   "subject": "hllc_n800 azimuthal asymmetry at t=1",
+   "measured": "0.200% (64/64 rays)",
+   "band": "<= 3.000%, 64/64",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G4",
+   "subject": "hllc_n100 positivity",
+   "measured": "clean",
+   "band": "zero violations",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G4",
+   "subject": "hllc_n200 positivity",
+   "measured": "clean",
+   "band": "zero violations",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G4",
+   "subject": "hllc_n400 positivity",
+   "measured": "clean",
+   "band": "zero violations",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G4",
+   "subject": "hllc_n800 positivity",
+   "measured": "clean",
+   "band": "zero violations",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G5",
+   "subject": "hllc_n100 energy drift (worst of 4 gate times, at t=1.00)",
+   "measured": "4.225e-14 = 0.143 x band (margin 7.00x)",
+   "band": "<= eps*(0.1*10000 + 1.0*1*332) = 2.958e-13",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G5",
+   "subject": "hllc_n200 energy drift (worst of 4 gate times, at t=1.00)",
+   "measured": "1.399e-13 = 0.125 x band (margin 7.99x)",
+   "band": "<= eps*(0.1*40000 + 1.0*1*1039) = 1.119e-12",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G5",
+   "subject": "hllc_n400 energy drift (worst of 4 gate times, at t=1.00)",
+   "measured": "1.553e-12 = 0.362 x band (margin 2.77x)",
+   "band": "<= eps*(0.1*160000 + 1.0*1*3340) = 4.294e-12",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G5",
+   "subject": "hllc_n800 energy drift (worst of 4 gate times, at t=1.00)",
+   "measured": "5.455e-12 = 0.328 x band (margin 3.05x)",
+   "band": "<= eps*(0.1*640000 + 1.0*1*10875) = 1.663e-11",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G6",
+   "subject": "amr/uniform L1(rho) ratio at matched h=2.4/400",
+   "measured": "1.998",
+   "band": "<= 2.0",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G6",
+   "subject": "amr positivity",
+   "measured": "clean",
+   "band": "zero violations",
+   "verdict": "PASS"
+  },
+  {
+   "gate": "G6",
+   "subject": "amr_n400 energy drift (worst of 4 gate times, at t=0.75)",
+   "measured": "3.476e-02 = 8.84e+09 x band (margin 0.00x)",
+   "band": "<= eps*(0.1*150320 + 1.0*1*2673) = 3.931e-12",
+   "verdict": "FAIL"
+  }
+ ],
+ "recorded": [
+  {
+   "gate": "G1*",
+   "subject": "hllc_n100 t=0.25 (superseded rho=2 contour)",
+   "measured": "|dR|=0.04502 = 1.9h (+13.25%), 56/64 rays",
+   "band": "<= 0.14400 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n100 t=0.50 (superseded rho=2 contour)",
+   "measured": "|dR|=0.07338 = 3.1h (+15.27%), 64/64 rays",
+   "band": "<= 0.14400 (6h), 64/64",
+   "verdict": "RECORDED(pass)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n100 t=0.75 (superseded rho=2 contour)",
+   "measured": "|dR|=0.08809 = 3.7h (+14.97%), 64/64 rays",
+   "band": "<= 0.14400 (6h), 64/64",
+   "verdict": "RECORDED(pass)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n100 t=1.00 (superseded rho=2 contour)",
+   "measured": "|dR|=0.09996 = 4.2h (+14.71%), 64/64 rays",
+   "band": "<= 0.14400 (6h), 64/64",
+   "verdict": "RECORDED(pass)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n200 t=0.25 (superseded rho=2 contour)",
+   "measured": "|dR|=0.04998 = 4.2h (+14.71%), 64/64 rays",
+   "band": "<= 0.07200 (6h), 64/64",
+   "verdict": "RECORDED(pass)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n200 t=0.50 (superseded rho=2 contour)",
+   "measured": "|dR|=0.06736 = 5.6h (+14.02%), 64/64 rays",
+   "band": "<= 0.07200 (6h), 64/64",
+   "verdict": "RECORDED(pass)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n200 t=0.75 (superseded rho=2 contour)",
+   "measured": "|dR|=0.08051 = 6.7h (+13.68%), 64/64 rays",
+   "band": "<= 0.07200 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n200 t=1.00 (superseded rho=2 contour)",
+   "measured": "|dR|=0.09071 = 7.6h (+13.35%), 64/64 rays",
+   "band": "<= 0.07200 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n400 t=0.25 (superseded rho=2 contour)",
+   "measured": "|dR|=0.04536 = 7.6h (+13.35%), 64/64 rays",
+   "band": "<= 0.03600 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n400 t=0.50 (superseded rho=2 contour)",
+   "measured": "|dR|=0.06105 = 10.2h (+12.71%), 64/64 rays",
+   "band": "<= 0.03600 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n400 t=0.75 (superseded rho=2 contour)",
+   "measured": "|dR|=0.07256 = 12.1h (+12.33%), 64/64 rays",
+   "band": "<= 0.03600 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n400 t=1.00 (superseded rho=2 contour)",
+   "measured": "|dR|=0.08230 = 13.7h (+12.11%), 64/64 rays",
+   "band": "<= 0.03600 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n800 t=0.25 (superseded rho=2 contour)",
+   "measured": "|dR|=0.04115 = 13.7h (+12.11%), 64/64 rays",
+   "band": "<= 0.01800 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n800 t=0.50 (superseded rho=2 contour)",
+   "measured": "|dR|=0.05609 = 18.7h (+11.67%), 64/64 rays",
+   "band": "<= 0.01800 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n800 t=0.75 (superseded rho=2 contour)",
+   "measured": "|dR|=0.06735 = 22.4h (+11.44%), 64/64 rays",
+   "band": "<= 0.01800 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1*",
+   "subject": "hllc_n800 t=1.00 (superseded rho=2 contour)",
+   "measured": "|dR|=0.07698 = 25.7h (+11.33%), 64/64 rays",
+   "band": "<= 0.01800 (6h), 64/64",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G1b*",
+   "subject": "fitted order of |dR| at t=1 vs h (superseded contour)",
+   "measured": "0.127",
+   "band": ">= 0.5",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n100 energy drift vs the SUPERSEDED absolute band",
+   "measured": "4.225e-14",
+   "band": "<= 1e-11",
+   "verdict": "RECORDED(pass)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n100 energy drift, COMPENSATED reduction (control, see section 3)",
+   "measured": "0.000e+00",
+   "band": "reported; naive is 4.225e-14",
+   "verdict": "RECORDED(info)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n100 MASS drift, naive vs COMPENSATED reduction (control, see section 3)",
+   "measured": "0.000e+00",
+   "band": "reported; naive is 5.829e-14",
+   "verdict": "RECORDED(info)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n200 energy drift vs the SUPERSEDED absolute band",
+   "measured": "1.399e-13",
+   "band": "<= 1e-11",
+   "verdict": "RECORDED(pass)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n200 energy drift, COMPENSATED reduction (control, see section 3)",
+   "measured": "0.000e+00",
+   "band": "reported; naive is 1.399e-13",
+   "verdict": "RECORDED(info)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n200 MASS drift, naive vs COMPENSATED reduction (control, see section 3)",
+   "measured": "0.000e+00",
+   "band": "reported; naive is 1.156e-13",
+   "verdict": "RECORDED(info)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n400 energy drift vs the SUPERSEDED absolute band",
+   "measured": "1.553e-12",
+   "band": "<= 1e-11",
+   "verdict": "RECORDED(pass)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n400 energy drift, COMPENSATED reduction (control, see section 3)",
+   "measured": "0.000e+00",
+   "band": "reported; naive is 1.553e-12",
+   "verdict": "RECORDED(info)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n400 MASS drift, naive vs COMPENSATED reduction (control, see section 3)",
+   "measured": "0.000e+00",
+   "band": "reported; naive is 1.184e-12",
+   "verdict": "RECORDED(info)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n800 energy drift vs the SUPERSEDED absolute band",
+   "measured": "5.455e-12",
+   "band": "<= 1e-11",
+   "verdict": "RECORDED(pass)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n800 energy drift, COMPENSATED reduction (control, see section 3)",
+   "measured": "0.000e+00",
+   "band": "reported; naive is 5.455e-12",
+   "verdict": "RECORDED(info)"
+  },
+  {
+   "gate": "G5*",
+   "subject": "hllc_n800 MASS drift, naive vs COMPENSATED reduction (control, see section 3)",
+   "measured": "1.542e-16",
+   "band": "reported; naive is 3.714e-12",
+   "verdict": "RECORDED(info)"
+  },
+  {
+   "gate": "G6*",
+   "subject": "amr_n400 energy drift vs the SUPERSEDED absolute band",
+   "measured": "3.615e-02",
+   "band": "<= 1e-11",
+   "verdict": "RECORDED(FAIL)"
+  },
+  {
+   "gate": "G6*",
+   "subject": "amr_n400 energy drift, COMPENSATED reduction (control, see section 3)",
+   "measured": "3.615e-02",
+   "band": "reported; naive is 3.615e-02",
+   "verdict": "RECORDED(info)"
+  },
+  {
+   "gate": "G6*",
+   "subject": "amr_n400 MASS drift, naive vs COMPENSATED reduction (control, see section 3)",
+   "measured": "7.082e-03",
+   "band": "reported; naive is 7.082e-03",
+   "verdict": "RECORDED(info)"
+  }
+ ]
+}

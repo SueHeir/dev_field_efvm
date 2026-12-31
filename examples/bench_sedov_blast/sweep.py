@@ -5,6 +5,9 @@
     python3       examples/bench_sedov_blast/sweep.py --gate-only # no matplotlib needed
     python3       examples/bench_sedov_blast/sweep.py --print-commands
 
+Both forms write the verdict of every point to `summary.json`, which the index
+(`examples/VALIDATION.md`) reads.
+
 This script NEVER runs a simulation. It reads `out/*.json` (one file per case,
 written by the Rust binary as each case finished) and the committed exact
 solution under `reference/`, and it does **not** trust the Rust arithmetic: it
@@ -30,6 +33,7 @@ CASE = Path(__file__).resolve().parent
 OUT = CASE / "out"
 REF = CASE / "reference"
 PLOTS = CASE / "plots"
+SUMMARY = CASE / "summary.json"   # not in out/: every JSON there is a case
 
 N_BINS = 120
 R_BIN_MAX = 1.2
@@ -762,6 +766,16 @@ def summary_table(cases):
     return "\n".join(lines)
 
 
+def summary(cases, results) -> dict:
+    """The verdict of every point: `points` count, `recorded` ones do not."""
+    points = [dict(zip(("gate", "subject", "measured", "band", "verdict"), r)) for r in results]
+    recorded = [p for p in points if p["verdict"].startswith("RECORDED")]
+    return {"cases": sorted(cases),
+            "n_withheld": sum(p["verdict"] == "WITHHELD" for p in points),
+            "points": [p for p in points if p not in recorded],
+            "recorded": recorded}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--gate-only", action="store_true", help="skip the plots (no matplotlib)")
@@ -807,6 +821,7 @@ def main() -> int:
           f"excluded from the count")
     overall = "PASS" if nfail == 0 and nheld == 0 else ("FAIL" if nfail else "INCOMPLETE")
     print(f"OVERALL: {overall}")
+    SUMMARY.write_text(json.dumps(summary(cases, results), indent=1) + "\n", encoding="utf-8")
 
     print("\n### measured matrix (t = 1 unless noted)\n")
     print(summary_table(cases))

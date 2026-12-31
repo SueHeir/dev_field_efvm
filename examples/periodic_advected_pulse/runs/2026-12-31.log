@@ -1,0 +1,16 @@
+# host = linux-x86_64
+# ranks = 1
+# date = 2026-12-31
+# solver commit = cf4a7cdb03bc948fce2760c0c99d1ece3d71edb8 (main, clean checkout; release build with --locked, rustc 1.96.1)
+# command = target/release/examples/periodic_advected_pulse examples/periodic_advected_pulse/config.toml
+# exit code = 0
+# note = same digits as recorded by hand on 2026-12-05; below is the program's stdout, unchanged
+#
+periodic advected density pulse -- hllc + rk3, u=1, t_final=0.3
+   N     L1(rho)        order     mass drift
+   40   1.489010e-2      -       7.839e-15
+   80   8.910928e-3   0.741     1.501e-14
+  160   4.979774e-3   0.839     3.002e-14
+
+fitted order = 0.790 (design 1 +/- 0.25), max mass drift = 3.002e-14 (tol 1.0e-12) -> PASS
+wrote examples/periodic_advected_pulse/out/periodic_advected_pulse.vtk (finest grid N=160)

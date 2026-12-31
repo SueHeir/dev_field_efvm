@@ -98,11 +98,17 @@ _DRAG = {
     "ptp": r"^# Cd peak-to-peak over window: ([0-9.]+%)",
     "ptp_tol": r"^# Cd peak-to-peak .*\(steady gate ([0-9.]+%)\)",
 }
+# What must hold beside a printed PASS: value, relation, band read from the same log.
+_DRAG_BANDS = (("err", "<=", "tol"), ("ptp", "<=", "ptp_tol"))
 _SPHERE_LOADS = {
     "volume": r"^# solid volume: .*err ([0-9.]+)%",
     "uniform": r"^VALIDATION: .*uniform-residual ([0-9.e-]+?)<=",
     "buoyancy": r"^# hydrostatic Fz: .*err ([0-9.]+)%",
+    "volume_tol": r"^# solid volume: .*tol ([0-9.]+)%",
+    "uniform_tol": r"^# uniform p force: .*tol ([0-9.e-]+)\)",
+    "buoyancy_tol": r"^# hydrostatic Fz: .*tol ([0-9.]+)%",
 }
+_SPHERE_LOADS_BANDS = tuple((key, "<=", f"{key}_tol") for key in ("volume", "uniform", "buoyancy"))
 _DKT = {
     "draft": r"^# DRAFTING: gap closed by +([0-9.]+)%",
     "gap": r"^# KISSING: +min gap +([0-9.]+) d",
@@ -110,18 +116,33 @@ _DKT = {
     "t": r"^# KISSING: .*u_g/d = ([0-9.]+)\)",
     "tumble": r"^# TUMBLING: .*\| +([0-9.]+) d",
     "mach": r"^# max Mach over run: +([0-9.]+)",
+    "draft_min": r"^# DRAFTING: .*\(gate ≥ ([0-9.]+)%\)",
+    "kiss_max": r"^# KISSING: .*\(gate ≤ ([0-9.]+) cells\)",
+    "tumble_min": r"^# TUMBLING: .*\(gate ≥ ([0-9.]+) d\)",
+    "mach_max": r"^# max Mach .*\(gate ≤ ([0-9.]+)\)",
 }
+_DKT_BANDS = (("draft", ">=", "draft_min"), ("kiss", "<=", "kiss_max"),
+              ("tumble", ">=", "tumble_min"), ("mach", "<=", "mach_max"))
 
 
 _VORTEX = {
     **{f"l1_{n}": rf"^ +{n} +([0-9.e-]+)" for n in (40, 80, 160, 320)},
     "order": r"^fitted order = ([0-9.]+)",
+    "design": r"^fitted order = .*\(design ([0-9.]+) ±",
+    "order_tol": r"^fitted order = .*± ([0-9.]+)\)",
 }
+_VORTEX_BANDS = (("order", "design", "order_tol"),
+                 *((f"l1_{2 * n}", "<=", f"l1_{n}") for n in (40, 80, 160)))
 _POISSON = {
     **{f"l2_{n}": rf"^ +{n}( +[0-9.e-]+){{3}} +([0-9.e-]+)" for n in (16, 32, 64)},
     "order": r"^fitted order = ([0-9.]+)",
     "finest": r"finest L2 = ([0-9.e-]+)",
+    "design": r"^fitted order = .*\(expected ([0-9.]+) \+/-",
+    "order_tol": r"^fitted order = .*\+/- ([0-9.]+)\)",
+    "finest_max": r"finest L2 = .*\(limit ([0-9.e-]+)\)",
 }
+_POISSON_BANDS = (("order", "design", "order_tol"), ("finest", "<=", "finest_max"),
+                  ("l2_32", "<=", "l2_16"), ("l2_64", "<=", "l2_32"))
 _P4EST = {
     "ghosts": r"^ +cross-rank ghost cells exchanged +: ([0-9]+)$",
     "faces": r"^ +cross-rank coarse/fine faces +: ([0-9]+)$",
@@ -137,11 +158,13 @@ _RESTART = {
 }
 
 
-def run_log(case, name, fields, verdict=r"^VALIDATION: (PASS|FAIL)\b"):
+def run_log(case, name, fields, verdict=r"^VALIDATION: (PASS|FAIL)\b", bands=()):
     """The numbers and the verdict that the program printed, from its committed log.
 
     Each pattern must match once; its last group is the value. `verdict=None` is for
     a program that prints one verdict per check and none for the whole.
+    A printed PASS becomes FAIL if a value is outside its band: `bands` holds
+    (value, "<=" or ">=", band) or (value, design value, tolerance).
     """
     path = ROOT / case / "runs" / f"{name}.log"
     text = path.read_text(encoding="utf-8")
@@ -151,7 +174,16 @@ def run_log(case, name, fields, verdict=r"^VALIDATION: (PASS|FAIL)\b"):
         if len(found) != 1:
             raise SystemExit(f"{path}: {key} found {len(found)} times, expected once")
         out[key] = found[0].group(found[0].re.groups)
+    if not all(in_band(out, *band) for band in bands):
+        out["verdict"] = "FAIL"
     return out
+
+
+def in_band(run, key, relation, band):
+    value, limit = (float(run[k].rstrip("%")) for k in (key, band))
+    if relation in ("<=", ">="):
+        return value <= limit if relation == "<=" else value >= limit
+    return abs(value - float(run[relation])) <= limit + 1e-9
 
 
 def overall(ok):
@@ -385,14 +417,18 @@ def count_plot(case, title, labels, counts, notes):
 
 
 def main():
-    cylinder = run_log("cylinder_drag_validation", "2026-12-05-full-newtonian-stress", _DRAG)
-    loads = run_log("sphere_drag_resolved", "2026-12-05-full-newtonian-stress", _SPHERE_LOADS)
-    sphere = {key: run_log("sphere_drag_validation", name, _DRAG) for key, name in (
+    cylinder = run_log("cylinder_drag_validation", "2026-12-05-full-newtonian-stress", _DRAG,
+                       bands=_DRAG_BANDS)
+    loads = run_log("sphere_drag_resolved", "2026-12-05-full-newtonian-stress", _SPHERE_LOADS,
+                    bands=_SPHERE_LOADS_BANDS)
+    sphere = {key: run_log("sphere_drag_validation", name, _DRAG, bands=_DRAG_BANDS) for key, name in (
         ("now", "2026-12-26-13100-substeps"), ("short", "2026-12-25-conduction-time-step"),
         ("old", "2026-12-05-full-newtonian-stress"))}
-    dkt = run_log("dkt_sedimentation", "2026-12-05-full-newtonian-stress", _DKT)
-    vortex = run_log("isentropic_vortex", "2026-12-31", _VORTEX, r"^fitted order = .*→ (PASS|FAIL)$")
-    poisson = run_log("poisson_mms", "2026-12-31", _POISSON, r"^fitted order = .*-> (PASS|FAIL)$")
+    dkt = run_log("dkt_sedimentation", "2026-12-05-full-newtonian-stress", _DKT, bands=_DKT_BANDS)
+    vortex = run_log("isentropic_vortex", "2026-12-31", _VORTEX, r"^fitted order = .*→ (PASS|FAIL)$",
+                     _VORTEX_BANDS)
+    poisson = run_log("poisson_mms", "2026-12-31", _POISSON, r"^fitted order = .*-> (PASS|FAIL)$",
+                      _POISSON_BANDS)
     p4est = run_log("p4est_multirank", "2026-12-31", _P4EST, None)
     p4est_ok = (all(p4est[key] == "PASS" for key in ("uniform", "mass", "seam"))
                 and int(p4est["ghosts"]) > 0 and int(p4est["faces"]) > 0)
