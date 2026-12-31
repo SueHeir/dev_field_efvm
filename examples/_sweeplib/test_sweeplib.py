@@ -1092,6 +1092,40 @@ class TestPrivateOutput(unittest.TestCase):
             self.assertEqual(sweep.gate_verdict(subprocess.CompletedProcess([], rc, stdout)),
                              (said, said))
 
+    def test_a_gate_of_blast_waves_needs_its_result_line(self):
+        plot = {n: mock.MagicMock() for n in ("numpy", "matplotlib", "matplotlib.pyplot")}
+        sweep = self.load("bench_blast_waves", **plot)
+        for rc, stdout, verdict in (
+                (0, "table\nRESULT: PASS — every declared band held.\n", "PASS"),
+                (1, "table\nRESULT: FAIL — 1 band(s) violated:\n", "FAIL"),
+                (1, "half a table", None), (1, "", None), (0, "half a table", None), (101, "", None),
+                (1, "RESULT: PASS — every declared band held.", None)):
+            with self.subTest(rc=rc, stdout=stdout):
+                self.assertEqual(sweep.gate_verdict(subprocess.CompletedProcess([], rc, stdout)), verdict)
+
+    def test_a_stokes_run_that_stops_early_leaves_no_old_verdict(self):
+        sweep = self.load("bench_stokes_first")
+        for new, said in ((0, "old verdict\n"), (1, "RESULT: INCOMPLETE")):
+            with self.subTest(new_records=new), tempfile.TemporaryDirectory() as d, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                records = [Path(d) / f"{case['name']}.json" for case in sweep.all_cases()]
+                for path in records:
+                    path.write_text("{}")
+                    os.utime(path, (1, 1))
+                recheck = Path(d) / "recheck.txt"
+                recheck.write_text("old verdict\n")
+
+                def run():
+                    self.assertIn("RESULT: INCOMPLETE", recheck.read_text())
+                    for path in records[:new]:
+                        path.write_text("{}")
+                    return 1
+                with mock.patch.multiple(sweep, JSON_DIR=Path(d), RECHECK=recheck, run_local=run,
+                                         write_provenance=lambda: None), \
+                        mock.patch.object(sys, "argv", ["sweep.py", "--run-local"]):
+                    self.assertEqual(sweep.main(), 1)
+                self.assertTrue(recheck.read_text().startswith(said))
+
     def test_the_gate_text_of_blast_waves_has_no_error_output(self):
         plot = {n: mock.MagicMock() for n in ("numpy", "matplotlib", "matplotlib.pyplot")}
         sweep = self.load("bench_blast_waves", **plot)
@@ -1464,7 +1498,8 @@ class TestIndexVerdicts(unittest.TestCase):
                 self.registry.row_text(frag, {**row, **change}, self.manifest)
 
     # What may happen to one gate, as JSON and as text; "" removes it.
-    BROKEN = {"FAIL": "FAIL", "null": None, "NaN": float("nan"), "unknown word": "SKIPPED",
+    BROKEN = {"FAIL": "FAIL", "null": None, "NaN": float("nan"),
+              "infinite": float("inf"), "unknown word": "SKIPPED",
               "WITHHELD": "WITHHELD", "gone": ""}
 
     def word(self, frag, row):

@@ -725,6 +725,11 @@ def main() -> int:
     if args.run and args.run_local:
         raise SystemExit("pick one of --run (Macs) or --run-local")
     before = record_stamps(JSON_DIR / f"{c['name']}.json" for c in all_cases())
+    if args.run or args.run_local:
+        judged = RECHECK.read_text(encoding="utf-8") if RECHECK.exists() else None
+        # The old verdicts must not stand beside new records if this run stops early.
+        RECHECK.write_text("RESULT: INCOMPLETE — a run was started and its records are "
+                           "not judged yet\n", encoding="utf-8")
     if args.run:
         bad = dispatch()
         write_provenance()
@@ -737,8 +742,12 @@ def main() -> int:
         if bad:
             print(f"[local] {bad} case(s) failed; re-checking whatever landed",
                   flush=True)
-    if (args.run or args.run_local) and not_rewritten(before):
-        return 1
+    if args.run or args.run_local:
+        old = not_rewritten(before)
+        if len(old) == len(before) and judged is not None:  # no new record at all
+            RECHECK.write_text(judged, encoding="utf-8")
+        if old:
+            return 1
 
     rep = Report()
     check_provenance(rep)

@@ -174,6 +174,7 @@ import argparse
 import ast
 import glob
 import json
+import math
 import os
 import re
 import shlex
@@ -627,7 +628,7 @@ def resolve_values(row: dict, base: str, where: str) -> tuple[dict, list]:
             if not spec.get("gated", True):
                 raise Fatal(f"{w}: {src_name} gives {val!r}, not a number")
             broken, val = "UNKNOWN" if val is None else "BROKEN", float("nan")
-        elif val != val:
+        elif not math.isfinite(val):
             broken = "BROKEN"
         if "relative_to" in spec:
             # The relative difference from the same quantity in another result file.
@@ -965,7 +966,7 @@ def resolve_verdict(row: dict, base: str, gates: list, where: str) -> str:
     `log` + `re`):
 
       1. `fail` ("FAIL") if a gate failed or a gated value is outside its band or not
-         a number, unless the row declares that failure;
+         a finite number, unless the row declares that failure;
       2. else INCOMPLETE if a gate is missing, null or has an unknown status, or if more
          gates are WITHHELD than `withheld` declares, or not graded than `ungraded`;
       3. else the recorded word: `pass` ("PASS"), or `all_withheld` if no gate passed.
@@ -975,7 +976,7 @@ def resolve_verdict(row: dict, base: str, gates: list, where: str) -> str:
     failed gates, and `verdict = true` if the stored overall verdict is a failure. If
     exactly these fail, the recorded word is `declared`. With another failure, or with one
     of these repaired and others left, it is `fail` ("FAIL, not as declared"). A value that
-    is not a number is never a declared miss.
+    is not a finite number is never a declared miss.
 
     A file or number that the row's text itself needs is not a matter of the word: without
     it there is no row, and the generator stops.

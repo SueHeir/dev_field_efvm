@@ -226,6 +226,16 @@ def run_gate() -> subprocess.CompletedProcess:
         cwd=ROOT, text=True, stdout=subprocess.PIPE)
 
 
+def gate_verdict(gate: subprocess.CompletedProcess) -> str | None:
+    """PASS or FAIL if the gate finished, else None.
+
+    The gate ends with a RESULT line that agrees with its exit code. An exit code alone
+    is no verdict: a crash can exit 1 too.
+    """
+    verdict = {0: "PASS", 1: "FAIL"}.get(gate.returncode)
+    return verdict if re.search(rf"^RESULT: {verdict}\b", gate.stdout, re.M) else None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-run", action="store_true", help="gate and plot from out/ as it stands")
@@ -247,7 +257,10 @@ def main() -> int:
     # --- the Rust gate is the gate; this script must agree with it -----------
     gate = run_gate()
     print(gate.stdout, end="")
-    verdict = "PASS" if gate.returncode == 0 else "FAIL"
+    verdict = gate_verdict(gate)
+    if verdict is None:
+        raise SystemExit(f"the gate did not finish (exit {gate.returncode}); "
+                         "README.md and the plots are left as they are")
 
     schemes = cfg["matrix"]["schemes"]
     ladder = cfg["matrix"]["ladder"]
