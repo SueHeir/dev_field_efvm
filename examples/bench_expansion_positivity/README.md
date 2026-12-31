@@ -238,7 +238,7 @@ target/release/examples/bench_expansion_positivity --label f_m5_t20 --option pri
 
 # pin the exact solution (its own tests, < 1 s), then the unit tests of the fix
 cargo test --example bench_expansion_positivity
-cargo test -p cfd_solver --lib
+cargo test -p field_efvm_solver --lib
 
 # judge against the bands, and regenerate the committed plots
 python3 examples/bench_expansion_positivity/sweep.py --judge-only   # stdlib only

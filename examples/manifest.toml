@@ -93,7 +93,7 @@
 #                           running it inside a suite that saturates the machine
 #                           would turn a real gate into a flaky one. Its
 #                           equivalence and off-by-default claims ARE gated
-#                           host-independently by `cargo test -p cfd_steady`,
+#                           host-independently by `cargo test -p field_efvm_steady`,
 #                           which every push runs.
 #   `shu_osher_entropy_wave`
 #                        -- the riemann_suite reason again: its declared result
@@ -843,7 +843,7 @@ weakness = "Equivalence, not accuracy: G1 and G2 would still pass if both marche
 run_by_run_sh = false
 # The speedup, gate G3, is from 2026-12-05 with 4eafe63: it needs an idle machine.
 solver_commit = "82005844"
-run_by_run_sh_reason = "Deliberately out of run.sh for now: the full four-case gate marches six steady solutions to a 1e-8 relative residual and takes ~25 s on a Mac but is sensitive to host load for its ONE gated timing number (G3). Running it inside a wider suite that saturates the machine would turn a real gate into a flaky one. Run it on its own: `cargo run --release --example bench_local_time_stepping -- --case all`. The equivalence and off-by-default claims are ALSO gated, host-independently, by `cargo test -p cfd_steady` (14 tests), which every push does run."
+run_by_run_sh_reason = "Deliberately out of run.sh for now: the full four-case gate marches six steady solutions to a 1e-8 relative residual and takes ~25 s on a Mac but is sensitive to host load for its ONE gated timing number (G3). Running it inside a wider suite that saturates the machine would turn a real gate into a flaky one. Run it on its own: `cargo run --release --example bench_local_time_stepping -- --case all`. The equivalence and off-by-default claims are ALSO gated, host-independently, by `cargo test -p field_efvm_steady`, which every push does run."
 
 [[verification]]
 id = "amr_interface_order"

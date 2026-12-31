@@ -101,7 +101,7 @@ Sod/Toro arm is in
 
 ### 3.2 Arm: Sod/Toro exact-Riemann gate (the existing gate, unchanged band)
 
-`cargo test --release -p cfd_solver --test sod_exact_convergence`.
+`cargo test --release -p field_efvm_solver --test sod_exact_convergence`.
 
 `sod_exact_convergence.rs` was parameterised over the flux; the HLLC test is
 untouched and two tests were added. The band is the incumbent's:
@@ -862,8 +862,8 @@ python3 sweep.py --standoff                   # arm (C) sub-cell, from the commi
 python3 sweep.py --plot                       # rewrites §5 and plots/ from out/json
 
 # the unit + Sod/Toro arms
-~/projects/fleet/bin/mac-run -- 'cargo test --release -p cfd_riemann && \
-    cargo test --release -p cfd_solver --test sod_exact_convergence'
+~/projects/fleet/bin/mac-run -- 'cargo test --release -p field_efvm_riemann && \
+    cargo test --release -p field_efvm_solver --test sod_exact_convergence'
 ```
 
 `sweep.py --local` falls back to linux-x86_64 if `mac-run` reports no usable
