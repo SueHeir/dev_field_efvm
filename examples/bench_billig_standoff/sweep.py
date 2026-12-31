@@ -454,10 +454,15 @@ def usable_macs():
         return []
     hosts = []
     for line in out.splitlines():
-        m = re.match(r"\s*\S+\s+(\S+)\s+(OK|BAD)\s+active=(\d+)/(\d+)", line)
-        if not m:
+        # Each part is found by its own form, so a new column moves nothing. A
+        # Mac without a label cannot be asked for by name and is left out.
+        words = line.split()
+        host = next((w for w in words if w.startswith("macos-arm64-")), None)
+        state = next((w for w in words if w in ("OK", "BAD", "DOWN")), None)
+        busy = re.search(r"\bactive=(\d+)/(\d+)", line)
+        if not (host and state and busy):
             continue
-        host, state, active, slots = m.group(1), m.group(2), int(m.group(3)), int(m.group(4))
+        active, slots = int(busy.group(1)), int(busy.group(2))
         print(f"[start] {host}: {state} active={active}/{slots}")
         if state == "OK" and active < slots:
             hosts.append(host)

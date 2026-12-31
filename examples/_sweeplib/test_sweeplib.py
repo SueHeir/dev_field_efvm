@@ -10,6 +10,8 @@ fleet scheduler or any unrelated process.
 from __future__ import annotations
 
 import contextlib
+import csv
+import importlib.util
 import io
 import json
 import os
@@ -17,6 +19,7 @@ import re
 import shlex
 import signal
 import stat
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -979,11 +982,37 @@ class TestHostNames(unittest.TestCase):
                 self.assertEqual(sweeplib.mac_host("auto"), "auto")
 
 
+class TestBilligHosts(unittest.TestCase):
+    """`bench_billig_standoff start` picks one Mac that is OK and has a free slot."""
+
+    def usable(self, status):
+        path = Path(__file__).resolve().parents[1] / "bench_billig_standoff/sweep.py"
+        spec = importlib.util.spec_from_file_location("billig_sweep", path)
+        sweep = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sweep)
+        done = subprocess.CompletedProcess([], 0, stdout=status, stderr="")
+        with mock.patch.object(sweep.subprocess, "run", return_value=done):
+            return sweep.usable_macs()
+
+    def test_the_state_is_found_wherever_it_stands(self):
+        for extra in ("", "zone-1  "):
+            self.assertEqual(self.usable(
+                f"node-x   macos-arm64-a  {extra}OK    active=0/3 load=1 free=99G\n"
+                f"node-y   macos-arm64-b  {extra}OK    active=3/3 load=9 free=99G\n"), ["macos-arm64-a"])
+            self.assertEqual(self.usable(
+                f"node-x   macos-arm64-a  {extra}BAD   active=-/3 load=0 free=0G not OK\n"
+                f"node-y   macos-arm64-b  {extra}DOWN  active=-/3 load=0 free=0G\n"), [])
+
+    def test_a_mac_without_a_label_is_left_to_mac_run(self):
+        self.assertEqual(self.usable("node-x   OK    active=0/3 load=1 free=99G\n"), [])
+
+
 class TestNoMachineName(unittest.TestCase):
     """Only the host label may say where a record was made."""
 
     READS = re.compile(r"hostname|nodename|getfqdn|platform\.(node|uname)\b|uname\(\)\[1\]"
-                       r"|\buname +(-[a-z]*[an]|--(all|nodename))", re.I)
+                       r"|\buname[\"', ]+(-[a-z]*[an]|--(all|nodename))"
+                       r"|Command::new\(\"uname\"\)", re.I)
     ALLOWED = {"test_sweeplib.py"}  # fakes a machine name
 
     def test_no_script_or_program_reads_the_machine_name(self):
@@ -991,7 +1020,7 @@ class TestNoMachineName(unittest.TestCase):
         found, seen = [], 0
         for path in (p for d in ("examples", "crates", "tests", ".github")
                      for p in (root / d).rglob("*")):
-            if path.suffix not in (".py", ".rs", ".sh", ".c") or path.name in self.ALLOWED:
+            if path.suffix not in (".py", ".rs", ".sh", ".c", ".yml", ".yaml") or path.name in self.ALLOWED:
                 continue
             seen += 1
             for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
@@ -999,6 +1028,54 @@ class TestNoMachineName(unittest.TestCase):
                     found.append(f"{path.relative_to(root)}:{n}: {line.strip()}")
         self.assertGreater(seen, 0)
         self.assertEqual(found, [], "use the host label instead")
+
+    def test_the_pattern_sees_every_way_to_ask(self):
+        for line in ('Command::new("uname").arg("-n")', "subprocess.run(['uname', '-n'])", "uname -a",
+                     "run: hostname -s", "os.uname().nodename", "platform.node()"):
+            self.assertRegex(line, self.READS)
+        for line in ("uname -m", "uname -sm; rustc -V", "os.uname().machine", '["uname", "-m"]'):
+            self.assertNotRegex(line, self.READS)
+
+
+class TestRecordedHosts(unittest.TestCase):
+    """The host fields of the committed records hold labels, not machine names."""
+
+    # a platform, with the letter of a Mac or the tag of an unlabelled machine;
+    # and what recorders wrote before there were labels
+    LABEL = re.compile(r"((linux|macos)-(x86_64|aarch64|arm64)(-[a-z]|-[0-9a-f]{6})?"
+                       r"|x86_64-linux|unknown|local)( \(\w+\))?")
+
+    def hosts(self, value, key=""):
+        if isinstance(value, dict):
+            for k, v in value.items():
+                yield from self.hosts(v, k)
+        elif isinstance(value, list):
+            for v in value:
+                yield from self.hosts(v, key)
+        elif isinstance(value, str) and re.search(r"(^|_)hosts?(_|$)", key):
+            yield value
+
+    def in_file(self, path):
+        text = path.read_text(errors="replace")
+        if path.suffix == ".json":
+            return list(self.hosts(json.loads(text)))
+        found = re.findall(r"^#.*?\bhost\s*[=:]\s*([^\s,]+)", text, re.M)
+        rows = csv.DictReader(line for line in text.splitlines() if not line.startswith("#"))
+        return found + [row["host"] for row in rows if row.get("host")]
+
+    def test_every_recorded_host_is_a_label(self):
+        root = Path(__file__).resolve().parents[2]
+        listed = subprocess.run(["git", "ls-files", "-z", "*.json", "*.csv"], cwd=root,
+                                capture_output=True, text=True)
+        if listed.returncode:
+            self.skipTest("not a git checkout, so the committed records are not known")
+        seen, bad = 0, []
+        for name in filter(None, listed.stdout.split("\0")):
+            hosts = self.in_file(root / name)
+            seen += len(hosts)
+            bad += [name for host in hosts if not self.LABEL.fullmatch(host)]
+        self.assertGreater(seen, 0)
+        self.assertEqual(sorted(set(bad)), [], "these records name a machine")
 
 
 if __name__ == "__main__":

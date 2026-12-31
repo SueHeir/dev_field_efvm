@@ -172,8 +172,9 @@ def mac_host(label: str) -> str:
             out = ""
         for line in out.splitlines():
             words = line.split()
-            if len(words) > 1 and words[1].startswith("macos-arm64-"):
-                _MAC_HOSTS[words[1]] = words[0]
+            for word in words[1:]:
+                if re.fullmatch(r"macos-arm64-[a-z]", word):
+                    _MAC_HOSTS[word] = words[0]
     return _MAC_HOSTS.get(label, label)
 
 

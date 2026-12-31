@@ -146,13 +146,11 @@ Every number in `[problem]` is from the primary source, not from the fleet's
 | ε | **0.2** | **Figure 46, printed p. 54** — *not* the text; see below |
 
 **A caveat the reviewer should know about.** The JCP article itself is paywalled
-and is **not** in the fleet's `nas_pdfs`/`nas_txt` mirror, although
-`acquisition_status.md` lists it as saved; the path it names
-(`complete/papers/scidb_10.1016_0021-9991_89_90222-2.pdf`) is not present on
-either NAS mount. What was read instead is the authors' own ICASE/NASA
-technical-report version of the same work, which NTRS serves free. Page numbers
-above are that report's printed page numbers. A follow-on goal should confirm
-them against the JCP pagination (pp. 32–78) if the article is ever obtained.
+and could not be read: no copy of it was at hand. What was read instead is the
+authors' own ICASE/NASA technical-report version of the same work, which NTRS
+serves free. Page numbers above are that report's printed page numbers. A
+follow-on goal should confirm them against the JCP pagination (pp. 32–78) if the
+article is ever obtained.
 
 **How the printed page numbers were checked.** The report's printed number is
 centred at the top of each page as `-NN-`, and the scanned PDF carries four
@@ -560,7 +558,5 @@ PDF and reproduced its committed numbers exactly — mean 0.9844, amplitude
 remembered one.
 
 The one citation that remains **unverified** is the published JCP pagination
-(§2, weakness 5). `acquisition_status.md` lists `ShuOsher1989` as
-`saved_scidb` at `complete/papers/scidb_10.1016_0021-9991_89_90222-2.pdf`; that
-file is **not** present under `~/nas-media2/complete/papers/`, which
-was checked directly. The ICASE/NASA report is what was read.
+(§2, weakness 5): no copy of the journal article was at hand. The ICASE/NASA
+report is what was read.

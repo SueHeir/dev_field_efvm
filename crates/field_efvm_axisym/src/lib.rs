@@ -18,8 +18,8 @@
 //! | axisymmetric CFL | [`source`] | CFD physics: a wave-speed estimate |
 //!
 //! All four are in `dev_field_efvm`, as plugins, and **nothing in FIELD was
-//! changed**. The metric half is generic enough to belong in FIELD under Liz's
-//! rule ("useful for me, and useful for someone else"): a conduction /
+//! changed**. The metric half is generic enough to belong in FIELD, which takes
+//! code that is useful to this solver and to at least one other: a conduction /
 //! material-response tier solving `ρc ∂T/∂t = (1/r) ∂(r k ∂T/∂r)/∂r + ∂(k ∂T/∂z)/∂z`
 //! on a heat-shield cross-section needs the identical `2π r̄` volumes and areas,
 //! and so would an axisymmetric FEM tier. It is implemented here rather than

@@ -15,13 +15,23 @@ pub fn host_label() -> String {
 ///
 /// For a benchmark that refuses to combine rows from two machines. A machine
 /// without a label also gets six hex digits of a hash of its random machine
-/// identifier, which tell it apart and say nothing about which one it is.
+/// identifier, which tell it apart and say nothing about which one it is. The bare
+/// platform name counts as no label: `mac-run` gives it to every Mac it has no
+/// label for.
 #[allow(dead_code)]
 pub fn machine_label() -> String {
-    given().unwrap_or_else(|| match machine_seed() {
-        Some(seed) => format!("{}-{:06x}", platform(), tag(&seed)),
-        None => platform(),
-    })
+    machine_label_for(given().as_deref(), machine_seed().as_deref())
+}
+
+/// [`machine_label`] for a given label and machine identifier.
+#[allow(dead_code)]
+pub fn machine_label_for(given: Option<&str>, seed: Option<&str>) -> String {
+    let bare = platform();
+    match (given.filter(|label| !label.is_empty() && *label != bare), seed) {
+        (Some(label), _) => label.to_string(),
+        (None, Some(seed)) => format!("{bare}-{:06x}", tag(seed)),
+        (None, None) => bare,
+    }
 }
 
 fn given() -> Option<String> {
@@ -29,7 +39,8 @@ fn given() -> Option<String> {
     (!label.is_empty()).then_some(label)
 }
 
-fn platform() -> String {
+/// `<os>-<arch>`, for example `linux-x86_64`.
+pub fn platform() -> String {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         // Apple's own name for the architecture, as `uname -m` prints it.
         ("macos", "aarch64") => "macos-arm64".to_string(),
