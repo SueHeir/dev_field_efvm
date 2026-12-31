@@ -10,5 +10,29 @@ label = '''[bench_sutherland_couette](bench_sutherland_couette/README.md)'''
 col2 = '''exact semi-analytic Crocco-Busemann + Sutherland quadrature (< 1e-14) for variable mu(T) and k(T)'''
 col3 = '''full (10-case sweep, x86_64-linux, 2026-12-27)'''
 evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_sutherland_couette/README.md (x86_64-linux, release)."
-result = '''**PASS (16/16 gates, 0 FAIL)** — conduction T order 2.006 (>=1.85), Couette u order 2.017 (>=1.85), tau err 4.083e-5, q_lo/q_hi sign reversal exact, energy balance 6.031e-12.'''
+transcript_note = "Transcribed from examples/bench_sutherland_couette/README.md (x86_64-linux, release). The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
+result = '''**{verdict} ({n_pass}/{n_total} gates, {n_fail} FAIL)** — conduction T order 2.006 (>=1.85), Couette u order 2.017 (>=1.85), tau err 4.083e-5, q_lo/q_hi sign reversal exact, energy balance 6.031e-12.'''
+
+[row.verdict]
+kind = "counts"
+fail_counts = ["n_fail"]
+pass = "PASS"
+fail = "FAIL"
+
+[row.agg.n_pass]
+file = "out/summary.json"
+list = "gates"
+op = "count"
+where = { verdict = "PASS" }
+
+[row.agg.n_fail]
+file = "out/summary.json"
+list = "gates"
+op = "count"
+where = { verdict = "FAIL" }
+allow_empty = true
+
+[row.agg.n_total]
+file = "out/summary.json"
+list = "gates"
+op = "total"

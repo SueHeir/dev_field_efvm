@@ -10,5 +10,18 @@ label = '''[bench_viscous_periodic_shear](bench_viscous_periodic_shear/README.md
 col2 = '''exact-invariant discrete mass, 3-momentum, and total-energy conservation in a triply periodic box (1/2/4/8 MPI ranks)'''
 col3 = '''full (1/2/4/8-rank MPI ladder, x86_64 Linux)'''
 evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_viscous_periodic_shear/README.md, out/gates.csv, and examples/VERIFICATION.md."
-result = '''**157 PASS, 1 FAIL of 158 gated rows** — mass, 3 momenta and total energy PASS at 1/2/4/8 ranks on 32^3 & 64^3 (1.5e-14..2.5e-12, bands 2.45e-11 and 9.76e-11). Worst energy drift 8.1e-14, was 1.20e-7 before seam gradients were exchanged. The FAIL is G3 initial_mass, 3.223e-12 vs 2.274e-12, a known error in the benchmark's own band. See VERIFICATION.md.'''
+transcript_note = "Transcribed from examples/bench_viscous_periodic_shear/README.md, out/gates.csv, and examples/VERIFICATION.md. The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
+result = '''**{n_pass} PASS, {n_fail} FAIL of {n_total} gated rows** — mass, 3 momenta and total energy PASS at 1/2/4/8 ranks on 32^3 & 64^3 (1.5e-14..2.5e-12, bands 2.45e-11 and 9.76e-11). Worst energy drift 8.1e-14, was 1.20e-7 before seam gradients were exchanged. The FAIL is G3 initial_mass, 3.223e-12 vs 2.274e-12, a known error in the benchmark's own band. See VERIFICATION.md.'''
+
+[row.lines.n_pass]
+file = "out/gates.csv"
+re = ''',PASS$'''
+
+[row.lines.n_fail]
+file = "out/gates.csv"
+re = ''',FAIL$'''
+allow_empty = true
+
+[row.lines.n_total]
+file = "out/gates.csv"
+re = ''',(PASS|FAIL)$'''

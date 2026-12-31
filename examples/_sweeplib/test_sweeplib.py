@@ -1077,6 +1077,10 @@ class TestPrivateOutput(unittest.TestCase):
         for rc, verdict in ((0, "PASS"), (1, "FAIL"), (3, "WITHHELD")):
             text = f"gate line\nRESULT: {verdict} — why\n"
             self.assertEqual(sweep.gate_verdict(subprocess.CompletedProcess([], rc, text)), (verdict, text))
+            self.assertEqual(sweep.exit_code(rc, verdict), rc)
+        # exit 0 without the RESULT line is not a success for the caller
+        said, _ = sweep.gate_verdict(subprocess.CompletedProcess([], 0, "half a table"))
+        self.assertNotEqual(sweep.exit_code(0, said), 0)
 
     def test_a_gate_of_riemann_suite_that_did_not_run_says_so(self):
         plot = {n: mock.MagicMock() for n in ("numpy", "matplotlib", "matplotlib.pyplot")}
@@ -1367,6 +1371,182 @@ class TestValidationReadmes(unittest.TestCase):
             read = {spec["log"] for group in ("value", "check") for spec in row.get(group, {}).values()}
             runs = {f"runs/{p.name}" for p in (self.EXAMPLES / case / "runs").iterdir()}
             self.assertEqual(read, runs, case)
+
+
+class TestIndexVerdicts(unittest.TestCase):
+    """A row of VALIDATION.md follows the committed results: flip one, and it changes."""
+
+    EXAMPLES = Path(__file__).resolve().parents[1]
+    # Rows whose verdict is typed, because no committed result could supply it.
+    TYPED = {
+        "equilibrium_air": "commits no result",
+        "thermally_perfect_air": "commits no result",
+        "periodic_advected_pulse": "commits no result",
+        "isentropic_vortex_convergence": "a cargo test, commits no result",
+        "isentropic_vortex_muscl_convergence": "a cargo test, commits no result",
+        "p4est_isentropic_vortex_order": "a cargo test, commits no result",
+        "poiseuille_channel": "a cargo test, commits no result",
+        "sod_exact_convergence": "a cargo test, commits no result",
+        "bench_sedov_blast": "sweep.py scores 36 points over 13 files and commits no summary",
+    }
+    OTHER = {"PASS": "FAIL", "FAIL": "PASS", True: False, False: True}
+
+    @classmethod
+    def setUpClass(cls):
+        import registry
+        cls.registry = registry
+        cls.rows = {}
+        for path in sorted(cls.EXAMPLES.glob("*/bench.toml")) + sorted(
+                (cls.EXAMPLES / "_sweeplib/rows").glob("*.toml")):
+            frag = tomllib.loads(path.read_text())
+            frag["_path"], frag["_base"] = str(path), str(path.parent)
+            for row in frag.get("row", []):
+                if row["evidence"] != "none":
+                    cls.rows[row["manifest_id"]] = (frag, row)
+        manifest = tomllib.loads((cls.EXAMPLES / "manifest.toml").read_text())
+        cls.manifest = {e["id"]: e for v in manifest.values() if isinstance(v, list)
+                        for e in v if isinstance(e, dict)}
+
+    def setUp(self):
+        self.addCleanup(self.registry._JSON_CACHE.clear)
+        self.addCleanup(self.registry._TEXT_CACHE.clear)
+
+    def text(self, mid, json_files=(), texts=()):
+        """The row as the index shows it, with some committed files replaced."""
+        frag, row = self.rows[mid]
+        self.registry._JSON_CACHE.clear()
+        self.registry._TEXT_CACHE.clear()
+        for name, doc in json_files:
+            self.registry._JSON_CACHE[os.path.join(frag["_base"], name)] = doc
+        for name, content in texts:
+            self.registry._TEXT_CACHE[os.path.join(frag["_base"], name)] = content
+        return self.registry.row_text(frag, row, self.manifest)[0]
+
+    def put(self, doc, path, new):
+        """Set the value at a registry path; `new` gets the old one."""
+        steps = [step for part in path.split(".")
+                 for step in re.findall(r"^[A-Za-z0-9_-]+|-?\d+(?=\])", part)]
+        steps = [int(x) if re.fullmatch(r"-?\d+", x) and i else x for i, x in enumerate(steps)]
+        for step in steps[:-1]:
+            doc = doc[step]
+        doc[steps[-1]] = new(doc[steps[-1]])
+
+    def other(self, old):
+        return self.OTHER.get(old, "flipped") if isinstance(old, (str, bool)) else "flipped"
+
+    def with_json(self, mid, name, change):
+        doc = json.loads((Path(self.rows[mid][0]["_base"]) / name).read_text())
+        change(doc)
+        return self.text(mid, json_files=[(name, doc)])
+
+    def with_text(self, mid, spec, new):
+        """Replace the captured group in a log."""
+        content = (Path(self.rows[mid][0]["_base"]) / spec["log"]).read_text()
+        out = re.sub(spec["re"], lambda m: m[0][:m.start(1) - m.start()] + new(m[1])
+                     + m[0][m.end(1) - m.start():], content)
+        self.assertNotEqual(out, content, spec)
+        return self.text(mid, texts=[(spec["log"], out)])
+
+    def flips(self, mid):
+        """`(what, row text)` for each committed result that decides the verdict."""
+        frag, row = self.rows[mid]
+        base, verdict = Path(frag["_base"]), row.get("verdict", {})
+        if verdict.get("kind") == "json":
+            yield "verdict", self.with_json(
+                mid, verdict["file"], lambda d: self.put(d, verdict["path"], self.other))
+        if verdict.get("kind") == "log":
+            yield "verdict", self.with_text(mid, verdict, self.other)
+        for key, spec in row.get("check", {}).items():
+            if not spec.get("gated", True):
+                continue
+            if "log" in spec:
+                yield f"check {key}", self.with_text(mid, spec, lambda old: self.other(old))
+            else:
+                yield f"check {key}", self.with_json(
+                    mid, spec["file"], lambda d: self.put(d, spec["path"], self.other))
+        for key, spec in row.get("value", {}).items():
+            if not spec.get("gated", True):
+                continue
+            far = -1e30 if spec.get("cmp") == "ge" else 1e30
+            if "log" in spec:
+                yield f"value {key}", self.with_text(
+                    mid, spec, lambda old: "0" if far < 0 else "99999999")
+            else:
+                yield f"value {key}", self.with_json(
+                    mid, spec["file"], lambda d: self.put(d, spec["path"], lambda old: far))
+        for key in verdict.get("fail_counts", []):
+            spec = row.get("value", {}).get(key)
+            if spec and "log" in spec:
+                yield f"value {key}", self.with_text(mid, spec, lambda old: "0" if int(old) else "1")
+            elif spec:
+                yield f"value {key}", self.with_json(
+                    mid, spec["file"], lambda d: self.put(d, spec["path"], lambda old: 0 if old else 1))
+        for key, spec in row.get("agg", {}).items():
+            for field, old in (spec.get("where") or {}).items():
+                # An aggregate that counts nothing today (0 of 6 PASS) has nothing to flip.
+                if old in ("PASS", True) and self.registry.resolve_aggs(row, str(base), "")[key]:
+                    yield f"agg {key} {field}", self.with_json(
+                        mid, spec["file"], lambda d: self.fail_one(d, spec, field, old))
+        for key, spec in row.get("lines", {}).items():
+            word = next((w for w in ("PASS", "WITHHELD") if w in spec["re"]), None)
+            if word and "FAIL" not in spec["re"] and self.registry.resolve_lines(row, str(base), "")[key]:
+                name = spec.get("file") or next(
+                    str(p.relative_to(base)) for p in sorted(base.glob(spec["glob"]))
+                    if re.search(spec["re"], p.read_text(), re.M))
+                content = (base / name).read_text()
+                hit = re.search(spec["re"], content, re.M)
+                yield f"lines {key}", self.text(mid, texts=[(
+                    name, content[:hit.start()] + hit[0].replace(word, "FAIL") + content[hit.end():])])
+        for key, spec in row.get("count", {}).items():
+            if (spec.get("where") or {}).get("verdict") == "PASS":
+                name = next(str(p.relative_to(base)) for p in sorted(base.glob(spec["glob"]))
+                            if str(p.relative_to(base)) not in spec.get("exclude", [])
+                            and all(self.registry.dig(json.loads(p.read_text()), k, "") == v
+                                    for k, v in spec["where"].items()))
+                yield f"count {key}", self.with_json(
+                    mid, name, lambda d: d.__setitem__("verdict", "FAIL"))
+
+    def fail_one(self, doc, spec, field, old):
+        """Flip `field` in the first element that the aggregate counts."""
+        items = self.registry.dig(doc, spec["list"], "")
+        if field == ".":
+            items[next(k for k in items if items[k] == old)] = "FAIL"
+            return
+        items = list(items.values()) if isinstance(items, dict) else items
+        if "flatten" in spec:
+            items = [inner for it in items for inner in self.registry.dig(it, spec["flatten"], "")]
+        hit = next(it for it in items if all(it[k] == v for k, v in spec["where"].items()))
+        hit[field] = self.other(old)
+
+    def test_only_the_listed_rows_have_a_typed_verdict(self):
+        typed = {mid for mid, (_, row) in self.rows.items()
+                 if row.get("verdict", {}).get("kind") == "declared"
+                 or not any(row.get(k) for k in ("verdict", "value", "check", "agg", "count", "lines"))}
+        self.assertEqual(typed, set(self.TYPED))
+
+    def test_a_flipped_result_changes_its_row(self):
+        for mid in sorted(set(self.rows) - set(self.TYPED)):
+            shown, seen = self.text(mid), 0
+            word = shown.strip("*").split()[0]
+            for what, flipped in self.flips(mid):
+                seen += 1
+                with self.subTest(row=mid, flipped=what):
+                    self.assertNotEqual(flipped, shown)
+                    if word == "PASS" and not what.endswith(" gated"):
+                        self.assertNotEqual(flipped.strip("*").split()[0], "PASS")
+            self.assertGreater(seen, 0, f"{mid}: nothing to flip")
+
+    def test_a_printed_pass_does_not_outrank_a_value_outside_its_band(self):
+        spec = self.rows["isentropic_vortex"][1]["value"]["order"]
+        self.assertTrue(self.text("isentropic_vortex").startswith("PASS"))
+        self.assertTrue(self.with_text("isentropic_vortex", spec, lambda old: "0.710")
+                        .startswith("FAIL — fitted order 0.710"))
+
+    def test_digests_that_differ_between_rank_counts_fail_the_row(self):
+        row = self.rows["restart_determinism"][1]
+        for key in ("digest_fixed_np4", "digest_alone_np2"):
+            self.assertTrue(self.with_text("restart_determinism", row["check"][key],
+                                           lambda old: "1, 2").startswith("FAIL"), key)
 
 
 class TestNoMachineName(unittest.TestCase):

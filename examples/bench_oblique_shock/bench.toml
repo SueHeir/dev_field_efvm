@@ -55,6 +55,7 @@ result = '''{verdict} — {gates.in_band}/{gates.total} JSON-recorded bands on t
 
 [row.verdict]
 kind = "bands"
+fail_counts = ["cases_failed"]
 
 # ── the gated quantities: the WORST gated case, against the unchanged bands ──
 [row.value.worst_beta]
@@ -112,6 +113,14 @@ file = "results/summary.json"
 list = "cases"
 op = "count"
 where = { gated = true, all_bands_pass = true }
+
+[row.agg.cases_failed]
+file = "results/summary.json"
+list = "cases"
+op = "count"
+where = { gated = true }
+where_not = { all_bands_pass = true, verdict = "WITHHELD" }
+allow_empty = true
 
 [row.agg.ladder_levels]
 file = "results/summary.json"

@@ -5,12 +5,8 @@
 # weakness stay in validation/manifest.toml under the `manifest_id` below.
 #
 # Every number below is read out of the 17 committed out/json/*.json, beside
-# the band recorded in the same file. The verdict word is DECLARED rather than
-# derived: this benchmark's recorded result is a deliberate FAIL spread over 15
-# gated points in two different problems, and re-deriving that one word here
-# would mean reimplementing sweep.py's gate inside the index generator. The
-# counts underneath it ARE derived, so the sentence cannot drift from the
-# committed evidence without the derived counts contradicting it.
+# the band recorded in the same file.
+# The verdict word is read from the committed results too, see [row.verdict].
 
 [bench]
 name = "bench_carbuncle"
@@ -24,13 +20,16 @@ col3 = '''full (17 cases)'''
 evidence = "json"
 result = '''{verdict} — Rusanov PASSes all {n_rusanov_pass} of its gated points ({n_rusanov_duct} duct + {n_rusanov_cyl} cylinder); HLLC FAILs the duct (Dmax {dmax_hllc:~.2e} vs band {dmax_hllc.band:~.0e}) and all four free-slip cylinder points, with a carbuncle at 40 cells/D at M=10 and M=20 (P = {p_hllc_m10:.2f} / {p_hllc_m20:.2f} cells vs band {p_hllc_m10.band:.1f}); MUSCL-HLLC FAILs the duct and PASSes {n_muscl_cyl} of the 4 cylinder points, which does not show that it is safe: the residual falls by only 1 to 3 orders, and with a no-slip wall two of the four fail. {n_gated} gated, {n_not_pass} not PASS.'''
 
+# The recorded result is a FAIL across 15 gated points in two problems (Quirk's duct and
+# the hypersonic cylinder), and every case exits 0 so that the FAIL is evidence rather
+# than a harness error. sweep.py owns that aggregation; the index quotes it and derives
+# the counts.
 [row.verdict]
-kind = "declared"
-text = "**FAIL recorded, by design**"
-reason = """The recorded result is a FAIL across 15 gated points in two \
-problems (Quirk's duct and the hypersonic cylinder), and every case exits 0 so \
-that the FAIL is evidence rather than a harness error. sweep.py owns that \
-aggregation; the index quotes it and derives the counts."""
+kind = "counts"
+fail_counts = ["n_not_pass"]
+misses_are_declared = true
+pass = "PASS"
+fail = "**FAIL recorded, by design**"
 
 [row.value.dmax_hllc]
 file = "out/json/quirk_hllc.json"

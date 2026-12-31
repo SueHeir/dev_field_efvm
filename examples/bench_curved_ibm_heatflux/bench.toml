@@ -1,11 +1,8 @@
 # Registry fragment for examples/bench_curved_ibm_heatflux/ -- see tools/registry.py.
 #
 # Every number below is read out of out/json/summary.json, which sweep.py --plot
-# reduces from the 12 committed per-case JSONs and CSVs. The verdict word is
-# DECLARED because this benchmark records an honest FAIL across 5 of 11
-# pre-declared gates across two arms (Kitamura 2010 M=8.1 cold wall, unresolved,
-# and warm M=6.0 Klopfer-Yee-resolved cylinder), quantifying staircase ripple and
-# shoulder-expansion error.
+# reduces from the 12 committed per-case JSONs and CSVs.
+# The verdict word is read from the committed results too, see [row.verdict].
 
 [bench]
 name = "bench_curved_ibm_heatflux"
@@ -19,10 +16,18 @@ col3 = '''full (12 cases, x86_64 Linux)'''
 evidence = "json"
 result = '''{verdict} — {n_gates_pass:.0f}/{n_gates_total:.0f} gates PASS ({n_a_pass:.0f}/{n_a_gates:.0f} Arm A Kitamura M=8.1 cold wall, {n_b_pass:.0f}/{n_b_gates:.0f} Arm B warm M=6.0 Klopfer-Yee), all 12 cases steady. Arm A (`kit_ausm_r80`) is unresolved (`Re_cell` {a_re_cell:.1f} vs {a_re_cell.band:.1f}, FAIL), so its heat flux is not a prediction: `q0` err {a_q0_err:.3f} (band {a_q0_err.band:.2f}, FAIL), `shoulder_q_rms` {a_shq:.4f} (band {a_shq.band:.2f}, FAIL); `p0` err {a_p0_err:.3f} (band {a_p0_err.band:.2f}, PASS). Arm B (`warm_ausm_r80`, `Re_cell` {b_re_cell:.1f}): `p0` err {b_p0_err:.3f} (band {b_p0_err.band:.2f}, PASS), `q0` {b_q0_err:.3f} below Fay-Riddell (band {b_q0_err.band:.2f}, PASS), still falling about 2% per flow-through and about 5.5% below when extrapolated, `staircase_face_ripple_rms` {b_srip:.4f} (band {b_srip.band:.2f}, FAIL), `shoulder_p_rms` {b_shp:.4f} against modified Newtonian theory (band {b_shp.band:.2f}, FAIL; that theory does not hold at Re_r = 240, and a body-fitted solution fails as well), `shoulder_q_rms` {b_shq:.4f} (band {b_shq.band:.2f}).'''
 
+# Honest 6/11 PASS (5/11 FAIL). Arm A (Kitamura 2010 cold wall) fails on heat flux
+# because a uniform grid cannot resolve it (Re_cell=1568 >> 3). Arm B (warm M=6.0,
+# Re_cell=3.0) passes on stagnation pressure and heat flux, and fails on the scatter of
+# the staircase face flux and on shoulder pressure against modified Newtonian theory,
+# which does not hold at Re_r = 240: a separate body-fitted solution has an RMS of
+# 0.0955, above the band of 0.08. Every band was fixed before running and never changed.
 [row.verdict]
-kind = "declared"
-text = "**FAIL recorded, by design**"
-reason = """Honest 6/11 PASS (5/11 FAIL). Arm A (Kitamura 2010 cold wall) fails on heat flux because a uniform grid cannot resolve it (Re_cell=1568 >> 3). Arm B (warm M=6.0, Re_cell=3.0) passes on stagnation pressure and heat flux, and fails on the scatter of the staircase face flux and on shoulder pressure against modified Newtonian theory, which does not hold at Re_r = 240: a separate body-fitted solution has an RMS of 0.0955, above the band of 0.08. Every band was fixed before running and never changed."""
+kind = "counts"
+fail_counts = ["n_a_fail", "n_b_fail"]
+misses_are_declared = true
+pass = "PASS"
+fail = "**FAIL recorded, by design**"
 
 [row.value.n_gates_pass]
 file = "out/json/summary.json"
@@ -113,3 +118,17 @@ file = "out/json/summary.json"
 path = "arm_b.gates.B5_shoulder_expansion_profile.measured.shoulder_q_rms"
 band = "arm_b.gates.B5_shoulder_expansion_profile.band.shoulder_q_rms"
 cmp = "le"
+
+[row.agg.n_a_fail]
+file = "out/json/summary.json"
+list = "arm_a.gates"
+op = "count"
+where = { pass = false }
+allow_empty = true
+
+[row.agg.n_b_fail]
+file = "out/json/summary.json"
+list = "arm_b.gates"
+op = "count"
+where = { pass = false }
+allow_empty = true

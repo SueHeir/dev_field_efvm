@@ -49,3 +49,29 @@ equals = "PASS"
 log = "runs/2026-12-31-np4.log"
 re = '''(?m)^ +rank-count invariant digest +: (PASS|FAIL)$'''
 equals = "PASS"
+
+# The digests themselves: the same at every rank count, and the same undecomposed.
+[row.check.digest_alone_np1]
+log = "runs/2026-12-31-np1.log"
+re = '''(?m)^ +undecomposed digest, this process +: \((.*)\)$'''
+same_as = { log = "runs/2026-12-31-np1.log", re = '''(?m)^ +fixed-problem rank-count digest +: \((.*)\)$''' }
+
+[row.check.digest_fixed_np2]
+log = "runs/2026-12-31-np2.log"
+re = '''(?m)^ +fixed-problem rank-count digest +: \((.*)\)$'''
+same_as = { log = "runs/2026-12-31-np1.log", re = '''(?m)^ +fixed-problem rank-count digest +: \((.*)\)$''' }
+
+[row.check.digest_alone_np2]
+log = "runs/2026-12-31-np2.log"
+re = '''(?m)^ +undecomposed digest, this process +: \((.*)\)$'''
+same_as = { log = "runs/2026-12-31-np1.log", re = '''(?m)^ +fixed-problem rank-count digest +: \((.*)\)$''' }
+
+[row.check.digest_fixed_np4]
+log = "runs/2026-12-31-np4.log"
+re = '''(?m)^ +fixed-problem rank-count digest +: \((.*)\)$'''
+same_as = { log = "runs/2026-12-31-np1.log", re = '''(?m)^ +fixed-problem rank-count digest +: \((.*)\)$''' }
+
+[row.check.digest_alone_np4]
+log = "runs/2026-12-31-np4.log"
+re = '''(?m)^ +undecomposed digest, this process +: \((.*)\)$'''
+same_as = { log = "runs/2026-12-31-np1.log", re = '''(?m)^ +fixed-problem rank-count digest +: \((.*)\)$''' }

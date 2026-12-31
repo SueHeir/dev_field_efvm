@@ -10,5 +10,26 @@ label = '''[bench_rodrigues2024_mars_plate](bench_rodrigues2024_mars_plate/READM
 col2 = '''experimental (Rodrigues et al. 2024, NASA NTRS 20240007236 Table 1 & Figs. 3-5, Martian-ambient PSI)'''
 col3 = '''full (18-case axisymmetric r-z Mac mini sweep)'''
 evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_rodrigues2024_mars_plate/README.md and committed Mac mini JSONs."
-result = '''**FAIL recorded (6 PASS, 10 FAIL, 0 WITHHELD)** — 18/18 positivity PASS, 6/6 suction-region PASS, 4/6 grid-convergence PASS, C_F/C_F_th=1.01-1.10; honest G1/G2/G3 FAILs under uniform parallel nozzle inflow.'''
+transcript_note = "Transcribed from examples/bench_rodrigues2024_mars_plate/README.md and committed Mac mini JSONs. The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
+result = '''**{verdict} ({n_pass:.0f} PASS, {n_fail:.0f} FAIL, {n_withheld:.0f} WITHHELD)** — 18/18 positivity PASS, 6/6 suction-region PASS, 4/6 grid-convergence PASS, C_F/C_F_th=1.01-1.10; honest G1/G2/G3 FAILs under uniform parallel nozzle inflow.'''
+
+[row.verdict]
+kind = "counts"
+fail_counts = ["n_fail"]
+pass = "PASS"
+fail = "FAIL recorded"
+
+[row.value.n_pass]
+log = "out/report.md"
+re = '''(?m)^\*\*Summary:\*\* `(\d+) PASS`, `\d+ FAIL`, `\d+ WITHHELD`'''
+gated = false
+
+[row.value.n_fail]
+log = "out/report.md"
+re = '''(?m)^\*\*Summary:\*\* `\d+ PASS`, `(\d+) FAIL`, `\d+ WITHHELD`'''
+gated = false
+
+[row.value.n_withheld]
+log = "out/report.md"
+re = '''(?m)^\*\*Summary:\*\* `\d+ PASS`, `\d+ FAIL`, `(\d+) WITHHELD`'''
+gated = false

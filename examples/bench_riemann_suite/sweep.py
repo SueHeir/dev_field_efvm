@@ -424,6 +424,11 @@ def gate_verdict(gate: subprocess.CompletedProcess) -> tuple[str, str]:
     return said, said
 
 
+def exit_code(returncode: int, verdict: str) -> int:
+    """0 only for a PASS: a gate that exits 0 without its RESULT line did not finish."""
+    return returncode or (0 if verdict == "PASS" else 1)
+
+
 XPLAT = "xplat_summary.json"
 XPLAT_SUMMARY = "reference/xplat_mac_vs_linux.json"
 # How many significant digits a case JSON records per field (`{:.12e}` in
@@ -900,7 +905,7 @@ def main() -> int:
     write_readme(cfg, stars, rows, recs, verdict, gate_text, anchor_rec,
                  load_xplat(), controls)
     status(f"README written; verdict {verdict}")
-    return gate.returncode
+    return exit_code(gate.returncode, verdict)
 
 
 def negative_controls(cfg, recs, stars) -> list[dict]:

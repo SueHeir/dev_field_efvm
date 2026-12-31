@@ -60,6 +60,7 @@ file = "out/json/results.json"
 path = "declared_fail_contract.reproduced_exactly"
 equals = true
 pass = "**DECLARED FAIL, reproduced (not passed)**"
+misses_are_declared = true
 fail = "**DECLARED FAIL, NOT reproduced**"
 
 # ── the claim under test: MUSCL + monotonized-central, design order 2 ────────

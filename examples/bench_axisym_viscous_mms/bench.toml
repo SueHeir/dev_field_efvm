@@ -9,6 +9,37 @@ table = "verifications"
 label = '''[bench_axisym_viscous_mms](bench_axisym_viscous_mms/README.md)'''
 col2 = '''2-D axisymmetric (r, z) viscous stress, hoop-stress source, shear work, and Fourier conduction MMS + exact cylindrical solutions'''
 col3 = '''full (standalone sweep, macos-arm64-a aarch64-macos)'''
-evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_axisym_viscous_mms/README.md and results/gate.json (macos-arm64-a aarch64-macos, release)."
-result = '''**PASS (35/35 gates, 0 FAIL, 0 WITHHELD)** — worst continuum vs 4th-order FD mismatch 1.63e-10 (<= 1e-7), 0.06 s on macos-arm64-a.'''
+evidence = "json"
+result = '''**{verdict} ({n_pass:.0f}/{n_total:.0f} gates, {n_fail} FAIL, 0 WITHHELD)** — worst continuum vs 4th-order FD mismatch {mismatch:~.2e} (<= {mismatch.band:~.0e}), {secs:.2f} s on macos-arm64-a.'''
+
+[row.verdict]
+kind = "json"
+file = "results/gate.json"
+path = "pass"
+fail_counts = ["n_fail"]
+
+[row.value.n_pass]
+file = "results/gate.json"
+path = "gates_passed"
+gated = false
+
+[row.value.n_total]
+file = "results/gate.json"
+path = "gates_total"
+gated = false
+
+[row.value.secs]
+file = "results/gate.json"
+path = "elapsed_secs"
+gated = false
+
+[row.value.mismatch]
+file = "results/gate.json"
+path = "self_check_worst_rel"
+band = "bands.self_check_tol"
+
+# every gate but the overall `pass`, wherever it stands in the file
+[row.lines.n_fail]
+file = "results/gate.json"
+re = '''(?:_pass"|^ {3,}.*"pass"): false'''
+allow_empty = true

@@ -15,5 +15,29 @@ label = '''[bench_verification](bench_verification/README.md)'''
 col2 = '''free-stream preservation (uniform mesh + p4est 2:1 jumps), discrete conservation, MPI rank-count invariance — written up in [VERIFICATION.md](VERIFICATION.md)'''
 col3 = '''smoke (free-stream, conservation); full, needs MPI + p4est (AMR, rank invariance)'''
 evidence = "transcript"
-result = '''PASS — drift 1.634e-16 (one ulp), mass/energy 2.0e-13 / 6.1e-14, rank agreement 4.8e-15'''
-transcript_note = '''No committed result JSON: this gate prints its numbers to stdout and nothing in the tree stores them. The result text here is transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date. Closing this means re-running the gate and committing its output as JSON.'''
+result = '''{verdict} — drift 1.634e-16 (one ulp), mass/energy 2.0e-13 / 6.1e-14, rank agreement 4.8e-15'''
+transcript_note = '''The verdict is read from results/*.csv, and the negative control has to fail. The other numbers are transcribed from the run recorded in the `measured` line of this entry in validation/manifest.toml, which names the host and date.'''
+
+[row.verdict]
+kind = "counts"
+fail_counts = ["n_fail"]
+pass = "PASS"
+fail = "FAIL"
+
+[row.lines.n_pass]
+glob = "results/*.csv"
+exclude = ["results/conservation_negative_control.csv"]
+exclude_reason = "the control has to fail; see row.check.control"
+re = ''',PASS$'''
+
+[row.lines.n_fail]
+glob = "results/*.csv"
+exclude = ["results/conservation_negative_control.csv"]
+exclude_reason = "the control has to fail; see row.check.control"
+re = ''',FAIL$'''
+allow_empty = true
+
+[row.check.control]
+log = "results/conservation_negative_control.csv"
+re = '''(?m),(PASS|FAIL)$'''
+equals = "FAIL"

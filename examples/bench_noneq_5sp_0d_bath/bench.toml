@@ -10,5 +10,29 @@ label = '''[bench_noneq_5sp_0d_bath](bench_noneq_5sp_0d_bath/README.md)'''
 col2 = '''analytical (N01 Landau-Teller) + independent Gibbs free-energy minimization oracle (N02 reacting air at 4000/6000/10000 K)'''
 col3 = '''full (18-gate Mac mini sweep)'''
 evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_noneq_5sp_0d_bath/README.md and out/*.json (aarch64-macos, release)."
-result = '''**PASS (18/18 gates, 0 FAIL)** — N01 isothermal N2/O2 err <= 7.73e-7 (<=1e-5), ROS2/SDIRK2 order 2.002, PIE order 0.996, adiabatic energy drift 2.57e-16; N02 mass/element/energy drift <= 4.09e-14, strict positivity.'''
+transcript_note = "Transcribed from examples/bench_noneq_5sp_0d_bath/README.md and out/*.json (aarch64-macos, release). The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
+result = '''**{verdict} ({n_pass}/{n_total} gates, {n_fail} FAIL)** — N01 isothermal N2/O2 err <= 7.73e-7 (<=1e-5), ROS2/SDIRK2 order 2.002, PIE order 0.996, adiabatic energy drift 2.57e-16; N02 mass/element/energy drift <= 4.09e-14, strict positivity.'''
+
+[row.verdict]
+kind = "counts"
+fail_counts = ["n_fail"]
+pass = "PASS"
+fail = "FAIL"
+
+[row.agg.n_pass]
+file = "out/summary.json"
+list = "gates"
+op = "count"
+where = { verdict = "PASS" }
+
+[row.agg.n_fail]
+file = "out/summary.json"
+list = "gates"
+op = "count"
+where = { verdict = "FAIL" }
+allow_empty = true
+
+[row.agg.n_total]
+file = "out/summary.json"
+list = "gates"
+op = "total"

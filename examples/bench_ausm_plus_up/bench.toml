@@ -41,12 +41,7 @@
 #
 # Every number in `result` is read out of this benchmark's own committed
 # out/json/*.json at generate time, beside the band recorded in the same file.
-# The verdict word is DECLARED, for bench_carbuncle's reason: this benchmark's
-# recorded result is a deliberate mixture -- four gated carbuncle-cylinder
-# points PASS, the Quirk duct and the low-Mach vortex FAIL -- and re-deriving
-# that one word here would mean reimplementing sweep.py's gate inside the index
-# generator. The counts underneath it ARE derived, so the sentence cannot drift
-# from the committed evidence without the derived counts contradicting it.
+# The verdict word is read from the committed results too, see [row.verdict].
 
 [bench]
 name = "bench_ausm_plus_up"
@@ -60,14 +55,19 @@ col3 = '''full (four arms, one process and one JSON per case, linux-x86_64 x86_6
 evidence = "json"
 result = '''{verdict} — AUSM⁺-up (Liou 2006, JCP 214:137–170, read from the primary) takes Kitamura grade 2 on all {n_cyl_ausm_pass} carbuncle-cylinder points (nose protrusion `P` = {p_ausm_m10:.2f} / {p_ausm_m20:.2f} cells at 40 cells/D, M∞ = 10 / 20, band {p_ausm_m10.band:.1f}) where HLLC in the same build on the same grids fails all {n_cyl_hllc_fail}, with a carbuncle at 40 cells/D ({p_hllc_m10:.2f} / {p_hllc_m20:.2f} cells). It FAILs Quirk's odd–even duct — `Dmax` {dmax_ausm:~.2e} against band {dmax_ausm.band:~.0e}, against HLLC's {dmax_hllc:~.2e} — and FAILs the low-Mach vortex at CFL 0.3, going non-physical on {n_vtx_ausm_nonphysical} of its {n_vtx_ausm} gated vortex cases; arm (D) locates that in a time-step constraint `CFL ≲ 2.8·f_a`, measured to bracket the prediction, not in a flux defect. Billig standoff reported for both fluxes and separates neither. The cylinder wall is free-slip since 2026-12-27. {n_cases} committed case records.'''
 
+# The recorded result is a deliberate mixture over four arms: the carbuncle-cylinder arm
+# PASSes all four gated points, the Quirk duct and the low-Mach vortex arm FAIL against
+# bands fixed before the first run, and the Billig arm is reported rather than gated.
+# sweep.py owns that aggregation; the index quotes the one word and derives every number
+# and count beside it.
 [row.verdict]
-kind = "declared"
-text = "**MIXED, by design**"
-reason = """The recorded result is a deliberate mixture over four arms: the \
-carbuncle-cylinder arm PASSes all four gated points, the Quirk duct and the \
-low-Mach vortex arm FAIL against bands fixed before the first run, and the \
-Billig arm is reported rather than gated. sweep.py owns that aggregation; the \
-index quotes the one word and derives every number and count beside it."""
+kind = "counts"
+fail_counts = ["n_cyl_ausm_not_pass", "n_duct_not_pass", "n_vtx_ausm_nonphysical"]
+pass_counts = ["n_cyl_ausm_pass"]
+misses_are_declared = true
+pass = "PASS"
+mixed = "**MIXED, by design**"
+fail = "FAIL"
 
 # ── arm (B): the merged carbuncle gate, bands inherited verbatim ──────────────
 
@@ -134,3 +134,11 @@ where = { stop_reason = "nonphysical" }
 
 [row.count.n_vtx_ausm]
 glob = "out/json/vtx_ausm_*.json"
+
+[row.count.n_cyl_ausm_not_pass]
+glob = "out/json/cyl_ausm_*.json"
+where_not = { verdict = "PASS" }
+
+[row.count.n_duct_not_pass]
+glob = "out/json/duct_ausm.json"
+where_not = { verdict = "PASS" }

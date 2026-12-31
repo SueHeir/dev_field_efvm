@@ -44,6 +44,7 @@ result = '''{verdict} — {gates_pass} of {gates_total} order gates and {nonvac_
 kind = "json"
 file = "results/gate.mac.json"
 path = "pass"
+fail_counts = ["gates_failed"]
 pass = "**PASS**"
 fail = "**FAIL**"
 
@@ -98,6 +99,13 @@ where = { case = "trig3d-stretched-sutherland", variant = "stencil", quantity = 
 file = "results/gate.mac.json"
 list = "gates"
 op = "total"
+
+[row.agg.gates_failed]
+file = "results/gate.mac.json"
+list = "gates"
+op = "count"
+where_not = { pass = true }
+allow_empty = true
 
 [row.agg.gates_pass]
 file = "results/gate.mac.json"

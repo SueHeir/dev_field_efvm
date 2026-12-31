@@ -10,5 +10,36 @@ label = '''[bench_radiative_eq_wall](bench_radiative_eq_wall/README.md)'''
 col2 = '''exact radiative-equilibrium wall balance q_conv = eps * sigma * (T_w^4 - T_amb^4) across body-fitted BC and ghost-cell IBM'''
 col3 = '''full (20 cases, x86_64-linux, 2026-12-27)'''
 evidence = "transcript"
-transcript_note = "Transcribed from examples/bench_radiative_eq_wall/README.md."
-result = '''**PASS (69/69 gates, 0 FAIL, 0 WITHHELD)** — body-fitted RadiativeEquilibriumWall, RadiativeEquilibriumGhostCellIbmPlugin, adiabatic eps=0 limit, and grid convergence. Bit-identical to the record of 2026-12-07.'''
+transcript_note = "Transcribed from examples/bench_radiative_eq_wall/README.md. The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
+result = '''**{verdict} ({n_pass}/{n_total} gates, {n_fail} FAIL, {n_withheld} WITHHELD)** — body-fitted RadiativeEquilibriumWall, RadiativeEquilibriumGhostCellIbmPlugin, adiabatic eps=0 limit, and grid convergence. Bit-identical to the record of 2026-12-07.'''
+
+[row.verdict]
+kind = "counts"
+fail_counts = ["n_fail"]
+pass = "PASS"
+fail = "FAIL"
+
+[row.agg.n_pass]
+file = "out/gate_summary.json"
+list = "gates"
+op = "count"
+where = { verdict = "PASS" }
+
+[row.agg.n_fail]
+file = "out/gate_summary.json"
+list = "gates"
+op = "count"
+where = { verdict = "FAIL" }
+allow_empty = true
+
+[row.agg.n_withheld]
+file = "out/gate_summary.json"
+list = "gates"
+op = "count"
+where = { verdict = "WITHHELD" }
+allow_empty = true
+
+[row.agg.n_total]
+file = "out/gate_summary.json"
+list = "gates"
+op = "total"

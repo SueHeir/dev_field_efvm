@@ -60,6 +60,7 @@ it is read out of:
     lists. "15 of 40 cases break the declared L1 band, all first-order HLLC
     (1.04-1.53x)" is five numbers that are all in `cases`;
   * `[row.count.<k>]` -- how many committed result files match a glob;
+  * `[row.lines.<k>]` -- how many lines of a committed CSV or report match;
   * `[row.check.<k>]` -- a non-numeric gate, by exact equality, from a JSON
     path or a log regex;
   * `[row.quote.<k>]` -- a literal that must appear, byte for byte, in a
@@ -96,19 +97,19 @@ which are not generated at all.
 
 What is NOT fixed here, on the record
 -------------------------------------
-Thirteen rows still carry their result text verbatim, `evidence =
-"transcript"`, because the gate prints its numbers to stdout and the repo
-stores nothing: every `cargo test` gate (the five under `validation/rows/`),
-the IBM cases `cylinder_drag_validation`, `sphere_drag_validation`,
-`sphere_drag_resolved`, `dkt_sedimentation`, `periodic_advected_pulse`,
-`bench_blast_waves`, `bench_billig_standoff` and
-`bench_verification`. Each names, in `manifest_id`, the `validation/manifest.toml`
-entry whose `measured` line records the host and date of the run it came from,
-and each must carry a `transcript_note` saying so -- so they are transcribed,
-not invented, but they can still drift. `registry.py check` lists them, and
-`--require-json` exits non-zero on them, so the remaining work is a report
-rather than a secret. Closing it means re-running those gates and committing
-their output, which is a sweep, not an index change.
+Eight rows are typed end to end, because their gate prints its numbers and the
+repo stores nothing: the five `cargo test` gates under `_sweeplib/rows/`,
+`periodic_advected_pulse`, `bench_equilibrium_air` and
+`bench_thermally_perfect_air`. `bench_sedov_blast` derives its numbers, but its
+verdict word is typed: its sweep.py scores 36 points over 13 files and commits no
+summary. Every other verdict is read from committed results, and
+`TestIndexVerdicts` in test_sweeplib.py flips those results one by one to prove it.
+More rows, `evidence = "transcript"` with a `[row.verdict]`, read the verdict and
+the counts of gates and transcribe the numbers beside them. Each transcribed row
+names, in `manifest_id`, the `validation/manifest.toml` entry whose `measured` line
+records the host and date of its run, and carries a `transcript_note`.
+`registry.py check` lists them, and `--require-json` exits non-zero on them. Closing
+it means committing the output of those gates, not an index change.
 
 A second, smaller group of seven (`bench_sedov_blast`, `bench_stokes_first`,
 `bench_oblique_shock`, `bench_prandtl_meyer`, `bench_riemann_suite`,
@@ -420,6 +421,8 @@ def resolve_aggs(row: dict, base: str, where: str) -> dict:
                 raise Fatal(f"{w}: needs `{req}`")
         doc = read_json(base, spec["file"], w)
         items = dig(doc, spec["list"], f"{w} in {spec['file']}")
+        if isinstance(items, dict):
+            items = list(items.values())  # gates stored by name
         if not isinstance(items, list):
             raise Fatal(f"{w}: {spec['list']!r} is not a list")
         if "flatten" in spec:
@@ -438,9 +441,13 @@ def resolve_aggs(row: dict, base: str, where: str) -> dict:
                         f"to aggregate")
         eq = spec.get("where") or {}
         ne = spec.get("where_not") or {}
+
+        def field(it, k):  # "." is the element itself, for a list of words
+            return it if k == "." else dig(it, k, f"{w} element")
+
         sel = [it for it in items
-               if all(dig(it, k, f"{w} element") == v for k, v in eq.items())
-               and all(dig(it, k, f"{w} element") != v for k, v in ne.items())]
+               if all(field(it, k) == v for k, v in eq.items())
+               and all(field(it, k) != v for k, v in ne.items())]
         op = spec["op"]
         if op == "total":
             out[key] = total
@@ -562,8 +569,8 @@ def resolve_checks(row: dict, base: str, where: str) -> tuple[dict, list]:
     out, gates = {}, []
     for key, spec in (row.get("check") or {}).items():
         w = f"{where}: check {key!r}"
-        if "equals" not in spec:
-            raise Fatal(f"{w}: needs `equals`")
+        if ("equals" in spec) == ("same_as" in spec):
+            raise Fatal(f"{w}: needs one of `equals` or `same_as`")
         if "log" in spec:
             # Same contract against a gate log: group 1 of `re`, which must
             # resolve to one value, compared to `equals` as text.
@@ -574,14 +581,20 @@ def resolve_checks(row: dict, base: str, where: str) -> tuple[dict, list]:
         else:
             raise Fatal(f"{w}: needs either `file` + `path` (JSON) or "
                         f"`log` + `re` (gate log)")
-        want = spec["equals"]
+        if "same_as" in spec:
+            # The same quantity in another log, for example at another rank count.
+            other = spec["same_as"]
+            want = log_capture(base, other, "re", f"{w}: same_as")
+        else:
+            want = spec["equals"]
         if want == "@null":
             ok = got is None
         else:
             ok = got == want
         out[key] = spec.get("pass_text", "clean") if ok else \
             spec.get("fail_text", "VIOLATED")
-        gates.append((key, ok))
+        if spec.get("gated", True):
+            gates.append((key, ok))
     return out, gates
 
 
@@ -754,6 +767,36 @@ def resolve_counts(row: dict, base: str, where: str) -> dict:
     return out
 
 
+def resolve_lines(row: dict, base: str, where: str) -> dict:
+    """Every `[row.lines.<key>]`: how many lines of committed text match `re`.
+
+    For gates that commit a CSV or a report with one line per check. `file` is one
+    file, `glob` several, with `exclude` as in `resolve_counts`. No match is fatal
+    unless `allow_empty` says that 0 is a result ("0 FAIL").
+    """
+    out = {}
+    for key, spec in (row.get("lines") or {}).items():
+        w = f"{where}: lines {key!r}"
+        if "re" not in spec or ("file" in spec) == ("glob" in spec):
+            raise Fatal(f"{w}: needs `re` and one of `file` or `glob`")
+        if "file" in spec:
+            names = [spec["file"]]
+        else:
+            if spec.get("exclude") and not spec.get("exclude_reason"):
+                raise Fatal(f"{w}: `exclude` needs an `exclude_reason`")
+            names = [os.path.relpath(p, base)
+                     for p in sorted(glob.glob(os.path.join(base, spec["glob"])))]
+            names = [n for n in names if n not in (spec.get("exclude") or [])]
+            if not names:
+                raise Fatal(f"{w}: glob {spec['glob']!r} matched no committed file")
+        n = sum(len(re.findall(spec["re"], read_text(base, name, w), re.M))
+                for name in names)
+        if not n and not spec.get("allow_empty", False):
+            raise Fatal(f"{w}: {spec['re']!r} matches nothing in {names}")
+        out[key] = n
+    return out
+
+
 def resolve_quotes(row: dict, base: str, where: str) -> dict:
     """Every `[row.quote.<key>]`: a literal this benchmark's own write-up contains.
 
@@ -789,13 +832,23 @@ def resolve_quotes(row: dict, base: str, where: str) -> dict:
     return out
 
 
-def resolve_verdict(row: dict, base: str, gates: list, where: str) -> str:
+def resolve_verdict(row: dict, base: str, gates: list, where: str,
+                    values: dict) -> str:
     """The row's PASS/FAIL word, derived wherever it can be derived.
 
     `kind = "json"` reads the gate's own boolean out of the result file, so a
     gate that starts failing turns this table red by itself. `kind = "bands"`
     derives it from the gated values the row already quotes, which does the
-    same for benchmarks whose JSON has no verdict field. `kind = "declared"`
+    same for benchmarks whose JSON has no verdict field. `kind = "counts"` takes
+    it from numbers the row reads: `fail_counts` names the counts of failed gates,
+    and `pass_counts` with `mixed` gives a third word when some passed as well.
+
+    A printed or stored PASS does not outrank the numbers beside it: with a gated
+    value outside its band, or a count named in `fail_counts` above 0, the word is `fail`.
+    `misses_are_declared = true` is for a gate whose result is that named checks miss
+    their band, and whose word says so.
+
+    `kind = "declared"`
     is for the benchmarks whose recorded result is a deliberate FAIL across
     many sub-gates: re-deriving those here would be reimplementing their gate
     script, so the word is declared and must carry a `reason`.
@@ -804,6 +857,20 @@ def resolve_verdict(row: dict, base: str, gates: list, where: str) -> str:
     if spec is None:
         return ""
     kind = spec.get("kind")
+    n_fail = 0
+    for key in spec.get("fail_counts", []):
+        if key not in values:
+            raise Fatal(f"{where}: verdict counts {key!r}, which the row does not read")
+        n_fail += values[key]
+    declared_misses = spec.get("misses_are_declared", False)
+    if kind != "declared" and (n_fail or not (declared_misses or all(ok for _, ok in gates))):
+        if "mixed" in spec and any(values[k] for k in spec["pass_counts"]):
+            return spec["mixed"]
+        return spec.get("fail", "FAIL")
+    if kind == "counts":
+        if not spec.get("fail_counts"):
+            raise Fatal(f"{where}: verdict kind = \"counts\" needs `fail_counts`")
+        return spec.get("pass", "PASS")
     if kind == "json":
         doc = read_json(base, spec["file"], where)
         val = dig(doc, spec["path"], f"{where}: verdict")
@@ -834,7 +901,7 @@ def resolve_verdict(row: dict, base: str, gates: list, where: str) -> str:
                         f"and `reason`")
         return spec["text"]
     raise Fatal(f"{where}: verdict kind = {kind!r} "
-                f"(json | log | bands | declared)")
+                f"(json | log | bands | counts | declared)")
 
 
 # ---------------------------------------------------------------------------
@@ -886,12 +953,17 @@ def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
     """One row's `result` cell, and whether it is JSON-backed."""
     where = f"{rel(frag['_path'])} row {row.get('manifest_id', '?')!r}"
     evidence = row.get("evidence")
-    if evidence == "json":
+    # A transcribed row may still read its verdict and its counts from the results.
+    reads = any(row.get(k) for k in ("verdict", "value", "check", "agg", "count", "lines"))
+    if evidence == "json" or (evidence == "transcript" and reads):
+        if evidence == "transcript" and not row.get("transcript_note"):
+            raise Fatal(f"{where}: evidence = \"transcript\" needs a `transcript_note`")
         values, gates = resolve_values(row, frag["_base"], where)
         checks, check_gates = resolve_checks(row, frag["_base"], where)
         values.update(checks)
         counts = resolve_counts(row, frag["_base"], where)
         counts.update(resolve_aggs(row, frag["_base"], where))
+        counts.update(resolve_lines(row, frag["_base"], where))
         counts.update(resolve_consts(row, frag["_base"], where))
         counts.update(resolve_quotes(row, frag["_base"], where))
         clash = set(counts) & set(values)
@@ -908,12 +980,13 @@ def row_text(frag: dict, row: dict, man_by_id: dict) -> tuple[str, bool]:
         # Namespaced so they cannot collide with a fragment's own keys.
         values["gates.total"] = len(gates)
         values["gates.in_band"] = sum(1 for _, ok in gates if ok)
-        verdict = resolve_verdict(row, frag["_base"], gates, where)
+        verdict = resolve_verdict(row, frag["_base"], gates, where, values)
         if verdict:
             values["verdict"] = verdict
         if "result" not in row:
             raise Fatal(f"{where}: evidence = \"json\" needs a `result` template")
-        return render(row["result"], values, where), not row.get("quote")
+        return (render(row["result"], values, where),
+                evidence == "json" and not row.get("quote"))
     if evidence == "transcript":
         if not row.get("result"):
             raise Fatal(f"{where}: evidence = \"transcript\" needs `result`")

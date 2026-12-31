@@ -744,7 +744,7 @@ def main():
         + (f"**digest ({restart[0]['digest']}) from both runs at np = 1, 2 and 4; both gates "
            "PASS, zero delta** " if replay_ok and ranks_ok else
            f"**restart {overall(replay_ok)}, rank count {overall(ranks_ok)} at np = 1, 2 and 4** ")
-        + run_note([f"2026-12-31-np{n}.log" for n in (1, 2, 4)], "2026-12-25") + ". Until then the check compared with a stored digest, (21398001286, "
+        + run_note([f"2026-12-31-np{n}.log" for n in (1, 2, 4)], "2026-12-25") + ". Until 2026-12-25 the check compared with a stored digest, (21398001286, "
         "21099935807). That went stale when FIELD `9b98996` changed the order in "
         "which face contributions are added, which was not an error.",
         tier="self-consistency (no external reference)",
