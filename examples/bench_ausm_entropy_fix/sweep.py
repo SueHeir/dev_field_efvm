@@ -134,7 +134,9 @@ def stage_build(hosts: list[str]) -> int:
     def one(host: str) -> None:
         argv = [str(MAC_RUN), "--host", mac_host(host), "--", cmd]
         print(f"[build] {host}: {cmd}", flush=True)
-        log = LOG_DIR / f"build_{host}.log"
+        # Not `build_{host}.log`: git tracks those two, and what mac-run, ssh and
+        # cargo print can hold addresses and home paths. This name is ignored.
+        log = LOG_DIR / f"build_{host}.macrun.log"
         with log.open("w") as fh:
             rcs[host] = subprocess.call(argv, stdout=fh, stderr=subprocess.STDOUT)
         print(f"[build] {host}: rc={rcs[host]}  (log: {log})", flush=True)

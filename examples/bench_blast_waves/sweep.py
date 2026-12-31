@@ -238,9 +238,10 @@ def main() -> int:
         raise SystemExit(f"missing case output for {missing}; rerun without --no-run")
 
     # --- the Rust gate is the gate; this script must agree with it -----------
+    # Its stdout goes into the README, its stderr to the screen only.
     gate = subprocess.run(
         [f"./target/release/examples/{BIN}", "examples/bench_blast_waves/config.toml", "--gate"],
-        cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        cwd=ROOT, text=True, stdout=subprocess.PIPE)
     print(gate.stdout, end="")
     verdict = "PASS" if gate.returncode == 0 else "FAIL"
 

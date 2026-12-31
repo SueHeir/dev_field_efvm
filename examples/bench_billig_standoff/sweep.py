@@ -454,9 +454,10 @@ def usable_macs():
         return []
     hosts = []
     for line in out.splitlines():
-        # Each part is found by its own form, so a new column moves nothing. A
-        # Mac without a label cannot be asked for by name and is left out.
-        words = line.split()
+        # Each part is found by its own form, so a new column moves nothing. The
+        # message after the columns is not read. A Mac without a label cannot be
+        # asked for by name and is left out.
+        words = line.partition("active=")[0].split()
         host = next((w for w in words if w.startswith("macos-arm64-")), None)
         state = next((w for w in words if w in ("OK", "BAD", "DOWN")), None)
         busy = re.search(r"\bactive=(\d+)/(\d+)", line)

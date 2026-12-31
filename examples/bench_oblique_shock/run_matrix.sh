@@ -72,7 +72,7 @@ while IFS=$'\t' read -r group label mach theta nx steps cap sizing; do
   "${cmd[@]}" --label "$label" --mach "$mach" --theta-deg "$theta" --nx "$nx" \
       --steps "$steps" --max-secs "$cap" --beta-every 250 --dump-field \
       --mesh-sizing "${sizing//_/-}" \
-      --out "$OUT" 2>&1 | tee "$OUT/$label.log"
+      --out "$OUT" | tee "$OUT/$label.log"  # committed, so stdout only
   rc=${PIPESTATUS[0]}
   echo "--- $label exit=$rc  $((SECONDS-c0))s wall ---"
   if [ "$rc" -eq 0 ]; then ok=$((ok+1)); else bad=$((bad+1)); failed+=("$label(rc=$rc)"); fi

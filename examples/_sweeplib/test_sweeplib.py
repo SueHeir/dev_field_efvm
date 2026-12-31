@@ -972,7 +972,7 @@ class TestHostNames(unittest.TestCase):
             _write_executable(
                 fake,
                 "print('node-x   macos-arm64-a  OK    active=0/4 load=1.0 free=50G')\n"
-                "print('node-y   macos-arm64-b  DOWN  active=-/4 load= free=G')\n",
+                "print('node-y   macos-arm64-b  DOWN  active=-/4 load= free=G not macos-arm64-a')\n",
             )
             with mock.patch.object(sweeplib, "MAC_RUN", fake), \
                     mock.patch.dict(sweeplib._MAC_HOSTS, clear=True):
@@ -1003,8 +1003,98 @@ class TestBilligHosts(unittest.TestCase):
                 f"node-x   macos-arm64-a  {extra}BAD   active=-/3 load=0 free=0G not OK\n"
                 f"node-y   macos-arm64-b  {extra}DOWN  active=-/3 load=0 free=0G\n"), [])
 
+    def test_words_in_the_message_are_not_the_state_or_the_label(self):
+        self.assertEqual(self.usable(
+            "node-x   macos-arm64-a  SKIP  active=0/3 load=1 free=99G last probe OK\n"
+            "node-y   OK    active=0/3 load=1 free=99G not macos-arm64-b\n"), [])
+
     def test_a_mac_without_a_label_is_left_to_mac_run(self):
         self.assertEqual(self.usable("node-x   OK    active=0/3 load=1 free=99G\n"), [])
+
+
+class TestPrivateOutput(unittest.TestCase):
+    """What `mac-run`, ssh or a compiler prints on stderr can hold addresses,
+    logins, home paths and names. It must not reach a file that git tracks."""
+
+    EXAMPLES = Path(__file__).resolve().parents[1]
+    SSH_ERROR = ("ssh: connect to host 192.0.2.7 port 22: No route to host; "
+                 "someone@192.0.2.8: Permission denied; /Users/someone/x; node-1 node-2")
+
+    def load(self, bench, **stubs):
+        spec = importlib.util.spec_from_file_location(bench, self.EXAMPLES / bench / "sweep.py")
+        sweep = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, stubs):
+            spec.loader.exec_module(sweep)
+        return sweep
+
+    def fake_mac_run(self, folder, rc):
+        fake = Path(folder) / "mac-run"
+        _write_executable(fake, "import sys\n"
+                                "if '--status' in sys.argv: sys.exit(0)\n"
+                                f"print({self.SSH_ERROR!r}, file=sys.stderr)\n"
+                                "print('gate line')\n"
+                                f"sys.exit({rc})\n")
+        return fake
+
+    def test_the_error_text_of_an_unreadable_record_is_not_in_the_stub(self):
+        with tempfile.TemporaryDirectory(prefix="someone-") as d:
+            case = Case(id="c", bin="b", args=[], cap=1)
+            sweep = Sweep(name="t", bench_dir=Path(d) / "examples" / "t",
+                          cases=[case], build_bins=["b"])
+            src, dst = Path(d) / "new.json", Path(d) / "out" / "c.json"
+            src.write_text("{}")
+            screen = io.StringIO()
+            with mock.patch.object(sweeplib.os, "replace", side_effect=[
+                    PermissionError(13, "Permission denied", str(src))]), \
+                    mock.patch.object(sweeplib, "_atomic_write_text",
+                                      side_effect=lambda path, text: path.write_text(text)), \
+                    contextlib.redirect_stdout(screen):
+                sweep._finish(case, dst, 1, 0.0, "macos-arm64-a", "no JSON", source_jpath=src)
+            note = json.loads(dst.read_text())["note"]
+            self.assertIn("PermissionError", note)
+            self.assertNotIn("someone", note)
+            self.assertIn("someone", screen.getvalue())
+
+    def test_the_build_log_of_ausm_entropy_fix_is_not_tracked(self):
+        sweep = self.load("bench_ausm_entropy_fix")
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(sweep, "MAC_RUN", self.fake_mac_run(d, 255)), \
+                mock.patch.object(sweep, "LOG_DIR", Path(d) / "log"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(sweep.stage_build(["macos-arm64-a"]), 1)
+            names = [p.name for p in (Path(d) / "log").iterdir()]
+        self.assertEqual(len(names), 1)
+        tracked = subprocess.run(
+            ["git", "check-ignore", "-q", f"bench_ausm_entropy_fix/out/log/{names[0]}"],
+            cwd=self.EXAMPLES).returncode
+        self.assertEqual(tracked, 0, f"{names[0]} is a file that git tracks")
+
+    def test_the_gate_text_of_riemann_suite_has_no_error_output(self):
+        plot = {n: mock.MagicMock() for n in ("numpy", "matplotlib", "matplotlib.pyplot")}
+        sweep = self.load("bench_riemann_suite", **plot)
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(sweep, "MAC_RUN", self.fake_mac_run(d, 1)), \
+                mock.patch.object(sweep, "ROOT", Path(d)), \
+                mock.patch.object(sweep, "status"):
+            gate = sweep.run_gate(["macos-arm64-a"])
+        self.assertEqual((gate.returncode, gate.stdout), (1, "gate line\n"))
+
+    def test_the_gate_text_of_blast_waves_has_no_error_output(self):
+        text = (self.EXAMPLES / "bench_blast_waves/sweep.py").read_text()
+        self.assertNotIn("stderr=subprocess.STDOUT", text)
+
+    def test_the_case_logs_of_oblique_shock_have_no_error_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "out"
+            done = subprocess.run(
+                ["bash", str(self.EXAMPLES / "bench_oblique_shock/run_matrix.sh"),
+                 "matrix_m2_t10_n64"], capture_output=True, text=True,
+                env={**os.environ, "BENCH_BIN": str(self.fake_mac_run(d, 101)),
+                     "OBLIQUE_OUT": str(out)})
+            logs = {p.name: p.read_text() for p in out.iterdir()}
+        self.assertEqual(logs, {"matrix_m2_t10_n64.log": "gate line\n"})
+        self.assertIn("rc=101", done.stdout)
+        self.assertIn("192.0.2.7", done.stderr)
 
 
 class TestNoMachineName(unittest.TestCase):

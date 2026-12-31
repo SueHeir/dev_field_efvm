@@ -384,13 +384,14 @@ def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
     a Mac -- so the gate runs where the binary already is. That mac-run call
     deliberately omits `--no-sync`: the worktree sync is exactly what carries
     `out/*.json` up to the Mac for the gate to read. `--quiet` keeps mac-run's
-    own progress lines out of the gate transcript that goes into the README.
+    own progress lines out of the gate transcript that goes into the README, and
+    stderr goes to the screen only: an ssh error can hold addresses and logins.
     """
     local = ROOT / f"target/release/examples/{BIN}"
     if local.exists():
         status("gating locally (a release binary is present here)")
         return subprocess.run([str(local), CFG_REL, "--gate"], cwd=ROOT, text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                              stdout=subprocess.PIPE)
     # With --no-run there is no host list, because nothing was built this run;
     # fall back to the Macs, where a previous --mac run left a binary.
     remote = [h for h in (HOSTS if hosts is None else hosts) if h != "local"]
@@ -405,7 +406,7 @@ def run_gate(hosts: list[str] | None) -> subprocess.CompletedProcess:
     return subprocess.run(
         [str(MAC_RUN), "--host", mac_host(h), "--quiet", "--wait", str(MAC_WAIT), "--",
          f"./target/release/examples/{BIN} {CFG_REL} --gate"],
-        cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        cwd=ROOT, text=True, stdout=subprocess.PIPE)
 
 
 XPLAT = "xplat_summary.json"

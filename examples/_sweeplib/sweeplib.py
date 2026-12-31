@@ -171,7 +171,8 @@ def mac_host(label: str) -> str:
         except (OSError, subprocess.TimeoutExpired):
             out = ""
         for line in out.splitlines():
-            words = line.split()
+            # Only the columns: the message after them can name another Mac.
+            words = line.partition("active=")[0].split()
             for word in words[1:]:
                 if re.fullmatch(r"macos-arm64-[a-z]", word):
                     _MAC_HOSTS[word] = words[0]
@@ -622,7 +623,9 @@ class Sweep:
                 return dict(id=c.id, rc=rc, ok=True)
             except (json.JSONDecodeError, ValueError, OSError) as e:
                 print(f"[run ] {c.id:28} JSON UNPARSEABLE: {e}", flush=True)
-                note = f"{note}; JSON on disk was unparseable: {e}"
+                # Only the kind of error: its text can hold a home path, and the
+                # note goes into a committed record.
+                note = f"{note}; JSON on disk was unparseable: {type(e).__name__}"
         if src != jpath and jpath.is_file():
             self._kept_old = True
             print(f"FAIL  {c.id}: {note}; the earlier record is kept, not graded", flush=True)
