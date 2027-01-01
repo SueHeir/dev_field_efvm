@@ -17,12 +17,12 @@ result = '''**{verdict} ({g.pass}/{g.total} gates)** — NASA RP-1181 thermodyna
 withheld = 0
 
 [row.gates.g]
-file = "runs/2026-12-31.log"
+file = "runs/2026-12-31-wall-temperature.log"
 re = '''^\[(\w+)\] G'''
 expect = 9
 
 # The number of passed gates that the program counted itself.
 [row.gates.stored]
-file = "runs/2026-12-31.log"
+file = "runs/2026-12-31-wall-temperature.log"
 re = '''^=== Result: (?P<PASS>\d+)/\d+ PASS ===$'''
 same_as = ["g"]

@@ -1409,7 +1409,7 @@ solver_commit = "unknown"
 run_by_run_sh_reason = "Standalone NASA RP-1181 equilibrium-air EOS and Mach 4-15 normal-shock validation driver; run on demand via cargo run or examples/bench_equilibrium_air/sweep.py."
 tier_of_evidence = "analytical + tabulated primary reference (NASA RP-1181)"
 reference = "Srinivasan, Tannehill & Weilmuenster (1987), NASA RP-1181 (NTRS 19870016876) equilibrium-air curve fits and juncture tables; exact equilibrium-air Rankine-Hugoniot jumps; NACA 1135 and NASA/TP-2002-211556 controls."
-measured = "9/9 PASS on macos-arm64-a (aarch64-apple-darwin, release): thermodynamic consistency, Mach 4-15 normal-shock Rankine-Hugoniot jumps, high-temperature 1-D shock-tube positivity across HLLC/Rusanov/AUSM+-up, and viscous isothermal-wall heat flux. Run again 2026-12-31 on linux-x86_64 with the solver of cf4a7cdb: 9/9 PASS, same digits as the README except the round-off errors of G1b, output committed in examples/bench_equilibrium_air/runs/."
+measured = "9/9 PASS on macos-arm64-a (aarch64-apple-darwin, release): thermodynamic consistency, Mach 4-15 normal-shock Rankine-Hugoniot jumps, high-temperature 1-D shock-tube positivity across HLLC/Rusanov/AUSM+-up, and viscous isothermal-wall heat flux. Run again 2026-12-31 on linux-x86_64 with the solver of cf4a7cdb: 9/9 PASS, same digits as the README except the round-off errors of G1b, output committed in examples/bench_equilibrium_air/runs/, and again the same day with the wall temperature in the wall heat flux: 9/9 PASS, q_w of G3d 8.097e3 W/m^2 (was 4.156e3, too low), all other digits the same."
 weakness = "Uses equilibrium-air curve fits (no finite-rate chemical/vibrational relaxation; see bench_noneq_5sp_0d_bath and bench_noneq_5sp_sphere_standoff for nonequilibrium)."
 
 [[validation]]
@@ -1498,11 +1498,11 @@ mode = "full"
 example = "bench_sutherland_couette"
 command = "python3 examples/bench_sutherland_couette/sweep.py --gate"
 run_by_run_sh = false
-solver_commit = "82005844"
-run_by_run_sh_reason = "Standalone variable-property Sutherland viscosity/conductivity 10-case sweep (16/16 PASS); re-gate via examples/bench_sutherland_couette/sweep.py --gate."
+solver_commit = "1a86424d"
+run_by_run_sh_reason = "Standalone variable-property Sutherland viscosity/conductivity 10-case sweep (14 PASS, 2 FAIL); re-gate via examples/bench_sutherland_couette/sweep.py --gate."
 tier_of_evidence = "analytical (exact semi-analytic Crocco-Busemann + Sutherland quadrature to < 1e-14)"
 reference = "Exact semi-analytic Crocco-Busemann temperature/velocity profiles and wall shear/heat-flux quadrature with Sutherland mu(T) and constant Pr."
-measured = "16/16 PASS, 0 FAIL (x86_64-linux, release, 2026-12-27): conduction T order 2.006 (>=1.85), Couette u order 2.017 (>=1.85), tau err 4.08e-5, q_lo/q_hi sign reversal exact, energy balance 6.03e-12 (was 3.69e-12, from runs with a stricter stopping tolerance than the committed one)."
+measured = "14 PASS, 2 FAIL (x86_64-linux, release, 2026-12-31): conduction T order 1.8496 and Couette u order 1.743 miss >=1.85 (were 2.006 and 2.017 on 2026-12-27, 16/16 PASS) because the wall temperature in the wall flux lowers the coarse-grid errors most; profile errors are smaller on every grid; tau err 7.18e-6 (was 4.08e-5), q_lo/q_hi sign reversal exact, energy balance 6.06e-12."
 weakness = "1-D/2-D planar laminar steady flows only; constant Prandtl number."
 
 [[validation]]
@@ -1515,7 +1515,7 @@ solver_commit = "unknown"
 run_by_run_sh_reason = "Standalone NASA/TP-2002-211556 thermally-perfect air validation driver (9/9 PASS); run via cargo run or examples/bench_thermally_perfect_air/sweep.py."
 tier_of_evidence = "analytical (exact thermally-perfect Riemann and normal-shock relations) + calorically-perfect NACA 1135 control"
 reference = "McBride, Zehe & Gordon (2002), NASA/TP-2002-211556 (NTRS 20020085330) Appendix D Air NASA-9 polynomials (200-6000 K); NACA Report 1135 calorically-perfect control."
-measured = "9/9 PASS on linux-x86_64 (x86_64-linux, release): 1-D shock tube (3000 K/10 bar -> 300 K/1 bar) L1_T=0.659% (<2.5%), L1_p=0.209%, L1_rho=2.077%, monotone refinement N=100..400, HLLC/Rusanov/AUSM+-up positivity clean, M=6 normal shock jump err <= 0.001%. Run again 2026-12-31 on linux-x86_64 with the solver of cf4a7cdb: same digits, output committed in examples/bench_thermally_perfect_air/runs/."
+measured = "9/9 PASS on linux-x86_64 (x86_64-linux, release): 1-D shock tube (3000 K/10 bar -> 300 K/1 bar) L1_T=0.659% (<2.5%), L1_p=0.209%, L1_rho=2.077%, monotone refinement N=100..400, HLLC/Rusanov/AUSM+-up positivity clean, M=6 normal shock jump err <= 0.001%. Run again 2026-12-31 on linux-x86_64 with the solver of cf4a7cdb: same digits, output committed in examples/bench_thermally_perfect_air/runs/, and again the same day with the wall temperature in the wall heat flux: 9/9 PASS, Couette q_w error 0.11% (was 0.57%), end-wall q_w 1.573e5 W/m^2 (was 9.015e4, too low)."
 weakness = "Thermally perfect non-reacting air (valid 200-6000 K without dissociation; see bench_equilibrium_air and bench_noneq_5sp_* for dissociating regimes)."
 
 [[validation]]

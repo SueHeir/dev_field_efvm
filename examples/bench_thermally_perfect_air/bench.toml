@@ -17,36 +17,36 @@ result = '''**{verdict} ({g.pass}/{g.total} gates)** — 1-D shock tube L1_T={l1
 withheld = 0
 
 [row.gates.g]
-file = "runs/2026-12-31.log"
+file = "runs/2026-12-31-wall-temperature.log"
 re = '''^\[(\w+)\] G'''
 expect = 9
 
 # The number of passed gates that the program counted itself.
 [row.gates.stored]
-file = "runs/2026-12-31.log"
+file = "runs/2026-12-31-wall-temperature.log"
 re = '''^ALL (?P<PASS>\d+) GATES PASSED\.$'''
 same_as = ["g"]
 
 # Not shown: the M=6 errors are at most the 0.001% that the row states.
 [row.gates.m6_errors]
-file = "runs/2026-12-31.log"
+file = "runs/2026-12-31-wall-temperature.log"
 re = '''^\[(\w+)\] G2a_.*err 0\.00[01]%.*err 0\.00[01]%.*err 0\.00[01]%'''
 expect = 1
 
 [row.value.l1_t]
-log = "runs/2026-12-31.log"
+log = "runs/2026-12-31-wall-temperature.log"
 re = '''(?m)^\[(?:PASS|FAIL)\] G1a_.*L1_T=([0-9.]+)%'''
 band_re = '''(?m)^\[(?:PASS|FAIL)\] G1a_.*L1_T=[0-9.]+% \(<([0-9.]+)%\)'''
 cmp = "le"
 
 [row.value.l1_p]
-log = "runs/2026-12-31.log"
+log = "runs/2026-12-31-wall-temperature.log"
 re = '''(?m)^\[(?:PASS|FAIL)\] G1a_.*L1_p=([0-9.]+)%'''
 band_re = '''(?m)^\[(?:PASS|FAIL)\] G1a_.*L1_p=[0-9.]+% \(<([0-9.]+)%\)'''
 cmp = "le"
 
 [row.value.l1_rho]
-log = "runs/2026-12-31.log"
+log = "runs/2026-12-31-wall-temperature.log"
 re = '''(?m)^\[(?:PASS|FAIL)\] G1a_.*L1_rho=([0-9.]+)%'''
 band_re = '''(?m)^\[(?:PASS|FAIL)\] G1a_.*L1_rho=[0-9.]+% \(<([0-9.]+)%\)'''
 cmp = "le"

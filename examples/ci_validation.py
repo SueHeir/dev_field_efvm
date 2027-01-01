@@ -131,7 +131,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
     ),
     "sutherland_couette": (
         "standalone variable-property Sutherland viscosity/conductivity 10-case sweep "
-        "(16/16 PASS); re-gate: python3 examples/bench_sutherland_couette/sweep.py --gate"
+        "(14 PASS, 2 FAIL); re-gate: python3 examples/bench_sutherland_couette/sweep.py --gate"
     ),
     "thermally_perfect_air": (
         "standalone NASA/TP-2002-211556 thermally-perfect air validation driver (9/9 PASS); "
