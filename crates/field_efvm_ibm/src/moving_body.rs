@@ -67,10 +67,13 @@ use field_efvm_eos::{
 };
 use field_efvm_riemann::{axis_and_sign, physical_flux, RiemannFlux};
 use field_efvm_solver::{
-    cons_admissible, muscl_face_states, viscous_cell_states_pr, viscous_face_flux, viscous_neighbour_thermal,
+    apply_wall_temperature, cons_admissible, muscl_face_states, viscous_cell_states_pr,
+    viscous_face_flux, viscous_neighbour_thermal_at_stretched, ViscousCellState,
     MusclSlopes, RiemannFluxResource, RkStage, SolverConfig, SolverState, TimeIntegratorResource,
 };
-use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
+use field_efvm_state::{
+    CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal, WallFaceTemperatures,
+};
 use field_core::{
     halo_exchange_forward_all, register_field_data, FieldRegistry, MeshScheduleSet,
     StructuredMesh, UniformMesh, Vec3,
@@ -78,6 +81,7 @@ use field_core::{
 use grass_app::prelude::*;
 use grass_mpi::{CommBackend, CommResource};
 use grass_scheduler::{Local, Res, ResMut};
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -748,6 +752,9 @@ struct MovingMaskState {
     gas: Option<IdealGas>,
     /// The gas of the run as the viscous operator sees it, if there is no [`IdealGas`].
     eos: Option<Arc<dyn Eos>>,
+    /// What the last viscous flux used besides, for the viscous budget.
+    transport: Option<TransportModel>,
+    wall_temperatures: HashMap<(usize, usize), f64>,
     n_markers: usize,
     axisymmetric: bool,
     prev_solid: Vec<bool>,
@@ -2026,6 +2033,28 @@ fn accumulate_inviscid_budget_system<M: StructuredMesh>(
     }
 }
 
+/// `PostFlux`: what the viscous operator used in this stage besides the state. A system of its
+/// own because of the scheduler's limit of ten parameters.
+fn read_viscous_inputs(
+    transport: Option<Res<TransportModel>>,
+    walls: Option<Res<WallFaceTemperatures>>,
+    wall_thermal: Option<Res<SolidWallThermal>>,
+    config: Res<SolverConfig>,
+    mut mstate: ResMut<MovingMaskState>,
+) {
+    if !config.viscous {
+        return;
+    }
+    if let Some(wall_thermal) = wall_thermal.as_deref() {
+        mstate.wall_thermal.clone_from(wall_thermal);
+    }
+    mstate.transport = transport.as_deref().copied();
+    mstate.wall_temperatures.clear();
+    if let Some(walls) = walls.as_deref() {
+        mstate.wall_temperatures.extend(walls.applied());
+    }
+}
+
 /// `PostFlux`: integrate exact discrete viscous fluxes across outer domain
 /// boundaries, IBM solid walls, and moving nozzle exit planes when `config.viscous`
 /// is enabled.
@@ -2071,7 +2100,21 @@ fn accumulate_viscous_budget_system<M: StructuredMesh>(
         (None, Some(eos)) => eos,
         (None, None) => return,
     };
-    let cells = viscous_cell_states_pr(&*mesh, &state.u, Some(&mask), gas, visc, pr);
+    let mut cells = viscous_cell_states_pr(&*mesh, &state.u, Some(&mask), gas, visc, pr);
+    if let Some(model) = mstate.transport {
+        for (cell, u) in cells.iter_mut().zip(&state.u) {
+            (cell.mu, cell.kappa) = model.eval(cell.t, gas.cp_state(u));
+        }
+    }
+    let model = mstate.transport.unwrap_or(TransportModel::from_resources(*visc, pr));
+    // The state behind a face as the viscous operator has it.
+    let neighbour = |cs: &ViscousCellState, c: usize, solid: bool, h: f64, width: f64| {
+        let mut nb = viscous_neighbour_thermal_at_stretched(cs, &cells[c], solid, c, st, h, width);
+        if let Some(t_wall) = solid.then(|| st.wall_temperature(c)).flatten() {
+            (nb.mu, nb.kappa) = model.eval(t_wall, gas.cp(t_wall));
+        }
+        nb
+    };
 
     mesh.for_each_face(&mut |f| {
         let owner_solid = mask.solid[f.owner];
@@ -2104,7 +2147,12 @@ fn accumulate_viscous_budget_system<M: StructuredMesh>(
 
         if is_dom_bc || (!owner_solid && other_solid) {
             let cs = &cells[f.owner];
-            let nb = viscous_neighbour_thermal(cs, &cells[f.other], other_solid, st);
+            let width = 2.0 * (f.centroid[axis] - c_own[axis]).abs();
+            let mut nb = neighbour(cs, f.other, other_solid, h, width);
+            if let Some(&t_wall) = mstate.wall_temperatures.get(&(f.owner, f.other)) {
+                let at_wall = model.eval(t_wall, gas.cp(t_wall));
+                apply_wall_temperature(&mut nb, cs.t, t_wall, h, width, at_wall);
+            }
             let vf = if sign > 0.0 {
                 viscous_face_flux(axis, cs, &nb, h)
             } else {
@@ -2131,7 +2179,8 @@ fn accumulate_viscous_budget_system<M: StructuredMesh>(
             }
         } else if owner_solid && !other_solid && mesh.is_local_cell(f.other) {
             let cs = &cells[f.other];
-            let nb = viscous_neighbour_thermal(cs, &cells[f.owner], true, st);
+            let width = 2.0 * (c_oth[axis] - f.centroid[axis]).abs();
+            let nb = neighbour(cs, f.owner, true, h, width);
             let vf = if sign > 0.0 {
                 viscous_face_flux(axis, &nb, cs, h)
             } else {
@@ -2367,6 +2416,8 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
             wall_thermal: self.wall_thermal.clone(),
             gas: None,
             eos: None,
+            transport: None,
+            wall_temperatures: HashMap::new(),
             n_markers: self.n_markers,
             axisymmetric: self.axisymmetric,
             prev_solid: Vec::new(),
@@ -2424,6 +2475,7 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
             accumulate_inviscid_budget_system::<M>,
             MeshScheduleSet::PostFlux,
         );
+        app.add_update_system(read_viscous_inputs, MeshScheduleSet::PostFlux);
         app.add_update_system(
             accumulate_viscous_budget_system::<M>,
             MeshScheduleSet::PostFlux,

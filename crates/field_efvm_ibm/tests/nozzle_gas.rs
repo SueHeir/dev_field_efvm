@@ -9,11 +9,15 @@ use field_core::{
     CommPlugin, FieldRegistry, FieldRegistryPlugin, UniformMesh, UniformMeshConfig,
     UniformMeshPlugin,
 };
-use field_efvm_boundary::{BoundaryRegistry, NoSlipWall, SlipWall, StructuredBoundaryPlugin};
-use field_efvm_eos::{Eos, EosResource, IdealGas, ThermallyPerfectGas};
+use field_efvm_boundary::{
+    BoundaryRegistry, IsothermalWall, NoSlipWall, SlipWall, StructuredBoundaryPlugin,
+};
+use field_efvm_eos::{
+    Eos, EosResource, IdealGas, Prandtl, SutherlandParams, ThermallyPerfectGas, TransportModel,
+};
 use field_efvm_ibm::{
     IbmBudget, MovingBodyIbmPlugin, MovingNozzle, MovingNozzleCells, MovingRigidBody,
-    NozzleStateSpec, PrescribedMotion, RigidBodyShape,
+    NozzleStateSpec, PrescribedMotion, RigidBodyShape, SolidWallThermal,
 };
 use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
@@ -32,7 +36,15 @@ const SPEC: NozzleStateSpec =
     NozzleStateSpec::TotalConditions { p0: 9_500.0, t0: 1_800.0, mach_exit: 2.0 };
 
 /// A box of slip walls with a block as its ceiling, and a slit nozzle in the block.
-fn sealed(eos: Arc<dyn Eos + Send + Sync>, install: impl Fn(&mut App), blows: bool, viscous: bool) -> App {
+///
+/// `wall` and `body` are temperatures of isothermal walls; without them the walls are adiabatic.
+fn sealed(
+    eos: Arc<dyn Eos + Send + Sync>,
+    install: impl Fn(&mut App),
+    blows: bool,
+    viscous: bool,
+    [wall, body]: [Option<f64>; 2],
+) -> App {
     let gas = move |x: [f64; 3]| {
         let u = if viscous { 40.0 * (3.0 * x[1]).sin() } else { 0.0 };
         eos.prim_to_cons(&PrimVar::new(P / (eos.r_gas() * T), u, 0.0, 0.0, P, T))
@@ -40,10 +52,16 @@ fn sealed(eos: Arc<dyn Eos + Send + Sync>, install: impl Fn(&mut App), blows: bo
     let still = gas([0.0; 3]);
     let shape = RigidBodyShape::RoundedBox2D { half_extents: [2.0, 0.60], corner_radius: 0.0 };
     let at_rest = PrescribedMotion::Stationary { position: [1.0, 1.7, 0.5 * DEPTH], angle_z: 0.0 };
-    let body = MovingBodyIbmPlugin::new(vec![MovingRigidBody::new(0, shape, at_rest)], still);
+    let mut plugin = MovingBodyIbmPlugin::new(vec![MovingRigidBody::new(0, shape, at_rest)], still);
+    if let Some(t) = body {
+        plugin = plugin.with_wall_thermal(SolidWallThermal::Isothermal(t));
+    }
     let nozzle = MovingNozzle::new(0, [0.0, -0.60, 0.0], [0.0, -1.0, 0.0], HALF_WIDTH, SPEC);
     let sides = BoundaryRegistry::default().with_axis(2, SlipWall);
-    let sides = if viscous {
+    let sides = if let Some(t) = wall {
+        let wall = IsothermalWall::stationary(t);
+        sides.with_axis(0, wall).with_axis(1, wall)
+    } else if viscous {
         sides.with_axis(0, NoSlipWall).with_axis(1, NoSlipWall)
     } else {
         sides.with_axis(0, SlipWall).with_axis(1, SlipWall)
@@ -72,7 +90,7 @@ fn sealed(eos: Arc<dyn Eos + Send + Sync>, install: impl Fn(&mut App), blows: bo
             // samples lie too far away on four ranks.
             fixed_dt: Some(2e-6),
         }))
-        .add_plugins(if blows { body.with_nozzles(vec![nozzle]) } else { body });
+        .add_plugins(if blows { plugin.with_nozzles(vec![nozzle]) } else { plugin });
     app.prepare();
     app
 }
@@ -181,7 +199,7 @@ fn a_nozzle_blows_the_gas_of_the_run() {
     };
     for (name, gas) in [("air", IdealGas::air()), ("nitrogen", NITROGEN), ("helium", HELIUM)] {
         case(name, &mut || {
-            check_flux(&mut sealed(Arc::new(gas), ideal(gas), true, false), &gas, name);
+            check_flux(&mut sealed(Arc::new(gas), ideal(gas), true, false, [None; 2]), &gas, name);
         });
     }
     case("an own equation of state", &mut || {
@@ -189,7 +207,7 @@ fn a_nozzle_blows_the_gas_of_the_run() {
             app.add_plugins(ThermallyPerfectGasPlugin::air());
             app.add_resource(EosResource(Arc::new(Own(HELIUM))));
         };
-        check_flux(&mut sealed(Arc::new(HELIUM), install, true, false), &HELIUM, "own");
+        check_flux(&mut sealed(Arc::new(HELIUM), install, true, false, [None; 2]), &HELIUM, "own");
     });
     // The relations at the exit are those of a calorically perfect gas.
     case("a thermally perfect gas with a nozzle", &mut || {
@@ -197,25 +215,37 @@ fn a_nozzle_blows_the_gas_of_the_run() {
         let install = |app: &mut App| {
             app.add_plugins(ThermallyPerfectGasPlugin::air());
         };
-        let refused = catch_unwind(AssertUnwindSafe(|| sealed(air.clone(), install, true, false)));
+        let refused = catch_unwind(AssertUnwindSafe(|| sealed(air.clone(), install, true, false, [None; 2])));
         let error = refused.err().expect("must be refused at the start");
         let text = error.downcast_ref::<&str>().map(|s| s.to_string());
         let text = text.or_else(|| error.downcast_ref::<String>().cloned()).unwrap_or_default();
         assert!(text.contains("calorically perfect"), "refused with another message: {text}");
     });
-    // Without a nozzle the body takes any gas, and the viscous budget is that of the gas.
-    for (name, eos, install) in [
-        (
-            "viscous budget, thermally perfect",
-            Arc::new(ThermallyPerfectGas::air()) as Arc<dyn Eos + Send + Sync>,
-            Box::new(|app: &mut App| {
-                app.add_plugins(ThermallyPerfectGasPlugin::air());
-            }) as Box<dyn Fn(&mut App)>,
-        ),
-        ("viscous budget, helium", Arc::new(HELIUM), Box::new(ideal(HELIUM))),
-    ] {
-        case(name, &mut || {
-            let mut app = sealed(eos.clone(), &*install, false, true);
+    // Without a nozzle the body takes any gas, and the viscous budget uses what the viscous
+    // operator uses.
+    type Install = Box<dyn Fn(&mut App)>;
+    /// Name, gas, what to install, and the temperatures of the domain walls and of the body.
+    type ViscousCase = (&'static str, Arc<dyn Eos + Send + Sync>, Install, [Option<f64>; 2]);
+    let air = IdealGas::air();
+    let tp: Install = Box::new(|app| {
+        app.add_plugins(ThermallyPerfectGasPlugin::air());
+    });
+    let own_transport: Install = Box::new(move |app| {
+        ideal(air)(app);
+        app.add_resource(TransportModel::sutherland(SutherlandParams::AIR_WHITE, Prandtl(0.6)));
+    });
+    let cases: [ViscousCase; 6] = [
+        ("thermally perfect", Arc::new(ThermallyPerfectGas::air()), tp, [None; 2]),
+        ("helium", Arc::new(HELIUM), Box::new(ideal(HELIUM)), [None; 2]),
+        ("warm walls", Arc::new(air), Box::new(ideal(air)), [Some(400.0), None]),
+        // The first cell is hotter than 1.9 times the wall.
+        ("cold walls", Arc::new(air), Box::new(ideal(air)), [Some(100.0), None]),
+        ("warm body", Arc::new(air), Box::new(ideal(air)), [None, Some(400.0)]),
+        ("own transport", Arc::new(air), own_transport, [Some(400.0), None]),
+    ];
+    for (name, eos, install, temperatures) in cases {
+        case(&format!("viscous budget, {name}"), &mut || {
+            let mut app = sealed(eos.clone(), &*install, false, true, temperatures);
             steps(&mut app, 60);
             let b = budget(&app).1;
             let error = b.closure_error();
