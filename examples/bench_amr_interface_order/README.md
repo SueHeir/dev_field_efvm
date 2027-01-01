@@ -497,17 +497,14 @@ spike and no wake left behind the seam.
 
 ### 4.3 Relation to the `MusclSlopes` doc comment
 
-`cfd_solver/src/lib.rs` documents, on `MusclSlopes`:
+The comment on `MusclSlopes` once warned that the order degrades toward 1 at a
+coarse/fine seam, because the slopes took every neighbour for one cell width away.
 
-> **Accuracy caveat at refinement seams:** … at a coarse/fine seam it degrades
-> toward 1st-order (still bounded by the limiter — stable, just less accurate).
-
-**This benchmark does not reproduce that degradation** in the geometry it tests,
-in either the global L1 order or the seam-local L∞ order. The caveat is not
-thereby disproved in general — see the weaknesses in §6, especially that only one
-seam orientation is covered — but it is unconfirmed where it has now been looked
-for. The doc comment has been annotated with a pointer to this benchmark rather
-than deleted.
+**This benchmark never showed that degradation**, neither in the global L1 order nor
+in the seam-local L∞ order. Its flow changes only normal to one plane seam (§6, points 1
+and 2). With a wave that crosses seams in two directions, the cells beside the seams did
+converge at an order of only 1.5. The slopes there now use the real distances to the
+neighbours, which raises it to 1.9, and the warning is gone.
 
 ---
 

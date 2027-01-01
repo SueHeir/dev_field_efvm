@@ -787,11 +787,11 @@ spacing"* — weaker than *"locally 2nd order"*, and what the data supports. The
 per-cell error profile is smooth through `x = 0.5` and in fact *dips* there:
 no spike, no wake.
 
-This **does not reproduce** the degradation `MusclSlopes`' own doc comment
-asserts ("at a coarse/fine seam it degrades toward 1st-order"). That comment has
-been annotated with the measurement rather than deleted, because this benchmark
-covers one seam orientation and a quasi-1D feature — exactly where the caveat
-might still hold.
+The comment on `MusclSlopes` once warned that the order degrades toward 1 at a
+coarse/fine seam. This benchmark never showed that: its flow changes only normal
+to one plane seam. With a wave that crosses seams in two directions, the cells
+beside the seams converged at an order of 1.5. The slopes there now use the real
+distances to the neighbours, which raises it to 1.9. The warning is gone.
 
 ### The recorded FAIL, which is not re-baselined
 

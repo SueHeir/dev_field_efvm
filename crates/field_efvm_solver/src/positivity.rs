@@ -42,7 +42,7 @@ use field_core::{FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh};
 use grass_app::prelude::*;
 use grass_scheduler::{Res, ResMut};
 
-use crate::{MusclSlopes, RkStage, SolverState};
+use crate::{reconstruct_at, MusclSlopes, RkStage, SolverState};
 
 /// The state that trips the tripwire, kept verbatim so a FAIL can quote it
 /// instead of describing it.
@@ -422,10 +422,14 @@ fn scaled_cons(u: ConsVar, s: &ConsVar, f: f64) -> ConsVar {
 /// Largest `theta` in `[0, 1]` keeping both `u +- 0.5 theta s` admissible.
 /// Bisection, because the admissible set is convex in the conserved variables.
 pub fn admissible_theta(u: ConsVar, s: &ConsVar) -> f64 {
-    let ok = |t: f64| {
+    largest_scale(|t| {
         cons_admissible(&scaled_cons(u, s, 0.5 * t))
             && cons_admissible(&scaled_cons(u, s, -0.5 * t))
-    };
+    })
+}
+
+/// Largest scale in `[0, 1]` that passes `ok`, which holds from 0 up to it.
+fn largest_scale(ok: impl Fn(f64) -> bool) -> f64 {
     if ok(1.0) {
         return 1.0;
     }
@@ -447,7 +451,8 @@ pub struct SlopesInFlux;
 
 /// Between `compute_slopes_system` and `muscl_flux_system`: scale each axis's slope so the
 /// half-cell reconstructions have positive density and positive pressure, and zero slopes
-/// inside any immersed solid cells (`SolidMask`, when registered).
+/// inside any immersed solid cells (`SolidMask`, when registered). Next to finer cells, where
+/// all three slopes add up, it scales them together instead.
 ///
 /// The older of two guards. [`PositivityClip`] is the default and does not need this system;
 /// use it only with [`ReconstructionConfig::unlimited`](crate::ReconstructionConfig::unlimited).
@@ -493,19 +498,20 @@ pub(crate) fn guard_slopes_in_flux<M: FvMesh>(
          (slope buffer has {} entries, mesh has {n} cells)",
         slopes.0.len()
     );
+    let MusclSlopes(slopes, split) = &mut *slopes;
     let eos: &dyn Eos = &*eos.0;
     let state = reg.expect::<CfdState>("CfdState not registered");
     let mask_opt = reg.get::<SolidMask>();
 
     stats.calls += 1;
     let mut bad = 0u64;
-    for c in 0..n {
+    for (c, slopes) in slopes.iter_mut().enumerate() {
         if !mesh.is_local_cell(c) {
             continue;
         }
         if let Some(ref mask) = mask_opt {
             if mask.solid[c] {
-                slopes.0[c] = [ConsVar::ZERO; 3];
+                *slopes = [ConsVar::ZERO; 3];
                 continue;
             }
         }
@@ -521,7 +527,22 @@ pub(crate) fn guard_slopes_in_flux<M: FvMesh>(
             bad += 1;
             continue;
         }
-        for s in &mut slopes.0[c] {
+        // Next to finer cells the slopes add up, and scaling only some could raise their sum.
+        if split.finer_bits(c) != 0 {
+            let here = *slopes;
+            let theta = largest_scale(|t| {
+                split.all_face_offsets(c, |_, _, at| {
+                    cons_admissible(&reconstruct_at(u, &here, at.map(|x| t * x)))
+                })
+            });
+            if theta < 1.0 {
+                stats.axes_limited += here.iter().filter(|s| **s != ConsVar::ZERO).count() as u64;
+                stats.min_theta = stats.min_theta.min(theta);
+                *slopes = here.map(|s| s * theta);
+            }
+            continue;
+        }
+        for s in &mut *slopes {
             if *s == ConsVar::ZERO {
                 continue;
             }
@@ -955,7 +976,7 @@ mod tests {
         app.add_plugins(FieldDefaultPlugins { mesh: cfg })
             .add_plugins(CfdStatePlugin::new(move |_x: Vec3| u0))
             .add_plugins(IdealGasPlugin)
-            .add_resource(MusclSlopes(slopes_init))
+            .add_resource(MusclSlopes(slopes_init, Default::default()))
             .add_resource(SlopeGuardStats::default())
             .add_update_system(
                 slope_positivity_guard_system::<UniformMesh>,

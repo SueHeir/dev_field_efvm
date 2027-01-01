@@ -72,13 +72,15 @@ use grass_mpi::CommResource;
 use grass_scheduler::{Res, ResMut};
 
 use crate::positivity::{backtracking_slope_scale, face_state_is_positive, PositivityClip};
+use crate::split::SplitSides;
 use crate::{
-    limited_slope_fn, other_face_point, reconstructs_across, RiemannFluxResource, SlopeLimiter,
+    half_cell_offset, limited_slope_fn, other_face_point, reconstructs_across, RiemannFluxResource,
+    SlopeLimiter,
 };
 
 /// Which variables the MUSCL slopes are built and limited in.
 ///
-/// All three are the *same* half-cell linear reconstruction with the *same*
+/// All three are the *same* linear reconstruction with the *same*
 /// [`SlopeLimiter`]; they differ only in the basis the limiter acts in, which is
 /// what decides whether the extrapolated state can leave the physical range.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -244,6 +246,8 @@ pub struct ReconScratch {
     /// Clip scale `θ` applied in each cell this substep (`1.0` when the clip is
     /// off or did not bind). Indexed by full cell index.
     pub theta: Vec<f64>,
+    /// The sides of each cell that border finer or coarser cells.
+    pub split: SplitSides,
     /// How many local cells had `θ < 1` in the most recent substep.
     pub clipped_cells: usize,
     /// Smallest `θ` applied in the most recent substep.
@@ -348,10 +352,9 @@ fn characteristic_slope(
 /// Reconstruct a cell's conserved state at `face_centroid` from its slopes, in
 /// whichever variables they are held, scaled by `theta`.
 ///
-/// The geometry-signed half-cell extrapolation is identical to
-/// [`crate::reconstruct_to_face`]; only the basis differs. For
-/// [`ReconstructVars::Conserved`] the arithmetic is the same operation in the
-/// same order, which is what makes the bitwise-equality test possible.
+/// Moves half a cell along each axis on which `face_centroid` lies off the centre `cc`; only the
+/// sign of the difference is used. This is right for the faces of a cell whose neighbours have
+/// its size. Next to finer cells the flux uses other points, see [`SplitSides`].
 #[allow(clippy::too_many_arguments)]
 pub fn reconstruct_face_state(
     vars: ReconstructVars,
@@ -363,21 +366,28 @@ pub fn reconstruct_face_state(
     face_centroid: Vec3,
     cc: Vec3,
 ) -> ConsVar {
-    let frac = |axis: usize| -> f64 {
-        if face_centroid[axis] > cc[axis] {
-            0.5
-        } else if face_centroid[axis] < cc[axis] {
-            -0.5
-        } else {
-            0.0
-        }
-    };
+    reconstruct_at(vars, eos, u_self, w_self, slope, theta, half_cell_offset(face_centroid, cc))
+}
+
+/// A cell's conserved state `offset` cell widths from its centre.
+///
+/// For [`ReconstructVars::Conserved`] the arithmetic is that of [`crate::reconstruct_at`] in the
+/// same order, which is what makes the bitwise-equality test possible.
+fn reconstruct_at(
+    vars: ReconstructVars,
+    eos: &dyn Eos,
+    u_self: &ConsVar,
+    w_self: &PrimVar,
+    slope: &[Slope; 3],
+    theta: f64,
+    offset: Vec3,
+) -> ConsVar {
     match vars {
         ReconstructVars::Conserved => {
             let mut u = *u_self;
             for (axis, sl) in slope.iter().enumerate() {
                 let s = sl.0;
-                let f = frac(axis) * theta;
+                let f = offset[axis] * theta;
                 u += ConsVar::new(s[0], s[1], s[2], s[3], s[4]) * f;
             }
             u
@@ -386,7 +396,7 @@ pub fn reconstruct_face_state(
             let mut a = pack_prim(w_self);
             for (axis, sl) in slope.iter().enumerate() {
                 let s = sl.0;
-                let f = frac(axis) * theta;
+                let f = offset[axis] * theta;
                 for k in 0..6 {
                     a[k] += s[k] * f;
                 }
@@ -396,10 +406,11 @@ pub fn reconstruct_face_state(
     }
 }
 
-/// The candidate face states a cell reconstructs: `±½Δ` on each of the three
-/// axes. On a Cartesian mesh every axis-aligned face is one of these six (a
-/// 1-cell-thick direction contributes a zero slope and so repeats the cell
-/// state), which is why a single scalar `θ` per cell is enough to bound them all.
+/// The largest tried `θ` with which every face state of cell `c` keeps its floors.
+///
+/// A side with an equal or coarser neighbour has one face, `±½Δ` from the centre on its axis.
+/// A side with finer neighbours has four, where the slopes of all three axes add up.
+#[allow(clippy::too_many_arguments)]
 #[inline]
 fn clip_scale_for_cell(
     vars: ReconstructVars,
@@ -408,6 +419,8 @@ fn clip_scale_for_cell(
     u_self: &ConsVar,
     w_self: &PrimVar,
     slope: &[Slope; 3],
+    split: &SplitSides,
+    c: usize,
 ) -> f64 {
     let rho_floor = clip.rho_frac * u_self.rho;
     let p_floor = clip.p_frac * eos.pressure(u_self);
@@ -417,25 +430,22 @@ fn clip_scale_for_cell(
     if !(rho_floor > 0.0) || !(p_floor > 0.0) {
         return 0.0;
     }
-    let cc = [0.0f64; 3];
+    let passes = |theta: f64, at: Vec3| {
+        let u_face = reconstruct_at(vars, eos, u_self, w_self, slope, theta, at);
+        face_state_is_positive(&u_face, eos, rho_floor, p_floor)
+    };
     // A face without a slope has the state of the cell, which passes.
     let sloped = slope.map(|s| s.0 != [0.0; 6]);
+    let beside_finer = split.finer_bits(c) != 0;
     let acceptable = |theta: f64| -> bool {
+        if beside_finer {
+            return split.all_face_offsets(c, |_, _, at| passes(theta, at));
+        }
         for axis in (0..3).filter(|&axis| sloped[axis]) {
-            for sgn in [1.0f64, -1.0] {
-                let mut fc = [0.0f64; 3];
-                fc[axis] = sgn;
-                let u_face = reconstruct_face_state(
-                    vars,
-                    eos,
-                    u_self,
-                    w_self,
-                    slope,
-                    theta,
-                    fc,
-                    cc,
-                );
-                if !face_state_is_positive(&u_face, eos, rho_floor, p_floor) {
+            for step in [0.5, -0.5] {
+                let mut at = [0.0; 3];
+                at[axis] = step;
+                if !passes(theta, at) {
                     return false;
                 }
             }
@@ -461,15 +471,26 @@ fn slopes_from_packed(
     csound: f64,
     nbr: &PackedNeighbors,
 ) -> [Slope; 3] {
+    let differences = nbr.map(|[un, up]| {
+        let (un, up) = (un?, up?);
+        let fwd = std::array::from_fn(|k| up[k] - self_packed[k]);
+        let bwd = std::array::from_fn(|k| self_packed[k] - un[k]);
+        Some((fwd, bwd))
+    });
+    slopes_from_differences(cfg, lim, rho_self, csound, &differences)
+}
+
+/// The limited slopes for the forward and backward differences of each axis.
+fn slopes_from_differences(
+    cfg: ReconstructionConfig,
+    lim: fn(f64, f64) -> f64,
+    rho_self: f64,
+    csound: f64,
+    differences: &[Option<([f64; 6], [f64; 6])>; 3],
+) -> [Slope; 3] {
     let mut s = [Slope::ZERO; 3];
     for axis in 0..3 {
-        let (Some(un), Some(up)) = (nbr[axis][0], nbr[axis][1]) else { continue };
-        let mut fwd = [0.0f64; 6];
-        let mut bwd = [0.0f64; 6];
-        for k in 0..6 {
-            fwd[k] = up[k] - self_packed[k];
-            bwd[k] = self_packed[k] - un[k];
-        }
+        let Some((fwd, bwd)) = differences[axis] else { continue };
         s[axis] = Slope(match cfg.vars {
             ReconstructVars::Characteristic => {
                 characteristic_slope(fwd, bwd, axis, rho_self, csound, lim)
@@ -539,7 +560,7 @@ pub fn slopes_from_stencil(
         if cfg.vars == ReconstructVars::Characteristic { eos.sound_speed(&st.u) } else { 0.0 };
     let s = slopes_from_packed(cfg, lim, self_packed, w_self.rho, csound, &nbr);
     let theta = if cfg.clip.enabled {
-        clip_scale_for_cell(cfg.vars, eos, &cfg.clip, &st.u, &w_self, &s)
+        clip_scale_for_cell(cfg.vars, eos, &cfg.clip, &st.u, &w_self, &s, &SplitSides::default(), 0)
     } else {
         1.0
     };
@@ -599,6 +620,8 @@ pub struct FaceViolation {
 ///
 /// Costs one extra reconstruction pass, so a benchmark calls it on completed
 /// steps only and says so where a reviewer can see it.
+///
+/// It asks no other rank, so it takes a coarser neighbour on another rank for one of equal size.
 pub fn scan_face_positivity<M: CartesianMesh>(
     mesh: &M,
     state: &CfdState,
@@ -609,6 +632,8 @@ pub fn scan_face_positivity<M: CartesianMesh>(
     time: f64,
 ) -> Option<FaceViolation> {
     let n = mesh.n_cells_total();
+    let split = SplitSides::of_rank(mesh);
+    let bad = |u: &ConsVar| !(u.rho > 0.0) || !(eos.pressure(u) > 0.0);
     for c in 0..n {
         if !mesh.is_local_cell(c) {
             continue;
@@ -628,25 +653,53 @@ pub fn scan_face_positivity<M: CartesianMesh>(
             st.minus[axis] = mean(mesh.axis_neighbors(c, axis, false));
             st.plus[axis] = mean(mesh.axis_neighbors(c, axis, true));
         }
-        let faces = face_states_from_stencil(cfg, limiter, eos, &st);
-        for (axis, pair) in faces.iter().enumerate() {
-            for (k, sgn) in [(0usize, -1i32), (1usize, 1)] {
-                let uf = pair[k];
-                let pf = eos.pressure(&uf);
-                if !(uf.rho > 0.0) || !(pf > 0.0) {
-                    return Some(FaceViolation {
-                        step,
-                        time,
-                        cell: c,
-                        x: mesh.cell_centroid(c),
-                        axis,
-                        side: sgn,
-                        rho_face: uf.rho,
-                        p_face: pf,
-                        stencil: st,
-                    });
+        let mut found = None;
+        if split.is_regular(c) {
+            let faces = face_states_from_stencil(cfg, limiter, eos, &st);
+            for (axis, pair) in faces.iter().enumerate() {
+                for (uf, side) in pair.iter().zip([-1, 1]) {
+                    if found.is_none() && bad(uf) {
+                        found = Some((axis, side, *uf));
+                    }
                 }
             }
+        } else {
+            let packed = |i: usize| match cfg.vars {
+                ReconstructVars::Conserved => pack_cons(&state.u[i]),
+                _ => pack_prim(&eos.cons_to_prim(&state.u[i])),
+            };
+            let w = eos.cons_to_prim(&st.u);
+            let differences = split.differences(mesh, c, packed);
+            let lim = limited_slope_fn(limiter);
+            let s = slopes_from_differences(cfg, lim, w.rho, eos.sound_speed(&st.u), &differences);
+            let mut s = s.map(|s| s.0);
+            split.bound(mesh, c, packed, &mut s);
+            let s = s.map(Slope);
+            let theta = if cfg.clip.enabled {
+                clip_scale_for_cell(cfg.vars, eos, &cfg.clip, &st.u, &w, &s, &split, c)
+            } else {
+                1.0
+            };
+            split.all_face_offsets(c, |axis, sign, at| {
+                let uf = reconstruct_at(cfg.vars, eos, &st.u, &w, &s, theta, at);
+                if bad(&uf) {
+                    found = Some((axis, sign as i32, uf));
+                }
+                found.is_none()
+            });
+        }
+        if let Some((axis, side, uf)) = found {
+            return Some(FaceViolation {
+                step,
+                time,
+                cell: c,
+                x: mesh.cell_centroid(c),
+                axis,
+                side,
+                rho_face: uf.rho,
+                p_face: eos.pressure(&uf),
+                stencil: st,
+            });
         }
     }
     None
@@ -661,6 +714,7 @@ pub fn compute_recon_slopes_system<M: CartesianMesh>(
     eos: Res<EosResource>,
     limiter: Res<SlopeLimiter>,
     cfg: Res<ReconstructionConfig>,
+    comm: Res<CommResource>,
     mut sc: ResMut<ReconScratch>,
 ) {
     let cfg = *cfg;
@@ -672,6 +726,7 @@ pub fn compute_recon_slopes_system<M: CartesianMesh>(
     sc.slope.resize(n, [Slope::ZERO; 3]);
     sc.prim.resize(n, PrimVar::default());
     sc.theta.resize(n, 1.0);
+    sc.split.begin(n);
 
     // Primitives for every cell, ghosts included: a face's `other` side can be a
     // BC-filled ghost whose cell-centre primitive state the flux pass needs.
@@ -681,54 +736,67 @@ pub fn compute_recon_slopes_system<M: CartesianMesh>(
         }
     }
 
-    let mut clipped = 0usize;
-    let mut min_theta = 1.0f64;
+    let csound = |c: usize| match cfg.vars {
+        ReconstructVars::Characteristic => eos.sound_speed(&state.u[c]),
+        _ => 0.0,
+    };
+    let scale = |sc: &ReconScratch, c: usize, s: &[Slope; 3]| {
+        if cfg.clip.enabled {
+            let (u, w) = (&state.u[c], &sc.prim[c]);
+            clip_scale_for_cell(cfg.vars, eos, &cfg.clip, u, w, s, &sc.split, c)
+        } else {
+            1.0
+        }
+    };
+    let (mut clipped, mut min_theta) = (0, 1.0f64);
     for c in 0..n {
         if !mesh.is_local_cell(c) {
             sc.slope[c] = [Slope::ZERO; 3];
             sc.theta[c] = 1.0;
             continue;
         }
-        let u_self = state.u[c];
         let w_self = sc.prim[c];
         let self_packed = match cfg.vars {
-            ReconstructVars::Conserved => pack_cons(&u_self),
+            ReconstructVars::Conserved => pack_cons(&state.u[c]),
             _ => pack_prim(&w_self),
         };
-        let csound = if cfg.vars == ReconstructVars::Characteristic {
-            eos.sound_speed(&u_self)
-        } else {
-            0.0
-        };
-
         let mut nbr: PackedNeighbors = Default::default();
         for (axis, slot) in nbr.iter_mut().enumerate() {
-            slot[0] = neighbor_mean_packed(
-                mesh.axis_neighbors(c, axis, false),
-                cfg.vars,
-                &state.u,
-                &sc.prim,
-            );
-            slot[1] = neighbor_mean_packed(
-                mesh.axis_neighbors(c, axis, true),
-                cfg.vars,
-                &state.u,
-                &sc.prim,
-            );
+            for (hi, slot) in [false, true].into_iter().zip(slot) {
+                let cells = mesh.axis_neighbors(c, axis, hi);
+                sc.split.note(c, axis, hi, cells.len());
+                *slot = neighbor_mean_packed(cells, cfg.vars, &state.u, &sc.prim);
+            }
         }
-        let s = slopes_from_packed(cfg, lim, self_packed, w_self.rho, csound, &nbr);
-
-        let theta = if cfg.clip.enabled {
-            clip_scale_for_cell(cfg.vars, eos, &cfg.clip, &u_self, &w_self, &s)
-        } else {
-            1.0
-        };
+        let s = slopes_from_packed(cfg, lim, self_packed, w_self.rho, csound(c), &nbr);
+        let theta = scale(&sc, c, &s);
         if theta < 1.0 {
             clipped += 1;
             min_theta = min_theta.min(theta);
         }
         sc.slope[c] = s;
         sc.theta[c] = theta;
+    }
+
+    if sc.split.finish(&*mesh, &*comm.0) {
+        for c in (0..n).filter(|&c| mesh.is_local_cell(c)) {
+            if sc.split.is_regular(c) {
+                continue;
+            }
+            let packed = |i: usize| match cfg.vars {
+                ReconstructVars::Conserved => pack_cons(&state.u[i]),
+                _ => pack_prim(&sc.prim[i]),
+            };
+            let differences = sc.split.differences(&*mesh, c, packed);
+            let s = slopes_from_differences(cfg, lim, sc.prim[c].rho, csound(c), &differences);
+            let mut s = s.map(|s| s.0);
+            sc.split.bound(&*mesh, c, packed, &mut s);
+            let s = s.map(Slope);
+            sc.theta[c] = scale(&sc, c, &s);
+            sc.slope[c] = s;
+        }
+        clipped = sc.theta.iter().filter(|&&theta| theta < 1.0).count();
+        min_theta = sc.theta.iter().copied().fold(1.0, f64::min);
     }
     sc.clipped_cells = clipped;
     sc.min_theta = min_theta;
@@ -772,35 +840,21 @@ pub fn recon_flux_system<M: CartesianMesh>(
         }
         let nhat = [an[0] / area, an[1] / area, an[2] / area];
 
-        let interior = reconstructs_across(mask, f);
-        let u_l = if interior {
-            reconstruct_face_state(
-                vars,
-                eos,
-                &state.u[f.owner],
-                &sc.prim[f.owner],
-                &sc.slope[f.owner],
-                sc.theta[f.owner],
-                f.centroid,
-                mesh.cell_centroid(f.owner),
-            )
+        let (u_l, u_r) = if reconstructs_across(mask, f) {
+            let [at_owner, at_other] = sc.split.face_offsets(&*mesh, f).unwrap_or_else(|| {
+                let cc = mesh.cell_centroid(f.other);
+                [
+                    half_cell_offset(f.centroid, mesh.cell_centroid(f.owner)),
+                    half_cell_offset(other_face_point(&*mesh, f, cc), cc),
+                ]
+            });
+            let state_at = |c: usize, offset: Vec3| {
+                let (u, w, s) = (&state.u[c], &sc.prim[c], &sc.slope[c]);
+                reconstruct_at(vars, eos, u, w, s, sc.theta[c], offset)
+            };
+            (state_at(f.owner, at_owner), state_at(f.other, at_other))
         } else {
-            state.u[f.owner]
-        };
-        let u_r = if interior {
-            let cc = mesh.cell_centroid(f.other);
-            reconstruct_face_state(
-                vars,
-                eos,
-                &state.u[f.other],
-                &sc.prim[f.other],
-                &sc.slope[f.other],
-                sc.theta[f.other],
-                other_face_point(&*mesh, f, cc),
-                cc,
-            )
-        } else {
-            state.u[f.other]
+            (state.u[f.owner], state.u[f.other])
         };
 
         let fn_ = flux.flux_normal(&u_l, &u_r, eos, nhat);

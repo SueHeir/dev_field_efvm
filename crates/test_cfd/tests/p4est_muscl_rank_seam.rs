@@ -1,18 +1,25 @@
 //! MUSCL conservation and rank-count agreement on a p4est forest whose
-//! coarse/fine faces cross rank seams.
+//! coarse/fine faces cross rank seams. There, the face states of a linear density are exact and
+//! those of a step stay within the range of the neighbours.
 //!
 //! With `SEAM_FOREST_REF=<path>` set, one rank writes its final fields there and
 //! a run on more ranks compares every cell with them
 //! (`.github/scripts/rank-seam-tests.sh --forest`).
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
-use field_core::{CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, Vec3};
+use field_core::{
+    register_field_data, CartesianMesh, CommPlugin, FieldData, FieldRegistry, FieldRegistryPlugin,
+    FvMesh, Vec3,
+};
 use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall};
 use field_efvm_eos::{Eos, IdealGas};
+use field_efvm_riemann::RiemannFlux;
 use field_efvm_solver::{
-    CfdCorePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, PositivityClip,
-    ReconstructVars, ReconstructionConfig, SlopeLimiter, SolverConfig,
+    add_muscl_systems, CfdCorePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin,
+    PositivityClip, ReconstructVars, ReconstructionConfig, RiemannFluxResource, SlopeLimiter,
+    SolverConfig,
 };
 use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_p4est::{ForestGrid, ForestLayout, ForestMesh};
@@ -26,26 +33,38 @@ const SCALE: [f64; 5] = [1.0, 400.0, 400.0, 400.0, 2.5e5];
 
 type Fields = BTreeMap<[u64; 3], [f64; 5]>;
 
-struct Forest;
+/// The forest of every case, in the box from `lo` to `hi`.
+struct Forest {
+    lo: Vec3,
+    hi: Vec3,
+}
+
+impl Default for Forest {
+    fn default() -> Self {
+        Self { lo: [0.0; 3], hi: [1.0, 1.0, 0.25] }
+    }
+}
 
 impl Plugin for Forest {
     fn build(&self, app: &mut App) {
+        let Self { lo, hi } = *self;
         let mut grid = ForestGrid::new(ForestLayout {
             trees_x: 8,
             trees_y: 8,
             trees_z: 2,
-            xmin: 0.0,
-            xmax: 1.0,
-            ymin: 0.0,
-            ymax: 1.0,
-            zmin: 0.0,
-            zmax: 0.25,
+            xmin: lo[0],
+            xmax: hi[0],
+            ymin: lo[1],
+            ymax: hi[1],
+            zmin: lo[2],
+            zmax: hi[2],
             min_level: 0,
         })
         .expect("forest");
         // Every other tree is refined, so a partition must cut coarse/fine faces.
         grid.refine(1, |x, y, z, _| {
-            [x, y, z].iter().map(|c| (c * 8.0) as i64).sum::<i64>() % 2 == 0
+            let tree = |a: usize, x: f64, trees: f64| ((x - lo[a]) / (hi[a] - lo[a]) * trees) as i64;
+            (tree(0, x, 8.0) + tree(1, y, 8.0) + tree(2, z, 2.0)) % 2 == 0
         });
         app.add_resource(ForestMesh::new(grid));
     }
@@ -105,7 +124,7 @@ fn run(recon: Option<(SlopeLimiter, ReconstructionConfig)>) -> ([f64; 2], Fields
     let mut app = App::new();
     app.add_plugins(CommPlugin)
         .add_plugins(FieldRegistryPlugin)
-        .add_plugins(Forest)
+        .add_plugins(Forest::default())
         .add_plugins(IdealGasPlugin);
     match recon {
         None => {
@@ -175,6 +194,178 @@ fn read_reference(path: &str) -> Fields {
         .collect()
 }
 
+/// Keeps the states of each face in the order of `for_each_face`.
+#[derive(Default)]
+struct Recorder(Mutex<Vec<(ConsVar, ConsVar)>>);
+
+impl RiemannFlux for Recorder {
+    fn flux(&self, _: &ConsVar, _: &ConsVar, _: &dyn Eos, _: usize) -> ConsVar {
+        unreachable!("the face loop passes a normal")
+    }
+    fn flux_normal(&self, left: &ConsVar, right: &ConsVar, _: &dyn Eos, _: Vec3) -> ConsVar {
+        self.0.lock().unwrap().push((*left, *right));
+        ConsVar::ZERO
+    }
+}
+
+struct GasState;
+
+impl Plugin for GasState {
+    fn build(&self, app: &mut App) {
+        register_field_data!(app, CfdState::default());
+    }
+    fn provides(&self) -> Vec<&str> {
+        vec!["field_efvm_state"]
+    }
+}
+
+/// Evaluate every face once for the density `rho(centre)` of a gas at rest.
+fn faces_of(
+    forest: Forest,
+    limiter: SlopeLimiter,
+    recon: ReconstructionConfig,
+    rho: impl Fn(Vec3) -> f64,
+) -> (App, Vec<(ConsVar, ConsVar)>) {
+    let recorder = Arc::new(Recorder::default());
+    let mut app = App::new();
+    app.add_plugins(CommPlugin)
+        .add_plugins(FieldRegistryPlugin)
+        .add_plugins(forest)
+        .add_plugins(GasState)
+        .add_plugins(IdealGasPlugin);
+    app.add_resource(RiemannFluxResource(recorder.clone()));
+    app.add_resource(limiter);
+    add_muscl_systems::<ForestMesh>(&mut app, recon);
+    app.prepare();
+    {
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let mesh = app.get_resource_ref::<ForestMesh>().unwrap();
+        let mut state = reg.expect_mut::<CfdState>("CfdState");
+        state.resize(mesh.n_cells_total());
+        for (c, u) in state.u.iter_mut().enumerate() {
+            *u = ConsVar::new(rho(mesh.cell_centroid(c)), 0.0, 0.0, 0.0, 2.5);
+        }
+    }
+    app.run();
+    let states = std::mem::take(&mut *recorder.0.lock().unwrap());
+    (app, states)
+}
+
+/// Largest error of a linear density at the faces between two cells, seen from both, relative to
+/// its change over one coarse cell.
+fn linear_error(forest: Forest, recon: ReconstructionConfig) -> f64 {
+    let (lo, width) = (forest.lo, [8.0, 8.0, 2.0]);
+    let width: Vec3 = std::array::from_fn(|a| (forest.hi[a] - lo[a]) / width[a]);
+    let rho = move |x: Vec3| {
+        let change = [0.1, 0.07, -0.04];
+        2.0 + (0..3).map(|a| change[a] * ((x[a] - lo[a]) / width[a])).sum::<f64>()
+    };
+    let (app, states) = faces_of(forest, SlopeLimiter::MonotonizedCentral, recon, rho);
+    let mesh = app.get_resource_ref::<ForestMesh>().unwrap();
+    let (mut at, mut worst) = (0, 0.0f64);
+    mesh.for_each_face(&mut |f| {
+        let (left, right) = states[at];
+        at += 1;
+        if f.patch.is_some() {
+            return;
+        }
+        // The mesh gives the far side of a finer cell on another rank as the face.
+        let axis = (0..3).find(|&a| f.area_normal[a] != 0.0).unwrap();
+        let mut x = f.centroid;
+        x[axis] = mesh.cell_centroid(f.owner)[axis]
+            + 0.5 * f.area_normal[axis].signum() * mesh.cell_size_at(f.owner)[axis];
+        for u in [left, right] {
+            worst = worst.max((u.rho - rho(x)).abs());
+        }
+    });
+    assert_eq!(at, states.len());
+    let comm = app.get_resource_ref::<CommResource>().unwrap();
+    -comm.all_reduce_min_f64(-worst)
+}
+
+/// How far the density of a step leaves the range of a cell and its face neighbours at the faces of
+/// that cell, for steps in one, two and three directions.
+fn step_excess(limiter: SlopeLimiter, recon: ReconstructionConfig) -> f64 {
+    let mut worst = 0.0f64;
+    for normal in [[1.0, 0.0, 0.0], [0.8, 0.6, 0.0], [0.7, 0.55, -0.45]] {
+        for shift in 0..6 {
+            let rho = |x: Vec3| {
+                let along: f64 = (0..3).map(|a| normal[a] * x[a]).sum();
+                if along < 0.35 + 0.027 * shift as f64 { 1.0 } else { 2.0 }
+            };
+            let (app, states) = faces_of(Forest::default(), limiter, recon, rho);
+            let mesh = app.get_resource_ref::<ForestMesh>().unwrap();
+            let mut at = 0;
+            mesh.for_each_face(&mut |f| {
+                for (c, u) in [(f.owner, states[at].0), (f.other, states[at].1)] {
+                    if f.patch.is_none() && mesh.is_local_cell(c) {
+                        let around = (0..6).flat_map(|d| mesh.axis_neighbors(c, d / 2, d % 2 == 1));
+                        let range = around.chain([&c]).map(|&n| rho(mesh.cell_centroid(n)));
+                        let (low, high) = range.fold((f64::INFINITY, 0.0), |(a, b), v| {
+                            (f64::min(a, v), f64::max(b, v))
+                        });
+                        worst = worst.max(u.rho - high).max(low - u.rho);
+                    }
+                }
+                at += 1;
+            });
+        }
+    }
+    let app = faces_of(Forest::default(), limiter, recon, |_| 1.0).0;
+    let comm = app.get_resource_ref::<CommResource>().unwrap();
+    -comm.all_reduce_min_f64(-worst)
+}
+
+/// The cases of [`step_excess`] that leave the range.
+fn check_steps() -> Vec<String> {
+    let mut failed = Vec::new();
+    for limiter in [SlopeLimiter::Minmod, SlopeLimiter::MonotonizedCentral] {
+        for recon in [
+            ReconstructionConfig::unlimited(),
+            ReconstructionConfig { vars: ReconstructVars::Primitive, ..Default::default() },
+            ReconstructionConfig { vars: ReconstructVars::Characteristic, ..Default::default() },
+        ] {
+            let excess = step_excess(limiter, recon);
+            let line = format!("step {limiter:?} {}: excess {excess:.1e}", recon.label());
+            println!("{} {line}", if excess < 1e-14 { "PASS" } else { "FAIL" });
+            if excess >= 1e-14 || excess.is_nan() {
+                failed.push(line);
+            }
+        }
+    }
+    failed
+}
+
+/// The cases of [`linear_error`] above their band.
+fn check_linear() -> Vec<String> {
+    let mut failed = Vec::new();
+    let far = [1000.0, -1000.0, 1000.1];
+    let boxes = [
+        ("unit", [0.0; 3], [1.0, 1.0, 0.25], 1e-13),
+        ("unequal_widths", [0.0; 3], [1.0, 0.6, 0.4], 1e-13),
+        // Coordinates are rounded to 1e-13 of a 2.5e-4 cell.
+        ("0.5mm_at_1000m", far, [4e-3, 4e-3, 1e-3], 1e-9),
+        ("unequal_at_1000m", far, [4e-3, 2.3e-3, 1.7e-3], 1e-9),
+    ];
+    for (name, lo, size, band) in boxes {
+        for recon in [
+            ReconstructionConfig::unlimited(),
+            ReconstructionConfig::default(),
+            ReconstructionConfig { vars: ReconstructVars::Primitive, ..Default::default() },
+            ReconstructionConfig { vars: ReconstructVars::Characteristic, ..Default::default() },
+        ] {
+            let hi = std::array::from_fn(|a| lo[a] + size[a]);
+            let error = linear_error(Forest { lo, hi }, recon);
+            let line = format!("linear {name} {}: error {error:.1e}", recon.label());
+            println!("{} {line}", if error < band { "PASS" } else { "FAIL" });
+            if error >= band || error.is_nan() {
+                failed.push(line);
+            }
+        }
+    }
+    failed
+}
+
 #[test]
 fn muscl_conserves_and_matches_one_rank_across_forest_seams() {
     let mc = SlopeLimiter::MonotonizedCentral;
@@ -192,7 +383,8 @@ fn muscl_conserves_and_matches_one_rank_across_forest_seams() {
         ("muscl_mc_primitive_clipped", Some((mc, clipped))),
     ];
     let reference = std::env::var("SEAM_FOREST_REF").ok();
-    let mut failed = Vec::new();
+    let mut failed = check_linear();
+    failed.extend(check_steps());
     for (name, recon) in cases {
         let (drift, fields, crossing, rank, size) = run(recon);
         let mut worst = 0.0f64;

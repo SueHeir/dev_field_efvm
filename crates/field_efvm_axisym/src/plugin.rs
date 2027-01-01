@@ -213,7 +213,7 @@ impl<M: CartesianMesh> AxisymFluxPlugin<M> {
     /// Note the reconstruction is in **logical** half-cells, which is why
     /// [`crate::mesh::AxisymmetricMesh`] reports logical centroids; under shear
     /// the physical offset of a face from its owner's centroid has a radial
-    /// component that the existing `reconstruct_to_face` would otherwise read as
+    /// component that the existing `half_cell_offset` would otherwise read as
     /// a radial half-cell step.
     pub fn with_muscl(mut self, limiter: SlopeLimiter) -> Self {
         self.muscl = Some(limiter);

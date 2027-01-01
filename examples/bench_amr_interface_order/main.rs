@@ -928,9 +928,9 @@ mod bench {
         //                                 (the seam is a codim-1 set) rather than
         //                                 local accuracy.
         //
-        // `field_efvm_solver`'s own MusclSlopes doc comment asserts the second case
-        // ("at a coarse/fine seam it degrades toward 1st-order"), so this is the
-        // measurement that speaks to that claim directly.
+        // The comment on `field_efvm_solver`'s MusclSlopes once asserted the second case,
+        // because the slopes took every neighbour for one cell width away. They now use the
+        // real distances beside a seam.
         println!();
         println!(
             "LOCAL order at the seam: Linf over |x - {X_SEAM}| < {SEAM_BAND_COARSE_CELLS} coarse \
