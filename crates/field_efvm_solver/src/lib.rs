@@ -1798,6 +1798,30 @@ pub fn diffusive_lambda_turbulent(
     2.0 * d_max * (1.0 / (h[0] * h[0]) + 1.0 / (h[1] * h[1]) + 1.0 / (h[2] * h[2]))
 }
 
+/// The diffusive rate of one cell with the state `u` and the sizes `h`, for the transport of the
+/// run: [`diffusive_lambda`], or [`diffusive_lambda_turbulent`] with `eddy`, the eddy viscosity
+/// of the cell and the turbulent Prandtl number.
+///
+/// Every CFL system and the local time step of `field_efvm_steady` add this to their inviscid
+/// rate, so that no local step can pass the limit of its cell.
+#[inline]
+pub fn cell_diffusive_lambda(
+    u: &ConsVar,
+    eos: &dyn Eos,
+    model: &TransportModel,
+    eddy: Option<(f64, TurbulentPrandtl)>,
+    h: [f64; 3],
+) -> f64 {
+    let mu = model.mu(eos.cons_to_prim(u).t);
+    let gamma = eos.gamma_state(u);
+    match eddy {
+        Some((mu_t, pr_t)) => {
+            diffusive_lambda_turbulent(mu, mu_t, u.rho, gamma, model.prandtl, pr_t, h)
+        }
+        None => diffusive_lambda(mu, u.rho, gamma, model.prandtl, h),
+    }
+}
+
 /// The largest diffusivity in the compressible Navier–Stokes parabolic operator,
 /// `D = (mu/rho) max(4/3, gamma/Pr)` — term 2 of [`diffusive_lambda`], split out
 /// so a gate can check the diffusivity choice without the mesh.
@@ -1966,24 +1990,11 @@ pub fn cfl_generic_system<M: FvMesh>(
         let a = eos.sound_speed(u);
         let mut lambda = inviscid_lambda(u.velocity(), a, *hc);
         if let Some(model) = model.filter(|_| a > 0.0) {
-            // Same `diffusive_lambda`, same `h_i` the inviscid term used — so a
+            // Same rate, same `h_i` the inviscid term used — so a
             // forest run and a structured run take the same viscous step on the
             // same geometry, exactly as they already did for the inviscid one.
-            let t = eos.cons_to_prim(u).t;
-            let mu = model.mu(t);
-            if let Some(ev) = eddy.as_deref() {
-                lambda += diffusive_lambda_turbulent(
-                    mu,
-                    ev.mu_t[c],
-                    u.rho,
-                    eos.gamma_state(u),
-                    model.prandtl,
-                    prt,
-                    *hc,
-                );
-            } else {
-                lambda += diffusive_lambda(mu, u.rho, eos.gamma_state(u), model.prandtl, *hc);
-            }
+            let eddy = eddy.as_deref().map(|ev| (ev.mu_t[c], prt));
+            lambda += cell_diffusive_lambda(u, eos, &model, eddy, *hc);
         }
         let solid = mask.as_ref().is_some_and(|m| m.solid[c]);
         scan.add(u, a, lambda, solid, || mesh.cell_centroid(c));
@@ -2138,27 +2149,8 @@ pub fn cfl_system<M: StructuredMesh>(
                     // The one diffusive rate: viscous AND Fourier conduction.
                     // See `diffusive_lambda` for the derivation and its
                     // primary-source equation numbers.
-                    let t = eos.cons_to_prim(u).t;
-                    let mu = model.mu(t);
-                    if let Some(ev) = eddy.as_deref() {
-                        lambda += diffusive_lambda_turbulent(
-                            mu,
-                            ev.mu_t[c],
-                            u.rho,
-                            eos.gamma_state(u),
-                            model.prandtl,
-                            prt,
-                            [dx, dy, dz],
-                        );
-                    } else {
-                        lambda += diffusive_lambda(
-                            mu,
-                            u.rho,
-                            eos.gamma_state(u),
-                            model.prandtl,
-                            [dx, dy, dz],
-                        );
-                    }
+                    let eddy = eddy.as_deref().map(|ev| (ev.mu_t[c], prt));
+                    lambda += cell_diffusive_lambda(u, eos, &model, eddy, [dx, dy, dz]);
                 }
                 let solid = mask.as_ref().is_some_and(|m| m.solid[c]);
                 scan.add(u, a, lambda, solid, || mesh.cell_centroid(c));

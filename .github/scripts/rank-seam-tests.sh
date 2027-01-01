@@ -33,8 +33,10 @@ for name in rank_seam_conservation cfl_rejects_unusable_state; do
   binary=$(build_test field_efvm_solver "$name" mpi_backend)
   run_ranks "$binary"
 done
-binary=$(build_test field_efvm_steady unusable_state_is_diverged mpi_backend)
-run_ranks "$binary"
+for name in unusable_state_is_diverged local_step_transport; do
+  binary=$(build_test field_efvm_steady "$name" mpi_backend)
+  run_ranks "$binary"
+done
 for name in solid_mask_before_cfl body_rank_seam body_faces_do_not_leak exact_forces curved_walls_are_sealed \
   nozzle_on_sphere nozzle_gas positivity_default_with_body slope_order time_step_order; do
   binary=$(build_test field_efvm_ibm "$name" mpi_backend)

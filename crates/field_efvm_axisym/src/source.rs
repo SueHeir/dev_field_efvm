@@ -49,8 +49,8 @@
 
 use field_efvm_eos::{Eos, EosResource, Prandtl, TransportModel, Viscosity};
 use field_efvm_solver::{
-    diffusive_lambda, diffusive_lambda_turbulent, directional_cell_sizes, first_unusable,
-    AxisymAxes, CflScan, SolverConfig, SolverState,
+    cell_diffusive_lambda, directional_cell_sizes, first_unusable, AxisymAxes, CflScan,
+    SolverConfig, SolverState,
 };
 use field_efvm_state::{CfdState, EddyViscosity, SolidMask, TurbulentPrandtl};
 use field_core::FieldRegistry;
@@ -234,22 +234,8 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
             let mut lambda = 0.5 * sum / v;
             if let Some((model, hc_all)) = &viscous {
                 if a > 0.0 {
-                    let t = eos.cons_to_prim(u).t;
-                    let mu = model.mu(t);
-                    let gamma = eos.gamma_state(u);
-                    if let Some(ev) = eddy.as_deref() {
-                        lambda += diffusive_lambda_turbulent(
-                            mu,
-                            ev.mu_t[c],
-                            u.rho,
-                            gamma,
-                            model.prandtl,
-                            prt,
-                            hc_all[c],
-                        );
-                    } else {
-                        lambda += diffusive_lambda(mu, u.rho, gamma, model.prandtl, hc_all[c]);
-                    }
+                    let eddy = eddy.as_deref().map(|ev| (ev.mu_t[c], prt));
+                    lambda += cell_diffusive_lambda(u, eos, model, eddy, hc_all[c]);
                 }
             }
             let solid = mask.as_ref().is_some_and(|m| m.solid[c]);

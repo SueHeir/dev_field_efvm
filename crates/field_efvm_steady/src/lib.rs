@@ -96,9 +96,9 @@ pub use settled::{largest, Settled, SettledRule, SettledTest};
 
 use std::marker::PhantomData;
 
-use field_efvm_eos::{Eos, EosResource, Prandtl, Viscosity};
+use field_efvm_eos::{Eos, EosResource, Prandtl, TransportModel, Viscosity};
 use field_efvm_solver::{
-    inviscid_lambda, LocalTimeStepActive, RkStage, SolverConfig, SolverState,
+    cell_diffusive_lambda, inviscid_lambda, LocalTimeStepActive, RkStage, SolverConfig, SolverState,
 };
 use field_efvm_state::{CfdState, EddyViscosity, SolidMask, TurbulentPrandtl};
 use field_core::{FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh};
@@ -200,8 +200,8 @@ impl LocalTimeStep {
 /// Calling it rather than re-typing the three terms is what keeps
 /// `dt_global == min_cells dt_c` exact, which the `ratio >= 1` clamp in
 /// [`local_time_step_system`] relies on. The viscous/conduction term is
-/// [`field_efvm_solver::diffusive_lambda`] itself, for the same reason: it is the single
-/// diffusive rate `cfl_system` and `cfl_generic_system` both add, so this helper
+/// [`field_efvm_solver::cell_diffusive_lambda`] itself, for the same reason: it is the single
+/// diffusive rate that every CFL system adds, so this helper
 /// cannot drift from them.
 // Eight arguments, deliberately. The doc above is explicit that this helper
 // exists to re-use `cfl_system`'s exact term list so `dt_global ==
@@ -212,9 +212,8 @@ fn lambda_cell<M: StructuredMesh>(
     mesh: &M,
     u: &field_efvm_state::ConsVar,
     eos: &dyn Eos,
-    visc: &Viscosity,
-    prandtl: Option<Prandtl>,
-    turb: Option<(f64, TurbulentPrandtl)>,
+    transport: Option<&TransportModel>,
+    eddy: Option<(f64, TurbulentPrandtl)>,
     i: usize,
     j: usize,
     k: usize,
@@ -237,28 +236,48 @@ fn lambda_cell<M: StructuredMesh>(
         return None;
     }
     let mut lambda = inviscid_lambda(vel, a, [dx, dy, dz]);
-    if let Some(pr) = prandtl {
-        let t = eos.cons_to_prim(u).t;
-        let mu = visc.mu(t);
-        if let Some((mu_t, pr_t)) = turb {
-            lambda += field_efvm_solver::diffusive_lambda_turbulent(
-                mu,
-                mu_t,
-                u.rho,
-                eos.gamma(t),
-                pr,
-                pr_t,
-                [dx, dy, dz],
-            );
-        } else {
-            lambda += field_efvm_solver::diffusive_lambda(mu, u.rho, eos.gamma(t), pr, [dx, dy, dz]);
-        }
+    if let Some(model) = transport {
+        lambda += cell_diffusive_lambda(u, eos, model, eddy, [dx, dy, dz]);
     }
     if lambda > 0.0 && lambda.is_finite() {
         Some(lambda)
     } else {
         None
     }
+}
+
+/// Transport of the local steps, `None` in an inviscid run or with local steps switched off.
+/// [`local_step_transport_system`] sets it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LocalStepTransport(Option<(TransportModel, TurbulentPrandtl)>);
+
+/// `PreUpdate`, before [`local_time_step_system`]: choose the transport as
+/// [`field_efvm_solver::cfl_system`] does, `Res<TransportModel>` if registered and otherwise
+/// [`Viscosity`] with [`Prandtl`] (air's 0.72 when absent).
+///
+/// A system of its own because a system has at most ten parameters.
+///
+/// # Panics
+/// In a viscous run without [`TransportModel`] and [`Viscosity`].
+pub fn local_step_transport_system(
+    solver: Res<SolverConfig>,
+    cfg: Res<LocalTimeStepConfig>,
+    visc: Option<Res<Viscosity>>,
+    prandtl: Option<Res<Prandtl>>,
+    transport: Option<Res<TransportModel>>,
+    pr_t: Option<Res<TurbulentPrandtl>>,
+    mut chosen: ResMut<LocalStepTransport>,
+) {
+    chosen.0 = (cfg.enabled && solver.viscous).then(|| {
+        let model = transport.as_deref().copied().unwrap_or_else(|| {
+            let visc = visc.as_deref().expect(
+                "local time steps of a viscous run need Res<Viscosity> or Res<TransportModel>",
+            );
+            let prandtl = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+            TransportModel::from_resources(*visc, prandtl)
+        });
+        (model, pr_t.as_deref().copied().unwrap_or(TurbulentPrandtl::AIR))
+    });
 }
 
 /// `PreUpdate`: compute the per-cell ratios (once per step, on the first RK
@@ -275,8 +294,7 @@ pub fn local_time_step_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
-    visc: Res<Viscosity>,
-    prandtl: Option<Res<Prandtl>>,
+    transport: Res<LocalStepTransport>,
     solver: Res<SolverConfig>,
     cfg: Res<LocalTimeStepConfig>,
     sstate: Res<SolverState>,
@@ -298,18 +316,9 @@ pub fn local_time_step_system<M: StructuredMesh>(
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let solid = reg.get::<SolidMask>();
     let eddy = reg.get::<EddyViscosity>();
-    let prt = TurbulentPrandtl::AIR;
 
     if sstate.rk_stage == RkStage::First {
         let eos: &dyn Eos = &*eos.0;
-        // `None` <=> inviscid: exactly the condition `cfl_system` uses, so
-        // `dt_global == min_cells dt_c` stays exact. `Res<Prandtl>` defaults to
-        // air's 0.72.
-        let transport = if solver.viscous {
-            Some(prandtl.as_deref().copied().unwrap_or(Prandtl::AIR))
-        } else {
-            None
-        };
         let cfl = cfg.cfl.unwrap_or(solver.cfl);
         if lts.ratio.len() != n_total {
             lts.ratio = vec![1.0; n_total];
@@ -344,9 +353,10 @@ pub fn local_time_step_system<M: StructuredMesh>(
                         // RHS must not be rescaled.
                         continue;
                     }
-                    let turb = eddy.as_deref().map(|ev| (ev.mu_t[c], prt));
+                    let model = transport.0.as_ref().map(|(model, _)| model);
+                    let eddy = eddy.as_deref().zip(transport.0).map(|(ev, (_, prt))| (ev.mu_t[c], prt));
                     let Some(lambda) =
-                        lambda_cell(&*mesh, &state.u[c], eos, &visc, transport, turb, i, j, k)
+                        lambda_cell(&*mesh, &state.u[c], eos, model, eddy, i, j, k)
                     else {
                         continue;
                     };
@@ -409,6 +419,12 @@ pub fn local_time_step_system<M: StructuredMesh>(
 /// the plugin unconditionally and let one TOML flag decide, without any risk of
 /// a time-accurate case silently losing time accuracy.
 ///
+/// The gas, the transport and the turbulent Prandtl number are those of the run, as in
+/// [`field_efvm_solver::cfl_system`], so the smallest local step is the global step. That holds
+/// for the Cartesian solver only: the rate comes from the mesh spacings and from
+/// [`SolverConfig::viscous`], which the axisymmetric solver does not use, so do not add this
+/// plugin to an axisymmetric run.
+///
 /// Requires the solver (for `SolverConfig`/`SolverState`), `field_efvm_state` and
 /// `eos`; provides the capability `local_time_stepping`.
 pub struct LocalTimeSteppingPlugin<M: StructuredMesh> {
@@ -435,6 +451,9 @@ impl<M: StructuredMesh> Plugin for LocalTimeSteppingPlugin<M> {
         app.add_resource(self.config);
         app.add_resource(LocalTimeStep::default());
         app.add_resource(LocalTimeStepActive::default());
+        app.add_resource(LocalStepTransport::default());
+        // Systems of one set run in the order they were added.
+        app.add_update_system(local_step_transport_system, MeshScheduleSet::PreUpdate);
         app.add_update_system(local_time_step_system::<M>, MeshScheduleSet::PreUpdate);
     }
     fn provides(&self) -> Vec<&str> {

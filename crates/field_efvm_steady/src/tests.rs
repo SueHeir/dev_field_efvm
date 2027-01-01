@@ -258,7 +258,6 @@ fn ratios_are_the_per_cell_cfl_step_over_the_global_one() {
     let lts = app.get_resource_ref::<LocalTimeStep>().unwrap();
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let eos = IdealGas::air();
-    let visc = Viscosity::default();
 
     assert!(lts.active);
     let [ni, nj, nk] = mesh.dims();
@@ -267,7 +266,7 @@ fn ratios_are_the_per_cell_cfl_step_over_the_global_one() {
         for j in 0..nj {
             for k in 0..nk {
                 let c = mesh.idx(i, j, k);
-                let lambda = lambda_cell(&*mesh, &u5[c], &eos, &visc, None, None, i, j, k).unwrap();
+                let lambda = lambda_cell(&*mesh, &u5[c], &eos, None, None, i, j, k).unwrap();
                 let expect = (0.4 / lambda) / dt_ref;
                 let got = lts.ratio[c];
                 assert!(
