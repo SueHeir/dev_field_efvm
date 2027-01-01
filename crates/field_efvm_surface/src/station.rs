@@ -126,7 +126,7 @@ impl WallStations {
 /// The ownership question is decided the way FIELD itself defines it:
 /// [`FvMesh::for_each_face`] marks a face `patch == Some(side)` only on a
 /// physical domain boundary, and documents that "a subdomain face that has an
-/// MPI neighbor is *not* a boundary face". So this builder asks the mesh whether
+/// MPI neighbor is *not* a boundary face". So this builder asks the mesh
 /// for its faces on `side`, and returns an empty set when it has none.
 /// Over the whole communicator the result is then a partition of the wall: every
 /// surface element on exactly one rank, which is the precondition
