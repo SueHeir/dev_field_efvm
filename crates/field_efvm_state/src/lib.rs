@@ -280,6 +280,12 @@ impl WallFaceTemperatures {
 
     /// Called by the viscous operator with the state `u` of its fluxes: drop every temperature
     /// whose ghost was overwritten, and mark the others as applied.
+    ///
+    /// This gives no message, because it cannot tell a wall that was replaced on purpose from
+    /// a ghost that was changed by mistake. In the second case the heat flux follows from the
+    /// ghost temperature, which is limited and gives too little flux at a cold wall, and the
+    /// wall-flux diagnostics report that same flux. If a wall takes
+    /// less heat than expected, compare the number of [`Self::applied`] faces with the number of wall faces.
     pub fn apply(&mut self, u: &[ConsVar]) {
         self.values.retain(|&(_, other), (written, _)| u.get(other) == Some(written));
         self.applied = true;

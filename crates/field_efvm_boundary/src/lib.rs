@@ -261,7 +261,13 @@ impl BoundaryCondition for NoSlipWall {
 /// Computing `rho_ghost = rho_interior * T_interior / T_ghost` preserves
 /// `p_ghost = p_interior` and recovers `T_ghost` exactly through any ideal-gas
 /// `Eos` without hardcoding `R`. The `0.1 * t_wall` floor prevents non-positive
-/// ghost temperature during strong initial transients when `T_interior > 2 t_wall`.
+/// ghost temperature when the first cell is hot; it acts from `T_interior > 1.9 t_wall`.
+///
+/// The heat flux of `field_efvm_solver::viscous_system` is not limited by that floor: it
+/// uses `t_wall` itself, through [`WallFaceTemperatures`]. Two cases still take the ghost
+/// temperature, and their heat flux is too small where the floor acts:
+/// `field_efvm_solver::axisym_viscous`, and a wall whose ghost is changed after the
+/// boundary step.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IsothermalWall {
     /// Prescribed wall temperature (K) (strictly positive).

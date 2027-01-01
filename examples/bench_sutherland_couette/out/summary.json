@@ -39,7 +39,7 @@
     {
       "gate": "G6_cond_order_t",
       "verdict": "FAIL",
-      "measured": "1.850",
+      "measured": "1.8496",
       "band": ">= 1.85"
     },
     {
@@ -81,13 +81,13 @@
     {
       "gate": "G13_couette_order_u",
       "verdict": "FAIL",
-      "measured": "1.743",
+      "measured": "1.7429",
       "band": ">= 1.85"
     },
     {
       "gate": "G14_couette_order_t",
       "verdict": "PASS",
-      "measured": "1.935",
+      "measured": "1.9349",
       "band": ">= 1.85"
     },
     {

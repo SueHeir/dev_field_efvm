@@ -11,7 +11,7 @@ col2 = '''analytical + tabulated (NASA RP-1181 equilibrium-air EOS, M=4-15 Ranki
 col3 = '''full (standalone driver, linux-x86_64 x86_64-linux)'''
 # Every measured number in the row is read out of the committed run log.
 evidence = "json"
-result = '''**{verdict} ({g.pass}/{g.total} gates)** — NASA RP-1181 thermodynamic consistency, M=4-15 normal-shock Rankine-Hugoniot jumps, 1-D shock-tube positivity across HLLC/Rusanov/AUSM+-up, and viscous isothermal-wall heat flux.'''
+result = '''**{verdict} ({g.pass}/{g.total} gates)** — NASA RP-1181 thermodynamic consistency, M=4-15 normal-shock Rankine-Hugoniot jumps, 1-D shock-tube positivity across HLLC/Rusanov/AUSM+-up, and a positive heat flux at a viscous isothermal wall. The recorded wall heat flux is the value of the formula on this grid, 42 times below the exact one for the ideal gas; it is not a physical heat flux and must not be quoted.'''
 
 [row.verdict]
 withheld = 0

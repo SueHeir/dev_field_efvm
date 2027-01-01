@@ -42,8 +42,8 @@ uv run --with matplotlib python3 examples/bench_sutherland_couette/sweep.py --pl
 | `G10_couette_q_lo_ny128` | **PASS** | `1.371e-05` | PASS, `6.238e-05` | `<= 1.0e-03` |
 | `G11_couette_q_hi_ny128` | **PASS** | `2.732e-04` | PASS, `2.335e-04` | `<= 5.0e-03` |
 | `G12_couette_energy_balance` | **PASS** | `6.064e-12` | PASS, `6.031e-12` | `<= 1.0e-06` |
-| `G13_couette_order_u` | **FAIL** | `1.743` | PASS, `2.017` | `>= 1.85` |
-| `G14_couette_order_t` | **PASS** | `1.935` | PASS, `2.010` | `>= 1.85` |
+| `G13_couette_order_u` | **FAIL** | `1.7429` | PASS, `2.017` | `>= 1.85` |
+| `G14_couette_order_t` | **PASS** | `1.9349` | PASS, `2.010` | `>= 1.85` |
 | `G15_white_sutherland_override` | **PASS** | `tau_err=2.604e-05, q_lo_err=5.210e-05` | PASS, `tau_err=1.582e-04, q_lo_err=2.411e-04` | `<= 2.0e-03` |
 | `G16_negative_control_const_mu` | **PASS** | `tau_err=45.4%, q_lo_err=45.4%` | PASS, `tau_err=45.4%, q_lo_err=45.4%` | `>= 40%` (rejects constant $\mu$) |
 
@@ -62,7 +62,7 @@ uv run --with matplotlib python3 examples/bench_sutherland_couette/sweep.py --pl
 
 - **The profiles, the shear stress and the heat flux at the cold wall are more accurate on every grid**, the temperature in conduction by a factor of 13 to 18 and the velocity by 32 to 57. Before, the viscosity and conductivity at the wall were taken at the temperature of the ghost cell.
 - **The heat flux at the hot wall is not better:** its error is up to 17% larger than before from 32 cells on, and stays within its band.
-- **The order rises with refinement towards 2.** From one grid to the next it is 1.75, 1.86 and 1.93 for the temperature in conduction (`G6`, fit 1.8496), and 1.61, 1.75 and 1.86 for the velocity (`G13`, fit 1.743). The coarse grids are not yet in the range where one power of the cell size describes the error.
+- **The order rises with refinement towards 2.** From one grid to the next it is 1.75, 1.86 and 1.93 for the temperature in conduction (`G6`, fit 1.8496), and 1.61, 1.75 and 1.86 for the velocity (`G13`, fit 1.7429). The coarse grids are not yet in the range where one power of the cell size describes the error.
 - The bands and the grids were fixed before the runs, so both gates are recorded as failed. Finer grids have not been run.
 
 ### Per-Run Table (2026-12-31, `x86_64-linux`, release, on a busy machine)

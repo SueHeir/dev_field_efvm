@@ -11,7 +11,7 @@ col2 = '''analytical (NASA/TP-2002-211556 thermally-perfect Riemann & normal sho
 col3 = '''full (standalone driver, linux-x86_64 x86_64-linux)'''
 # Every measured number in the row is read out of the committed run log.
 evidence = "json"
-result = '''**{verdict} ({g.pass}/{g.total} gates)** — 1-D shock tube L1_T={l1_t:.3f}% (<{l1_t.band:.1f}%), L1_p={l1_p:.3f}%, L1_rho={l1_rho:.3f}%, monotone N=100..400 refinement, HLLC/Rusanov/AUSM+-up positivity clean, M=6 normal shock err <= 0.001%.'''
+result = '''**{verdict} ({g.pass}/{g.total} gates)** — 1-D shock tube L1_T={l1_t:.3f}% (<{l1_t.band:.1f}%), L1_p={l1_p:.3f}%, L1_rho={l1_rho:.3f}%, monotone N=100..400 refinement, HLLC/Rusanov/AUSM+-up positivity clean, M=6 normal shock err <= 0.001%. The recorded end-wall heat flux (G3b) is the value of the formula on this grid, 5 times below the exact one for the calorically perfect control; it is not a physical heat flux and must not be quoted.'''
 
 [row.verdict]
 withheld = 0

@@ -20,7 +20,7 @@
 | `G2b_normal_shock_cp_control` | Same `M₁ = 6.0` normal shock with `IdealGasPlugin` | NACA 1135 Eqs. (93)–(95) | `< 1.0%` on `ρ₂/ρ₁`, `p₂/p₁`, `T₂/T₁` | `ρ₂/ρ₁ = 5.2683` (0.001%), `T₂/T₁ = 7.9405` (0.001%) | **PASS** |
 | `G2c_normal_shock_tp_vs_cp_trend` | High-T TP vs CP post-shock jump at `M₁ = 6.0` | Vibrational excitation physics | `T₂,TP < 0.90 T₂,CP`, `ρ₂/ρ₁,TP > 1.10 ρ₂/ρ₁,CP` | `T₂: 2127.0 K vs 2382.2 K (-10.71%)`; `ρ₂/ρ₁: 6.080 vs 5.268 (+15.41%)` | **PASS** |
 | `G3a_couette_m10_wall_heatflux` | Steady `M = 10` compressible Couette (`T_w = 300 K`, Sutherland, `Pr = 0.72`) | Exact thermally-perfect Crocco-Busemann integral | `T_max` err `< 2%`, `q_w` err `< 3%`, `T_max,TP < T_max,CP`, `q_w,TP < q_w,CP` | `T_max = 1293.0 K` (ex `1290.8`, 0.17%) vs CP `1383.6 K`; `q_w = 248677 W/m²` (ex `248410`, 0.11%) vs CP `255657 W/m²` | **PASS** |
-| `G3b_stagnation_endwall_heating_trend` | Unsteady `M ~ 6` reflected-shock stagnation end-wall (`IsothermalWall(300 K)`) | Enthalpy-driven thermal BL trend vs CP | `T_stag,TP < 0.90 T_stag,CP`, `q_w > 0`, `q_w,TP/q_w,CP ∈ (0.85, 1.15)` | `T_stag: 2143.0 K vs 2530.5 K (-15.31%)`; `q_w: 1.573e5 vs 1.720e5 W/m²` (ratio `0.9143`) | **PASS** |
+| `G3b_stagnation_endwall_heating_trend` | Unsteady `M ~ 6` reflected-shock stagnation end-wall (`IsothermalWall(300 K)`) | Enthalpy-driven thermal BL trend vs CP | `T_stag,TP < 0.90 T_stag,CP`, `q_w > 0`, `q_w,TP/q_w,CP ∈ (0.85, 1.15)` | `T_stag: 2143.0 K vs 2530.5 K (-15.31%)`; `q_w: 1.573e5 vs 1.720e5 W/m²` (ratio `0.9143`); **not physical heat fluxes, see below** | **PASS** |
 
 ### Changed on 2026-12-31: the wall heat flux
 
@@ -31,10 +31,20 @@ The viscous operator now takes the heat flux at an isothermal wall from the wall
 | `G3a` `q_w`, TP | 246996 W/m², 0.57% off | 248677 W/m², 0.11% off | `T_1 = 1.4 T_w`: below the limit, but the wall side now has the viscosity and conductivity at `T_w` |
 | `G3a` `q_w`, CP control | 253910 W/m² | 255657 W/m² (exact 255198) | same |
 | `G3a` `T_max`, TP / CP | 1294.3 / 1385.7 K | 1293.0 / 1383.6 K (exact TP 1290.8 K) | same |
-| `G3b` `q_w`, TP / CP | 9.015e4 / 9.430e4 W/m² | 1.573e5 / 1.720e5 W/m² | `T_1 = 2.6 T_w` and `2.8 T_w`: **the old values were too low by more than 40%** |
+| `G3b` `q_w`, TP / CP | 9.015e4 / 9.430e4 W/m² | 1.573e5 / 1.720e5 W/m² | `T_1 = 2.6 T_w` and `2.8 T_w`: the formula gives more; neither value is a physical heat flux, see below |
 | `G3b` ratio TP / CP | 0.9560 | 0.9143 | same |
 
-`G3b` has no exact heat flux to compare with, so its band did not show the fault. The first cell is still much hotter than the wall, so the new values are not converged with the grid either.
+**The end-wall heat fluxes of `G3b` are the value of the wall formula on this grid, not a physical heat flux, and must not be quoted.** The cells are 0.25 mm wide. In the exact solution half of the temperature rise lies within 0.08 mm of the wall and 99% within 0.48 mm. The exact heat flux for the calorically perfect control is **8.69e5 W/m²**, 5 times the recorded 1.720e5. It follows from one-dimensional heat conduction at constant pressure behind the reflected shock (similarity solution, Sutherland viscosity, `Pr = 0.72`). The solver approaches it with refinement:
+
+| Cells | `q_w`, CP control | `q_w`, TP |
+|---:|---:|---:|
+| 160 (recorded) | 1.720e5 W/m² | 1.573e5 W/m² |
+| 320 | 3.771e5 W/m² | 3.542e5 W/m² |
+| 640 | 6.617e5 W/m² | 6.346e5 W/m² |
+| 1280 | 8.118e5 W/m² | 7.887e5 W/m² |
+| exact | 8.69e5 W/m² | not calculated |
+
+The gate compares the two gases with each other on one grid and not with a reference, so it shows neither this error nor the earlier fault. The Couette heat flux of `G3a` is compared with an exact value and is not affected.
 
 ![Validation summary](plots/validation.png)
 
@@ -49,4 +59,4 @@ uv run --quiet --with matplotlib --with numpy python3 examples/bench_thermally_p
 
 - **Frozen composition only:** uses the single-mixture NASA-9 `Air` curve fit (`200–6000 K`), which captures vibrational excitation of `N2`/`O2` but does not model chemical dissociation (`O2 -> 2O` above ~2500 K at low pressure, `N2 -> 2N` above ~4000 K) or thermal nonequilibrium.
 - **Transport separation:** viscosity (`Viscosity::Sutherland`) and constant laminar `Prandtl::AIR = 0.72` are used as provided by `cfd_eos`; temperature-dependent transport improvements belong to `cfd-efvm-sutherland-variable-transport` and are deliberately not duplicated here.
-- **1-D stagnation end-wall vs 2-D blunt-body bow shock:** G3b validates unsteady 1-D stagnation-region heating on a domain `IsothermalWall` rather than a 2-D isothermal IBM cylinder, avoiding the known `IsothermalGhostCellIbmPlugin` cold-wall ghost-density defect isolated by `bench_wieting_cylinder`.
+- **1-D stagnation end-wall vs 2-D blunt-body bow shock:** G3b compares the two gas models in unsteady 1-D stagnation-region heating on a domain `IsothermalWall`, on a grid that does not resolve the heat flux (see above), rather than a 2-D isothermal IBM cylinder, avoiding the known `IsothermalGhostCellIbmPlugin` cold-wall ghost-density defect isolated by `bench_wieting_cylinder`.
