@@ -164,8 +164,7 @@ impl NoneqAir5Soa {
         Ok(())
     }
 
-    /// Advance all cells in place over `[0, dt_total]` using adaptive stiff
-    /// substepping. Zero heap allocations; cell-independent loop.
+    /// Return total accepted substeps, retaining partial advances and continuing past step limits.
     pub fn advance_adaptive_soa(
         &mut self,
         dt_total: f64,

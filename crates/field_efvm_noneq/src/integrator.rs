@@ -132,6 +132,10 @@ impl BathState {
 /// Statistics returned by [`advance_adaptive`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AdvanceStats {
+    /// Whether the requested interval was covered within the adaptive time tolerance.
+    pub finished: bool,
+    /// Time covered by accepted substeps [s].
+    pub elapsed: f64,
     pub accepted_steps: usize,
     pub rejected_steps: usize,
     pub min_dt_used: f64,
@@ -408,8 +412,7 @@ pub fn step_fixed(
     }
 }
 
-/// Advance `state` over `[0, dt_total]` with adaptive substepping, strict
-/// positivity enforcement, and embedded error control (`Rosenbrock2`).
+/// Advance adaptively, returning partial progress as `Ok` with `finished = false` at the step limit.
 pub fn advance_adaptive(
     state: &mut BathState,
     dt_total: f64,
@@ -420,15 +423,16 @@ pub fn advance_adaptive(
     max_steps: usize,
 ) -> Result<AdvanceStats, StepError> {
     if dt_total <= 0.0 {
-        return Ok(AdvanceStats::default());
+        return Ok(AdvanceStats {
+            finished: true,
+            ..AdvanceStats::default()
+        });
     }
     let mut t_cur = 0.0;
     let mut dt = dt_init.min(dt_total).max(1e-15 * dt_total);
     let mut stats = AdvanceStats {
-        accepted_steps: 0,
-        rejected_steps: 0,
         min_dt_used: f64::INFINITY,
-        max_dt_used: 0.0,
+        ..AdvanceStats::default()
     };
 
     while t_cur < dt_total && stats.accepted_steps < max_steps {
@@ -478,6 +482,8 @@ pub fn advance_adaptive(
             }
         }
     }
+    stats.elapsed = t_cur;
+    stats.finished = dt_total - t_cur <= 1e-15 * dt_total;
     Ok(stats)
 }
 
@@ -542,4 +548,29 @@ pub fn integrate_isothermal_landau_teller(
 
     let tv = crate::thermo::tv_from_single_species_ev(s, ev);
     (ev, tv)
+}
+
+#[cfg(test)]
+mod fallback_tests {
+    use super::*;
+    use crate::soa::NoneqAir5Soa;
+
+    #[test]
+    fn step_limit_returns_partial_success_and_continues_soa() {
+        let cfg = NoneqAir5Config::default();
+        let kind = IntegratorKind::PointImplicitEuler;
+        let initial = BathState::from_rho_t_tv([0.79, 0.21, 0.0, 0.0, 0.0], 6000.0, 1000.0);
+        let mut bath = initial;
+        let stats = advance_adaptive(&mut bath, 1.0, &cfg, kind, 1e-4, 1e-12, 3).unwrap();
+        assert_eq!(stats.accepted_steps, 3);
+        assert_eq!(stats.rejected_steps, 0);
+        let mut soa = NoneqAir5Soa::from_uniform(2, initial);
+        assert_eq!(soa.advance_adaptive_soa(1.0, &cfg, kind, 1e-4, 1e-12, 3), Ok(6));
+        assert_ne!(bath.t, initial.t);
+        assert_eq!(soa.get_cell(1).t.to_bits(), bath.t.to_bits());
+        assert!(!stats.finished);
+        assert_eq!(stats.elapsed, 1e-12 + 1.5e-12 + 1.5e-12 * 1.5);
+        let full = advance_adaptive(&mut bath, 1e-12, &cfg, kind, 1e-4, 1e-12, 1).unwrap();
+        assert!(full.finished);
+    }
 }

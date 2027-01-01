@@ -13,7 +13,7 @@ use grass_scheduler::{Res, ResMut};
 use crate::axisym_mesh::{SphereAxisymMesh, SphereMeshConfig, NG};
 use crate::flow_state::{NoneqConsVar, NoneqFlowSoa, NoneqPrimVar, NUM_CONS_VARS};
 use crate::flux::{compute_face_flux, flux_rusanov, NoneqFluxKind};
-use crate::integrator::{advance_adaptive, BathState, IntegratorKind};
+use crate::integrator::{advance_adaptive, AdvanceStats, BathState, IntegratorKind, StepError};
 use crate::kinetics::{source_jacobian_conserved, source_vector_at_temps, NoneqAir5Config};
 use crate::thermo::{
     elemental_densities, invert_t, invert_tv, mixture_density, mixture_pressure,
@@ -126,8 +126,81 @@ pub struct NoneqDiagnostics {
     pub bdry_energy_balance: f64,
     /// L2 norm of total density across all global cells (for MPI rank-invariance checks).
     pub global_rho_l2: f64,
-    /// Number of cells that required adaptive positivity fallback during point-implicit update.
+    /// Cumulative number of fallback calls across all ranks and stages.
     pub fallback_count: usize,
+    /// Owned cells with an adaptive error in either stage of the latest step, summed across ranks.
+    pub fallback_failed: usize,
+    /// Owned cells with an unfinished adaptive advance in either stage of the latest step, summed across ranks.
+    pub fallback_unfinished: usize,
+    /// Signed mass change from clipping and integration across both stages of the latest step [kg].
+    pub fallback_mass_added: f64,
+    /// Most recent step with a failed or unfinished fallback, or zero if none.
+    pub last_bad_step: usize,
+}
+
+/// Per-cell flags for counting a fault only once across both RK stages.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FallbackCell {
+    failed: bool,
+    unfinished: bool,
+}
+
+/// Fallback diagnostics for a single solver step and its most recent fault.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FallbackStats {
+    pub failed: usize,
+    pub unfinished: usize,
+    pub mass_added: f64,
+    pub last_bad_step: usize,
+}
+
+impl FallbackStats {
+    /// Reset local totals while retaining the globally agreed last bad step.
+    pub fn begin_step(&mut self) {
+        *self = Self {
+            last_bad_step: self.last_bad_step,
+            ..Self::default()
+        };
+    }
+
+    /// Account for one fallback from the unclipped predictor to the returned state.
+    pub fn record(
+        &mut self,
+        cell: &mut FallbackCell,
+        result: Result<AdvanceStats, StepError>,
+        rho_in: f64,
+        rho_out: f64,
+        volume: f64,
+    ) {
+        self.mass_added += (rho_out - rho_in) * volume;
+        match result {
+            Err(_) if !cell.failed => {
+                cell.failed = true;
+                self.failed += 1;
+            }
+            Ok(stats) if !stats.finished && !cell.unfinished => {
+                cell.unfinished = true;
+                self.unfinished += 1;
+            }
+            _ => {}
+        }
+    }
+
+    /// Sum the step on all ranks, including those without fallback cells.
+    pub fn finish_step(&mut self, comm: &CommResource, step: usize) {
+        self.failed = comm.all_reduce_sum_f64(self.failed as f64) as usize;
+        self.unfinished = comm.all_reduce_sum_f64(self.unfinished as f64) as usize;
+        self.mass_added = comm.all_reduce_sum_f64(self.mass_added);
+        if self.failed != 0 || self.unfinished != 0 {
+            self.last_bad_step = step;
+        }
+        if comm.rank() == 0 && (self.failed != 0 || self.unfinished != 0 || self.mass_added != 0.0) {
+            eprintln!(
+                "noneq step={step} fallback_failed={} fallback_unfinished={} fallback_mass_added={:e} kg last_bad_step={}",
+                self.failed, self.unfinished, self.mass_added, self.last_bad_step
+            );
+        }
+    }
 }
 
 /// Stagnation-line profile sample for plotting and inspection.
@@ -165,6 +238,8 @@ pub struct NoneqAxisymSolver {
     pub max_src_elem_o_drift: f64,
     pub max_src_energy_drift: f64,
     pub total_fallbacks: usize,
+    fallback: FallbackStats,
+    fallback_cells: Vec<FallbackCell>,
     /// Latest boundary flux balance (computed on each flux sweep).
     bdry_flux_net: NoneqConsVar,
     bdry_flux_in_abs: NoneqConsVar,
@@ -201,6 +276,8 @@ impl NoneqAxisymSolver {
             max_src_elem_o_drift: 0.0,
             max_src_energy_drift: 0.0,
             total_fallbacks: 0,
+            fallback: FallbackStats::default(),
+            fallback_cells: vec![FallbackCell::default(); n_cells],
             bdry_flux_net: NoneqConsVar::ZERO,
             bdry_flux_in_abs: NoneqConsVar::ZERO,
         }
@@ -633,6 +710,9 @@ impl NoneqAxisymSolver {
         let ni = self.mesh.ni;
         let nj = self.mesh.nj;
 
+        self.fallback.begin_step();
+        self.fallback_cells.fill(FallbackCell::default());
+
         // ── Stage 1: U^(1) = U^n + (I - dt * J^n)^(-1) * dt * (R(U^n) + S(U^n)) ──
         self.fill_boundaries_and_halo(comm);
         let dt = self.compute_cfl_dt(comm);
@@ -654,7 +734,7 @@ impl NoneqAxisymSolver {
                 let u_1 = if !self.cfg.enable_sources {
                     u_exp1
                 } else {
-                    self.point_implicit_cell_update(u_n, u_exp1, dt, t_old, tv_old)
+                    self.point_implicit_cell_update(cid, u_n, u_exp1, dt, t_old, tv_old)
                 };
 
                 let prim = u_1.decode(t_old, tv_old);
@@ -695,7 +775,7 @@ impl NoneqAxisymSolver {
                 let u_new = if !self.cfg.enable_sources {
                     u_exp2
                 } else {
-                    self.point_implicit_cell_update(u_1, u_exp2, 0.5 * dt, t_1, tv_1)
+                    self.point_implicit_cell_update(cid, u_1, u_exp2, 0.5 * dt, t_1, tv_1)
                 };
 
                 let prim = u_new.decode(t_1, tv_1);
@@ -712,6 +792,7 @@ impl NoneqAxisymSolver {
         }
 
         self.step += 1;
+        self.fallback.finish_step(comm, self.step);
         self.sim_time += dt;
         self.last_dt = dt;
 
@@ -729,6 +810,7 @@ impl NoneqAxisymSolver {
     /// transient step would undershoot a trace species density or internal energy.
     fn point_implicit_cell_update(
         &mut self,
+        cid: usize,
         u_old: NoneqConsVar,
         u_exp: NoneqConsVar,
         dt: f64,
@@ -867,7 +949,7 @@ impl NoneqAxisymSolver {
             tv: tv_exp,
             p: mixture_pressure(&rho_s_exp, t_exp),
         };
-        let _ = advance_adaptive(
+        let result = advance_adaptive(
             &mut bath,
             dt,
             &self.cfg.thermo_kinetics,
@@ -875,6 +957,13 @@ impl NoneqAxisymSolver {
             1e-4,
             (dt * 0.25).max(1e-12),
             500,
+        );
+        self.fallback.record(
+            &mut self.fallback_cells[cid],
+            result,
+            u_exp.rho(),
+            bath.density(),
+            self.mesh.vol[cid],
         );
         NoneqConsVar {
             rho_s: bath.rho_s,
@@ -976,6 +1065,15 @@ impl NoneqAxisymSolver {
         let g_src_o = -comm.all_reduce_min_f64(-self.max_src_elem_o_drift);
         let g_src_e = -comm.all_reduce_min_f64(-self.max_src_energy_drift);
         let g_fallbacks = comm.all_reduce_sum_f64(self.total_fallbacks as f64) as usize;
+        if comm.rank() == 0
+            && self.fallback.last_bad_step != 0
+            && self.fallback.last_bad_step < self.step
+        {
+            eprintln!(
+                "noneq step={} fallback_count={g_fallbacks} last_bad_step={}",
+                self.step, self.fallback.last_bad_step
+            );
+        }
 
         // Global boundary flux conservation balance
         let net_mass = comm.all_reduce_sum_f64(self.bdry_flux_net.rho());
@@ -1086,6 +1184,10 @@ impl NoneqAxisymSolver {
             bdry_energy_balance: net_e.abs() / in_e,
             global_rho_l2: g_rho_l2,
             fallback_count: g_fallbacks,
+            fallback_failed: self.fallback.failed,
+            fallback_unfinished: self.fallback.unfinished,
+            fallback_mass_added: self.fallback.mass_added,
+            last_bad_step: self.fallback.last_bad_step,
         }
     }
 }
@@ -1224,4 +1326,62 @@ pub fn freestream_mach(u_inf: f64, t_inf: f64, x_s: [f64; NUM_SPECIES]) -> f64 {
     let gamma_f = 1.0 + rho_r / mixture_rho_cv_tr(&st.rho_s, t_inf);
     let a_inf = (gamma_f * rho_r * t_inf).sqrt();
     u_inf / a_inf
+}
+
+#[cfg(test)]
+mod fallback_tests {
+    use super::*;
+    use grass_mpi::SingleProcessComm;
+
+    fn solver() -> NoneqAxisymSolver {
+        let config = NoneqAxisymConfig {
+            mesh: SphereMeshConfig::new(0.007, 8, 8),
+            thermo_kinetics: NoneqAir5Config::default(),
+            flux: NoneqFluxKind::Rusanov,
+            limiter: NoneqLimiter::Minmod,
+            cfl: 0.4,
+            enable_sources: true,
+            freestream: NoneqConsVar::from_rho_u_t_mole_fractions(
+                1.0, 0.0, 300.0, [0.79, 0.21, 0.0, 0.0, 0.0],
+            ),
+            t_inf: 300.0,
+        };
+        NoneqAxisymSolver::new(config, 0, 1)
+    }
+
+    #[test]
+    fn fallback_mass_includes_clipping_and_integration() {
+        let mut solver = solver();
+        let old = solver.cfg.freestream;
+        let mut input = old;
+        input.rho_s[2] = -0.125;
+        let out = solver.point_implicit_cell_update(0, old, input, 1e-9, 300.0, 300.0);
+        assert_eq!(solver.total_fallbacks, 1);
+        let expected = (out.rho() - input.rho()) * solver.mesh.vol[0];
+        assert!(expected > 0.0);
+        let comm = CommResource(Box::new(SingleProcessComm::new()));
+        solver.fallback.finish_step(&comm, 1);
+        let diag = solver.diagnostics(&comm, 0.0, 0.0);
+        assert!((diag.fallback_mass_added - expected).abs() <= 1e-12 * expected.abs());
+        assert_eq!(diag.fallback_failed, 0);
+        assert_eq!(diag.fallback_unfinished, 0);
+        assert_eq!(diag.last_bad_step, 0);
+    }
+
+    #[test]
+    fn failed_fallback_is_counted() {
+        let mut solver = solver();
+        let old = solver.cfg.freestream;
+        let mut input = old;
+        input.rho_s[2] = f64::NAN;
+        let out = solver.point_implicit_cell_update(0, old, input, 1e-9, 300.0, 300.0);
+        assert!(out.rho_s[2].is_nan());
+        assert_eq!(solver.total_fallbacks, 1);
+        let comm = CommResource(Box::new(SingleProcessComm::new()));
+        solver.fallback.finish_step(&comm, 1);
+        let diag = solver.diagnostics(&comm, 0.0, 0.0);
+        assert_eq!(diag.fallback_failed, 1);
+        assert_eq!(diag.fallback_unfinished, 0);
+        assert_eq!(diag.last_bad_step, 1);
+    }
 }
