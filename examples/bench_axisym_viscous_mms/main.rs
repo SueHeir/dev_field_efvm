@@ -572,6 +572,7 @@ fn run_exact_cylindrical_suite(
                 &tr_const.visc,
                 pr,
                 axes,
+                SolidWallThermal::Adiabatic,
                 &mut ws,
             );
 
@@ -682,6 +683,7 @@ fn run_exact_cylindrical_suite(
                 &tr_const.visc,
                 pr,
                 axes,
+                SolidWallThermal::Adiabatic,
                 &mut ws,
             );
 
@@ -780,6 +782,7 @@ fn run_exact_cylindrical_suite(
                 &tr_const.visc,
                 pr,
                 axes,
+                SolidWallThermal::Adiabatic,
                 &mut ws,
             );
 
@@ -873,6 +876,7 @@ fn run_exact_cylindrical_suite(
                     &tr_const.visc,
                     pr,
                     axes,
+                    SolidWallThermal::Adiabatic,
                     &mut ws,
                 );
 
@@ -949,6 +953,7 @@ fn run_exact_cylindrical_suite(
                     &tr_suth.visc,
                     pr,
                     axes,
+                    SolidWallThermal::Adiabatic,
                     &mut ws,
                 );
 
@@ -1022,7 +1027,7 @@ fn run_exact_cylindrical_suite(
         let mesh = make_mesh(32, 16, 0.0, 1.0, 0.0, 1.0, false);
         let state = fill_state_from_fn(&mesh, gas, axes, |r, z| ([a * r, b * z, 0.0], 300.0));
         let mut ws = AxisymViscousWorkspace::default();
-        populate_axisym_workspace(&mesh, &state.u, None, gas, &tr_const.visc, pr, axes, &mut ws);
+        populate_axisym_workspace(&mesh, &state.u, None, gas, &tr_const.visc, pr, axes, SolidWallThermal::Adiabatic, &mut ws);
 
         let mut worst_hoop_cancel = 0.0f64;
         let mut worst_phi_rel = 0.0f64;
@@ -1069,6 +1074,7 @@ fn run_exact_cylindrical_suite(
             &tr_const.visc,
             pr,
             axes,
+            SolidWallThermal::Adiabatic,
             &mut ws,
         );
         let mut worst_rot = 0.0f64;
@@ -1129,7 +1135,7 @@ fn run_negative_control_no_hoop(levels: &[usize], tr: &Transport) -> NegControlR
             ([j.u_r.val, j.u_z.val, j.u_t.val], j.temp.val)
         });
         let mut ws = AxisymViscousWorkspace::default();
-        populate_axisym_workspace(&mesh, &state.u, None, &tr.gas, &tr.visc, tr.pr, axes, &mut ws);
+        populate_axisym_workspace(&mesh, &state.u, None, &tr.gas, &tr.visc, tr.pr, axes, SolidWallThermal::Adiabatic, &mut ws);
 
         let mut vol_sum = 0.0;
         let mut err_sq = 0.0;

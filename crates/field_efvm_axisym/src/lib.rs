@@ -59,7 +59,10 @@ pub use plugin::{
     AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMeshPlugin, AxisymmetricSolverPlugin,
 };
 pub use rotated::RotatedFlux;
-pub use source::{cfl_axisym_system, hoop_pressure_system, HoopSourceEnabled};
+pub use source::{
+    axisym_transport_system, cfl_axisym_system, hoop_pressure_system, AxisymCflTransport,
+    HoopSourceEnabled,
+};
 
 #[cfg(test)]
 mod tests;
