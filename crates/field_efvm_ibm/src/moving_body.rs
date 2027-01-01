@@ -56,7 +56,7 @@ use crate::moving_nozzle::{MovingNozzle, MovingNozzleCells, MovingNozzles, Nozzl
 use crate::force_sum::{at_domain_edge, Span};
 use crate::seam_fill::SeamFill;
 use crate::{
-    exchange_wall_temperature, fill_seam_ghosts, refuse_unreachable_samples, sample_trilinear,
+    exchange_wall_temperature, fill_seam_ghosts, image_at_wall_distance, refuse_unreachable_samples, sample_trilinear,
     update_marker_force, wall_force_system, wrapped_axes, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce,
     SealedBodyWalls, SolidWallVelocity, TractionSample, WallForce,
 };
@@ -1081,9 +1081,10 @@ fn write_wall_ghost_states<M: StructuredMesh>(
 ) {
     // Regular solid wall ghosts (no-slip moving wall mirror).
     for (idx, info) in &ghosts.cells {
-        let Some(image) = sample_trilinear(mesh, state, mask, eos, info.image_point) else {
+        let Some(mut image) = sample_trilinear(mesh, state, mask, eos, info.image_point) else {
             continue;
         };
+        image_at_wall_distance(mesh, state, mask, info, wall_thermal, &mut image);
         let uw = info.wall_velocity;
         let (rho_g, t_g) = match wall_thermal {
             SolidWallThermal::Adiabatic | SolidWallThermal::MovingAdiabatic => (image.rho, image.t),
