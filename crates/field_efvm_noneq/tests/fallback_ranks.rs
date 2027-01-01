@@ -48,9 +48,8 @@ fn run(comm: &CommResource, owner: i32, fail: bool) -> Vec<FallbackStats> {
 #[test]
 fn fallback_ranks() {
     const CHILD: &str = "NONEQ_FALLBACK_RANK_CHILD";
-    if std::env::var_os(CHILD).is_some() {
+    if let Ok(dir) = std::env::var(CHILD) {
         let comm = CommResource(Box::new(MpiCommBackend::new(get_mpi_world())));
-        println!("rank-test size={}", comm.size());
         let serial = CommResource(Box::new(SingleProcessComm::new()));
         for fail in [false, true] {
             let reference = run(&serial, 0, fail);
@@ -58,17 +57,22 @@ fn fallback_ranks() {
                 assert_eq!(run(&comm, owner, fail), reference);
             }
         }
-        println!("rank {} finished step 5", comm.rank());
+        std::fs::write(format!("{dir}/{}", comm.rank()), comm.size().to_string()).unwrap();
         drop(comm);
         finalize_mpi();
         return;
     }
     for n in [2, 4] {
+        // Each rank writes a file of its own: mpirun can put the output of one rank inside a line of
+        // another, and text from stderr into stdout.
+        let dir = format!("{}/fallback_ranks_{n}", env!("CARGO_TARGET_TMPDIR"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
         let output = Command::new("mpirun")
             .args(["--timeout", "60", "--oversubscribe", "-np", &n.to_string()])
             .arg(std::env::current_exe().unwrap())
             .arg("--nocapture")
-            .env(CHILD, "1")
+            .env(CHILD, &dir)
             .output()
             .expect("mpirun required");
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -78,13 +82,9 @@ fn fallback_ranks() {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let sizes: Vec<_> = stdout
-            .lines()
-            .filter(|l| l.starts_with("rank-test size="))
-            .collect();
-        assert_eq!(sizes, vec![format!("rank-test size={n}"); n]);
         for rank in 0..n {
-            assert!(stdout.contains(&format!("rank {rank} finished step 5")));
+            let size = std::fs::read_to_string(format!("{dir}/{rank}")).ok();
+            assert_eq!(size, Some(n.to_string()), "rank {rank} of {n}");
         }
     }
 }

@@ -109,10 +109,9 @@ impl StructuredMesh for Empty {
     }
 }
 
-fn check() -> Vec<String> {
+fn check(dir: &str) -> Vec<String> {
     let comm = world();
     let (rank, size) = (comm.rank(), comm.size());
-    println!("rank-test size={size}");
     let cfg = UniformMeshConfig {
         nx: 16,
         ny: 2,
@@ -193,36 +192,37 @@ fn check() -> Vec<String> {
         ghosts,
         4 * (usize::from(rank > 0) + usize::from(rank + 1 < size))
     );
+    std::fs::write(format!("{dir}/{rank}"), size.to_string()).unwrap();
     errors
 }
 
 #[test]
 fn sst_rank_faces() {
     const CHILD: &str = "SST_RANK_CHILD";
-    if std::env::var_os(CHILD).is_some() {
-        let errors = check();
+    if let Ok(dir) = std::env::var(CHILD) {
+        let errors = check(&dir);
         finalize_mpi();
         assert!(errors.is_empty(), "{}", errors.join("\n"));
         return;
     }
     let mut failed = Vec::new();
     for n in [1, 2, 4] {
+        // Each rank writes a file of its own: mpirun can put the output of one rank inside a line of
+        // another, and text from stderr into stdout.
+        let dir = format!("{}/sst_rank_faces_{n}", env!("CARGO_TARGET_TMPDIR"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
         let output = Command::new("mpirun")
             .args(["--timeout", "60", "--oversubscribe", "-np", &n.to_string()])
             .arg(std::env::current_exe().unwrap())
             .args(["--nocapture", "--exact", "sst_rank_faces"])
-            .env(CHILD, "1")
+            .env(CHILD, &dir)
             .output()
             .expect("mpirun required");
         let stdout = String::from_utf8_lossy(&output.stdout);
-        let sizes: Vec<_> = stdout
-            .lines()
-            .filter(|l| l.starts_with("rank-test size="))
-            .collect();
-        for line in &sizes {
-            println!("{line}");
-        }
-        if !output.status.success() || sizes != vec![format!("rank-test size={n}"); n] {
+        let finished =
+            (0..n).all(|rank| std::fs::read_to_string(format!("{dir}/{rank}")).ok() == Some(n.to_string()));
+        if !output.status.success() || !finished {
             failed.push(format!(
                 "np={n}: {stdout}\n{}",
                 String::from_utf8_lossy(&output.stderr)

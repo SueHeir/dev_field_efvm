@@ -42,7 +42,8 @@ impl Plugin for Strip {
     }
 }
 
-fn check_strip(single: bool) {
+/// What this rank saw, one line each.
+fn check_strip(single: bool, seen: &mut Vec<String>) {
     let mut app = App::new();
     app.add_plugins(CommPlugin)
         .add_plugins(FieldRegistryPlugin)
@@ -57,7 +58,7 @@ fn check_strip(single: bool) {
     app.prepare();
     let comm = app.get_resource_ref::<CommResource>().unwrap();
     if !single {
-        println!("rank-test size={}", comm.size());
+        seen.push(format!("size {}", comm.size()));
     }
     drop(comm);
     {
@@ -80,46 +81,58 @@ fn check_strip(single: bool) {
             _ => assert_eq!(t, None),
         }
         if let Some(value) = t {
-            println!("wall {single} {:?} {}", f.patch, value.to_bits());
+            seen.push(format!("wall {single} {:?} {}", f.patch, value.to_bits()));
         }
         if f.patch.is_none() && !mesh.is_local_cell(f.other) {
             seams += 1;
         }
     });
     if single && mesh.n_local_cells() == 0 {
-        println!("empty rank");
+        seen.push("empty rank".into());
     }
     if !single && seams > 0 {
-        println!("rank seam");
+        seen.push("rank seam".into());
     }
 }
 
 #[test]
 fn wall_face_temperatures_across_ranks() {
     const CHILD: &str = "WALL_FACE_TEMPERATURE_CHILD";
-    if std::env::var_os(CHILD).is_some() {
-        check_strip(false);
-        check_strip(true);
+    if let Ok(dir) = std::env::var(CHILD) {
+        let mut seen = Vec::new();
+        check_strip(false, &mut seen);
+        check_strip(true, &mut seen);
+        let comm = CommResource(Box::new(grass_mpi::MpiCommBackend::new(grass_mpi::get_mpi_world())));
+        std::fs::write(format!("{dir}/{}", comm.rank()), seen.join("\n")).unwrap();
+        drop(comm);
         grass_mpi::finalize_mpi();
         return;
     }
     let mut reference = Vec::new();
     for n in [1, 2, 4] {
+        // Each rank writes a file of its own: mpirun can put the output of one rank inside a line of
+        // another, and text from stderr into stdout.
+        let dir = format!("{}/wall_face_temperatures_{n}", env!("CARGO_TARGET_TMPDIR"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
         let output = Command::new("mpirun")
             .args(["--timeout", "60", "--oversubscribe", "-np", &n.to_string()])
             .arg(std::env::current_exe().unwrap())
             .arg("--nocapture")
-            .env(CHILD, "1")
+            .env(CHILD, &dir)
             .output()
             .expect("mpirun");
-        let out = String::from_utf8(output.stdout).unwrap();
-        print!("{out}");
+        print!("{}", String::from_utf8_lossy(&output.stdout));
         assert!(
             output.status.success(),
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let size = format!("rank-test size={n}");
+        let out: Vec<_> = (0..n)
+            .map(|rank| std::fs::read_to_string(format!("{dir}/{rank}")).unwrap())
+            .collect();
+        let out = out.join("\n");
+        let size = format!("size {n}");
         assert_eq!(out.lines().filter(|l| *l == size).count(), n, "{out}");
         assert_eq!(out.lines().filter(|l| *l == "empty rank").count(), n - 1);
         let mut values: Vec<_> = out
