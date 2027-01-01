@@ -91,10 +91,12 @@ pub trait RiemannFlux: Send + Sync {
     /// (owner sits on the `+` side of the interface, so the upwind ordering
     /// flips and the outward normal negates the result).
     ///
-    /// A mesh with rotated/unstructured faces must override this with a true
-    /// normal-frame solver (rotate momentum into the face frame, solve 1-D, rotate
-    /// back). That is post-M1; the `debug_assert` in [`axis_and_sign`] guards
-    /// against silently feeding a non-axis-aligned normal to this fallback.
+    /// A mesh with rotated/unstructured faces needs a true normal-frame solver
+    /// (rotate momentum into the face frame, solve 1-D, rotate back): wrap the
+    /// scheme in [`RotatedFlux`].
+    ///
+    /// # Panics
+    /// In every build, if `normal` is not axis-aligned.
     fn flux_normal(
         &self,
         owner: &ConsVar,
@@ -115,18 +117,42 @@ pub trait RiemannFlux: Send + Sync {
     }
 }
 
-/// Recover the dominant axis (0=x, 1=y, 2=z) and its sign (`+1`/`-1`) from a
-/// face normal. For an axis-aligned mesh exactly one component is nonzero.
+/// A face normal that is oblique, zero or not a number, where an axis-aligned one is needed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ObliqueNormal(pub [f64; 3]);
+
+impl std::fmt::Display for ObliqueNormal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "an unrotated flux needs an axis-aligned face normal, got {:?}; \
+             wrap the scheme in RotatedFlux for oblique faces",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for ObliqueNormal {}
+
+/// [`try_axis_and_sign`] for a normal that must be axis-aligned.
+///
+/// # Panics
+/// In every build, if `n` is not axis-aligned.
 #[inline]
 pub fn axis_and_sign(n: &[f64; 3]) -> (usize, f64) {
-    debug_assert!(
-        {
-            let (a, b, c) = (n[0].abs(), n[1].abs(), n[2].abs());
-            let max = a.max(b).max(c);
-            max > 0.0 && (a + b + c - max) <= 1e-9 * max
-        },
-        "flux_normal default handles axis-aligned normals only; got {n:?}"
-    );
+    try_axis_and_sign(n).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Recover the axis (0=x, 1=y, 2=z) and its sign (`+1`/`-1`) from an axis-aligned face
+/// normal: the other two components together are at most `1e-9` of the largest.
+#[inline]
+pub fn try_axis_and_sign(n: &[f64; 3]) -> Result<(usize, f64), ObliqueNormal> {
+    let (a, b, c) = (n[0].abs(), n[1].abs(), n[2].abs());
+    let max = a.max(b).max(c);
+    let aligned = max > 0.0 && (a + b + c - max) <= 1e-9 * max;
+    if !aligned {
+        return Err(ObliqueNormal(*n));
+    }
     let mut dir = 0;
     let mut maxabs = n[0].abs();
     if n[1].abs() > maxabs {
@@ -136,7 +162,7 @@ pub fn axis_and_sign(n: &[f64; 3]) -> (usize, f64) {
     if n[2].abs() > maxabs {
         dir = 2;
     }
-    (dir, if n[dir] >= 0.0 { 1.0 } else { -1.0 })
+    Ok((dir, if n[dir] >= 0.0 { 1.0 } else { -1.0 }))
 }
 
 // ─── FluxScheme: monomorphizable companion to RiemannFlux ────────────────────
@@ -649,6 +675,35 @@ mod tests {
     use super::*;
     use field_efvm_eos::IdealGas;
     use field_efvm_state::PrimVar;
+
+    #[test]
+    fn only_an_axis_aligned_normal_has_an_axis() {
+        for axis in 0..3 {
+            for sign in [1.0, -1.0] {
+                // Not normalised, and with a tilt from rounding.
+                for (length, tilt) in [(1.0, 0.0), (1.0, 4e-10), (2.5, 1e-15)] {
+                    let mut n = [tilt * length; 3];
+                    n[axis] = sign * length;
+                    assert_eq!(try_axis_and_sign(&n), Ok((axis, sign)), "{n:?}");
+                    assert_eq!(axis_and_sign(&n), (axis, sign));
+                }
+            }
+        }
+        let nan = f64::NAN;
+        for n in [[0.6, 0.8, 0.0], [1.0, 1e-6, 0.0], [0.0, -1e-6, 1.0], [0.0; 3], [nan, 1.0, 0.0], [nan; 3]] {
+            assert!(try_axis_and_sign(&n).is_err(), "{n:?}");
+        }
+    }
+
+    /// The release build refuses the face as well; the message is that of the check in
+    /// every build.
+    #[test]
+    #[should_panic(expected = "got [0.6, 0.8, 0.0]; wrap the scheme in RotatedFlux")]
+    fn an_unrotated_flux_refuses_an_oblique_face() {
+        let eos = IdealGas::air();
+        let u = eos.prim_to_cons(&PrimVar::new(1.0, 30.0, 0.0, 0.0, 1e5, 348.4));
+        Rusanov.flux_normal(&u, &u, &eos, [0.6, 0.8, 0.0]);
+    }
 
     #[test]
     fn flux_normal_matches_directional_flux() {

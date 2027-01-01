@@ -187,9 +187,8 @@ impl<M: AxisymmetricMetrics> Plugin for AxisymStatePlugin<M> {
 ///
 /// `field_efvm_solver::FluxPlugin` / `MusclPlugin` would serve, except that they build
 /// their `Arc<dyn RiemannFlux>` internally and expose no way to wrap it — and an
-/// unwrapped scheme panics (in debug) or silently mis-fluxes (in release) on the
-/// sheared grid's non-axis-aligned faces. The systems scheduled here are
-/// `field_efvm_solver`'s own, unchanged.
+/// unwrapped scheme panics on the sheared grid's non-axis-aligned faces. The systems
+/// scheduled here are `field_efvm_solver`'s own, unchanged.
 pub struct AxisymFluxPlugin<M: CartesianMesh> {
     flux: Arc<dyn RiemannFlux>,
     muscl: Option<SlopeLimiter>,
