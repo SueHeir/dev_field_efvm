@@ -259,16 +259,44 @@ fn sample_trilinear_from<M: StructuredMesh>(
     point: Vec3,
     cell: impl Fn([usize; 3]) -> usize,
 ) -> Option<PrimVar> {
-    let (lo, t) = mesh.locate(point)?;
     let mut acc = [0.0f64; 6];
     let mut total_w = 0.0f64;
+    for_each_sampled_cell(mesh, state, mask, point, cell, |_, u, w| {
+        let p = eos.cons_to_prim(u);
+        acc[0] += w * p.rho;
+        acc[1] += w * p.u;
+        acc[2] += w * p.v;
+        acc[3] += w * p.w;
+        acc[4] += w * p.p;
+        acc[5] += w * p.t;
+        total_w += w;
+    })?;
+    if total_w < 1e-12 {
+        return None;
+    }
+    let inv = 1.0 / total_w;
+    Some(PrimVar::new(acc[0] * inv, acc[1] * inv, acc[2] * inv, acc[3] * inv, acc[4] * inv, acc[5] * inv))
+}
+
+/// Calls `f` with the raw index, state and weight of each usable cell that
+/// [`sample_trilinear_from`] takes for `point`. `None` if the point is off-rank.
+fn for_each_sampled_cell<M: StructuredMesh>(
+    mesh: &M,
+    state: &CfdState,
+    mask: &SolidMask,
+    point: Vec3,
+    cell: impl Fn([usize; 3]) -> usize,
+    mut f: impl FnMut([usize; 3], &ConsVar, f64),
+) -> Option<()> {
+    let (lo, t) = mesh.locate(point)?;
     for di in 0..2 {
         let wx = if di == 0 { 1.0 - t[0] } else { t[0] };
         for dj in 0..2 {
             let wy = if dj == 0 { 1.0 - t[1] } else { t[1] };
             for dk in 0..2 {
                 let wz = if dk == 0 { 1.0 - t[2] } else { t[2] };
-                let c = cell([lo[0] + di, lo[1] + dj, lo[2] + dk]);
+                let ijk = [lo[0] + di, lo[1] + dj, lo[2] + dk];
+                let c = cell(ijk);
                 if mask.solid[c] {
                     continue;
                 }
@@ -278,23 +306,93 @@ fn sample_trilinear_from<M: StructuredMesh>(
                 if !u.rho.is_finite() || u.rho <= 0.0 {
                     continue;
                 }
-                let w = wx * wy * wz;
-                let p = eos.cons_to_prim(u);
-                acc[0] += w * p.rho;
-                acc[1] += w * p.u;
-                acc[2] += w * p.v;
-                acc[3] += w * p.w;
-                acc[4] += w * p.p;
-                acc[5] += w * p.t;
-                total_w += w;
+                f(ijk, u, wx * wy * wz);
             }
         }
     }
-    if total_w < 1e-12 {
-        return None;
+    Some(())
+}
+
+/// Width of the raw cell `r` on `axis`, also in the ghost layers.
+fn raw_width<M: StructuredMesh>(mesh: &M, axis: usize, r: usize) -> f64 {
+    let centre = |r: usize| {
+        let mut ijk = [mesh.n_ghost(); 3];
+        ijk[axis] = r;
+        mesh.cell_centroid(mesh.idx_raw(ijk[0], ijk[1], ijk[2]))[axis]
+    };
+    let (first, last) = (mesh.n_ghost(), mesh.n_ghost() + mesh.dims()[axis] - 1);
+    // Cells touch, so two widths give twice the distance of their centres.
+    let mut at = r.clamp(first, last);
+    let mut width = mesh.spacing(axis, at - first);
+    while at != r {
+        let next = if r > at { at + 1 } else { at - 1 };
+        width = 2.0 * (centre(next) - centre(at)).abs() - width;
+        at = next;
     }
-    let inv = 1.0 / total_w;
-    Some(PrimVar::new(acc[0] * inv, acc[1] * inv, acc[2] * inv, acc[3] * inv, acc[4] * inv, acc[5] * inv))
+    width
+}
+
+/// Moves the velocity along the wall of `image`, the gas that [`sample_trilinear`] found at
+/// the image point of `info`, to the distance of the image point from the wall.
+///
+/// Sampling drops solid cells. Where the solid cell is narrower than the gas cells, the image
+/// point lies between the wall and the first gas centre, and the sample belongs to that
+/// centre, which is too far out: the friction would be too large, by 13 % for widths in the
+/// ratio 1.3. The velocity is linear between the wall and the sample, so it is scaled by the
+/// ratio of the distances, but never by more than the ratio of the cell widths. A uniform grid
+/// therefore keeps its sample bit for bit, and so does a wall whose solid cells are wider.
+///
+/// An [`SolidWallThermal::Adiabatic`] wall keeps its sample too: its friction does not come from
+/// the mirror.
+///
+/// The velocity normal to the wall stays, because the mirror must cancel the one of the gas
+/// cell, or mass would pass the wall.
+pub(crate) fn image_at_wall_distance<M: StructuredMesh>(
+    mesh: &M,
+    state: &CfdState,
+    mask: &SolidMask,
+    info: &IbmGhostInfo,
+    wall_thermal: &SolidWallThermal,
+    image: &mut PrimVar,
+) {
+    if matches!(wall_thermal, SolidWallThermal::Adiabatic) {
+        return;
+    }
+    let Some((lo, t)) = mesh.locate(info.cell_center) else { return };
+    let dot = |a: Vec3, b: Vec3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let n = info.normal;
+    let width = |ijk: [usize; 3]| -> f64 {
+        (0..3).map(|a| n[a].abs() * raw_width(mesh, a, ijk[a])).sum()
+    };
+    let (mut total, mut centre, mut width_gas) = (0.0, 0.0, 0.0);
+    let index = |[i, j, k]: [usize; 3]| mesh.idx_raw(i, j, k);
+    for_each_sampled_cell(mesh, state, mask, info.image_point, index, |ijk, _, w| {
+        let x = mesh.cell_centroid(index(ijk));
+        let from_image = [0, 1, 2].map(|a| x[a] - info.image_point[a]);
+        total += w;
+        centre += w * dot(from_image, n);
+        width_gas += w * width(ijk);
+    });
+    if !(total >= 1e-12) {
+        return;
+    }
+    let to_image = [0, 1, 2].map(|a| 0.5 * (info.image_point[a] - info.cell_center[a]));
+    let distance = dot(to_image, n);
+    let sampled = distance + centre / total;
+    if !(distance > 0.0 && sampled > distance) {
+        return;
+    }
+    let own = [0, 1, 2].map(|a| lo[a] + usize::from(t[a] > 0.5));
+    let scale = (distance / sampled).max(width(own) * total / width_gas);
+    // The widths of a uniform grid differ by round-off.
+    if scale > 1.0 - 1e-9 {
+        return;
+    }
+    let uw = info.wall_velocity;
+    let slip = [image.u - uw[0], image.v - uw[1], image.w - uw[2]];
+    let normal = dot(slip, n);
+    let moved = [0, 1, 2].map(|a| uw[a] + normal * n[a] + scale * (slip[a] - normal * n[a]));
+    [image.u, image.v, image.w] = moved;
 }
 
 // ─── Systems ─────────────────────────────────────────────────────────────────
@@ -600,8 +698,14 @@ fn apply_ibm_ghost_bc<M: StructuredMesh>(
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     for (idx, info) in &ghosts.cells {
-        let Some(image) = sample_trilinear(&*mesh, &state, &mask, eos, info.image_point)
-            .or_else(|| sample_ghost_fallback(&*mesh, &state, &mask, eos, info))
+        let sample = sample_trilinear(&*mesh, &state, &mask, eos, info.image_point).map(|mut p| {
+            if wall_velocity_bc == SolidWallVelocity::NoSlip {
+                image_at_wall_distance(&*mesh, &state, &mask, info, wall_thermal, &mut p);
+            }
+            p
+        });
+        let Some(image) =
+            sample.or_else(|| sample_ghost_fallback(&*mesh, &state, &mask, eos, info))
         else {
             continue;
         };
