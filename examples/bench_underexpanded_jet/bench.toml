@@ -11,16 +11,16 @@ col2 = '''empirical correlation (Ashkenas & Sherman 1966 Eq. 1 & Mach disk; Cris
 col3 = '''full (16-case uniform + p4est AMR sweep)'''
 evidence = "transcript"
 transcript_note = "Transcribed from examples/bench_underexpanded_jet/README.md and out/json/*.json. The verdict and the counts of gates are read from the committed results; the other numbers are transcribed."
-result = '''**{verdict} ({g.pass} PASS, {g.fail} FAIL, {g.na} N/A, {g.withheld} WITHHELD)** — uniform arm passes standoff & self-convergence at p0/pa=15/100/1000 (5000 n4 wall_cap); p4est AMR passes at 15 (0.68%) & 100 (0.97%) and loses positivity at 1000 & 5000.'''
+result = '''**{verdict} ({g.pass} PASS, {g.fail} FAIL, {g.na} N/A, {g.withheld} WITHHELD)** — uniform arm passes standoff & self-convergence at p0/pa=15/100/1000 (5000 n4 wall_cap); p4est AMR passes at 15 (0.80%), 100 (0.45%) & 1000 (3.16%) and fails at 5000 (5.84%, both runs wall_cap).'''
 
 [row.verdict]
 pass = "PASS"
 declared = "FAIL recorded"
-withheld = 2
+withheld = 0
 ungraded = 2
 
 [row.misses]
-g = ["p0/pa = 5000 standoff", "p0/pa = 5000 self-convergence", "p0/pa = 5000 mach-decay"]
+g = ["p0/pa = 5000 standoff", "p0/pa = 5000 self-convergence", "p0/pa = 5000 mach-decay", "p0/pa = 5000 amr-vs-uniform"]
 
 [row.gates.g]
 file = "out/report.md"

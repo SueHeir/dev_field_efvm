@@ -26,10 +26,10 @@ formal order across a coarse/fine refinement seam, and until this benchmark the
 repo had no evidence either way.
 
 **Answer, in one line:** on a smooth feature crossing one planar 2:1 seam normal
-to the flow, MUSCL-MC converges at a fitted **L1 order 1.942** against a design
+to the flow, MUSCL-MC converges at a fitted **L1 order 1.934** against a design
 order of 2, versus **1.867** and **1.904** for the two uniform-mesh controls —
 the seam costs no measurable order. The local L∞ at the seam, measured with the
-feature sitting on it, tells the same story (1.563 at the interface vs 1.535 /
+feature sitting on it, tells the same story (1.556 at the interface vs 1.535 /
 1.635 uniform).
 
 ---
@@ -436,6 +436,25 @@ its own `bench.toml`, so the committed row was the **pre-contract** row again �
 plain `FAIL (3 of 6 gated ladders in band)`. `tools/registry.py check` caught
 exactly that and nothing else. See [§7](#how-this-benchmark-reaches-examplesvalidationmd).
 
+### 4.0b New records: real distances beside the seam
+
+On 2027-01-01 the slopes and face points beside a 2:1 seam changed: they now use the real
+distances to the neighbours. The eight `interface` cases with MUSCL were repeated, and all others
+with them. The other 34 cases are unchanged in every field. The verdicts and the declared failing
+set are the same. The old record is `out/before_seam_fix/results.json`; the old solver of that day
+still reproduced it (only the last digits of the fitted orders differ). The comparisons in §4.0 above
+were made with the old slopes. In this flow, which changes only normal to the seam, the change
+is small: up to 1.3 % of the L1 error.
+
+<!-- seam-fix table -->
+| `interface` | slopes | L1 (n=64) | L1 (n=128) | L1 (n=256) | L1 (n=512) | fitted order | verdict | seam L∞ order |
+|---|---|---:|---:|---:|---:|---:|---|---:|
+| `muscl_mc` | old | 3.1261e-03 | 7.2891e-04 | 1.9684e-04 | 5.4452e-05 | 1.942 | PASS in [1.80, 2.30] | 1.563 |
+| `muscl_mc` | new | 3.0881e-03 | 7.1923e-04 | 1.9670e-04 | 5.4538e-05 | 1.934 | PASS in [1.80, 2.30] | 1.556 |
+| `muscl_minmod` | old | 8.8884e-03 | 3.2185e-03 | 1.0322e-03 | 3.5090e-04 | 1.563 | reported | 1.225 |
+| `muscl_minmod` | new | 8.8297e-03 | 3.1805e-03 | 1.0262e-03 | 3.5172e-04 | 1.558 | reported | 1.212 |
+<!-- end seam-fix table -->
+
 ### 4.1 Gated ladders — mesh-average L1 of density at `t = t_final`
 
 | scheme | config | L1 (n=64) | L1 (n=128) | L1 (n=256) | L1 (n=512) | fitted order | finest pair | design | band | verdict |
@@ -445,15 +464,15 @@ exactly that and nothing else. See [§7](#how-this-benchmark-reaches-examplesval
 | `first_order` | `interface` | 2.4369e-02 | 1.8086e-02 | 1.2036e-02 | 7.2684e-03 | **0.582** | 0.728 | 1 | [0.8, 1.25] | **FAIL** |
 | `muscl_minmod` | `uniform_fine` | 4.7406e-03 | 1.4950e-03 | 5.3539e-04 | 1.5154e-04 | **1.638** | 1.821 | — | — | reported |
 | `muscl_minmod` | `uniform_coarse` | 1.1842e-02 | 4.7406e-03 | 1.4950e-03 | 5.3539e-04 | **1.507** | 1.481 | — | — | reported |
-| `muscl_minmod` | `interface` | 8.8884e-03 | 3.2185e-03 | 1.0322e-03 | 3.5090e-04 | **1.563** | 1.557 | — | — | reported |
+| `muscl_minmod` | `interface` | 8.8297e-03 | 3.1805e-03 | 1.0262e-03 | 3.5172e-04 | **1.558** | 1.545 | — | — | reported |
 | `muscl_mc` | `uniform_fine` | 1.1375e-03 | 2.9709e-04 | 8.4679e-05 | 2.3112e-05 | **1.867** | 1.873 | 2 | [1.8, 2.3] | **PASS** |
 | `muscl_mc` | `uniform_coarse` | 4.4046e-03 | 1.1375e-03 | 2.9709e-04 | 8.4679e-05 | **1.904** | 1.811 | 2 | [1.8, 2.3] | **PASS** |
-| `muscl_mc` | `interface` | 3.1261e-03 | 7.2891e-04 | 1.9684e-04 | 5.4452e-05 | **1.942** | 1.854 | 2 | [1.8, 2.3] | **PASS** |
+| `muscl_mc` | `interface` | 3.0881e-03 | 7.1923e-04 | 1.9670e-04 | 5.4538e-05 | **1.934** | 1.851 | 2 | [1.8, 2.3] | **PASS** |
 
 ![convergence](plots/convergence.png)
 
 **The answer to the goal's question is yes.** `muscl_mc` / `interface` fits
-**1.942** against a design order of 2, inside the band declared in advance, and
+**1.934** against a design order of 2, inside the band declared in advance, and
 is **not below** either uniform control (1.867, 1.904). Its L1 is bracketed by
 the two controls at every rung (e.g. at n=512: 2.31e-5 fine < 5.45e-5 interface
 < 8.47e-5 coarse), exactly as a mesh that is half fine and half coarse should be.
@@ -472,16 +491,16 @@ L∞ over `|x - 0.5| < 2` coarse cells at `t = t_final/2`, pulse centre on the s
 | `first_order` | `interface` | 1.0003e-01 | 6.7736e-02 | 4.0938e-02 | 2.2711e-02 | **0.714** |
 | `muscl_minmod` | `uniform_fine` | 3.0873e-02 | 1.3930e-02 | 6.0182e-03 | 2.5015e-03 | 1.209 |
 | `muscl_minmod` | `uniform_coarse` | 6.2231e-02 | 3.0873e-02 | 1.3930e-02 | 6.0182e-03 | 1.126 |
-| `muscl_minmod` | `interface` | 3.2251e-02 | 1.4419e-02 | 6.1407e-03 | 2.5268e-03 | **1.225** |
+| `muscl_minmod` | `interface` | 3.1103e-02 | 1.3982e-02 | 6.0295e-03 | 2.5010e-03 | **1.212** |
 | `muscl_mc` | `uniform_fine` | 8.4267e-03 | 2.6416e-03 | 9.0904e-04 | 3.4662e-04 | 1.535 |
 | `muscl_mc` | `uniform_coarse` | 2.6978e-02 | 8.4267e-03 | 2.6416e-03 | 9.0904e-04 | 1.635 |
-| `muscl_mc` | `interface` | 8.6717e-03 | 2.6377e-03 | 9.0136e-04 | 3.3490e-04 | **1.563** |
+| `muscl_mc` | `interface` | 8.3663e-03 | 2.5653e-03 | 8.8166e-04 | 3.2796e-04 | **1.556** |
 
 ![seam local order](plots/seam_local_order.png)
 
 Reading this against the rule declared in §3: for `muscl_mc` the interface value
-**1.563** sits *between* the two uniform controls (1.535, 1.635) and its L∞
-values agree with `uniform_fine`'s to ~3 % at every rung. There is **no
+**1.556** sits *between* the two uniform controls (1.535, 1.635) and its L∞
+values agree with `uniform_fine`'s to ~5 % at every rung. There is **no
 seam-localised degradation**: whatever makes this number ≈1.55 instead of 2.0 is
 shared by the uniform meshes, i.e. it is a property of taking an L∞ at a smooth
 extremum under a TVD limiter, not a property of the seam. The honest statement
@@ -834,7 +853,7 @@ The generated row reads, verbatim (produced by `tools/registry.py index` on
 > [`expected_failures.txt`](expected_failures.txt), so the recorded result
 > REPRODUCED. **Exit 0 from this gate means reproduced, never passed**; a declared
 > failure that silently repairs, or a new one that appears, turns this row red by
-> itself. **The claim under test PASSES**: `muscl_mc` fits L1 order 1.942 across
+> itself. **The claim under test PASSES**: `muscl_mc` fits L1 order 1.934 across
 > the 2:1 seam against band [1.8, 2.3] (design order 2), versus 1.867 and 1.904
 > on the two uniform-mesh controls, so the seam costs no measurable order. **The
 > FAIL is the `first_order` CONTROL**, which misses [0.8, 1.25] in all three
