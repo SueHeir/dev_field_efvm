@@ -737,14 +737,17 @@ impl IbmBudget {
 }
 
 /// Internal per-step bookkeeping for mask transitions and fallback states.
-#[derive(Debug, Clone)]
 struct MovingMaskState {
     initialized: bool,
     ambient_fallback: ConsVar,
     stagnant_fallback: ConsVar,
     policy: FreshCellPolicy,
     wall_thermal: SolidWallThermal,
-    gas: IdealGas,
+    /// The gas of the run, for the relations at a nozzle exit. `None` if it is not calorically
+    /// perfect; then there is no nozzle.
+    gas: Option<IdealGas>,
+    /// The gas of the run as the viscous operator sees it, if there is no [`IdealGas`].
+    eos: Option<Arc<dyn Eos>>,
     n_markers: usize,
     axisymmetric: bool,
     prev_solid: Vec<bool>,
@@ -1142,12 +1145,10 @@ fn write_nozzle_ghost_states(
     bodies: &MovingBodies,
     nozzles: &MovingNozzles,
     eos: &dyn Eos,
-    gas: Option<&IdealGas>,
+    gas: &IdealGas,
 ) {
     // Moving nozzle exit ghost cells.
     if !noz_cells.cells.is_empty() {
-        let default_gas = IdealGas::air();
-        let gas_ref = gas.unwrap_or(&default_gas);
         for &(idx, info) in &noz_cells.cells {
             if info.area_fraction < 1.0 {
                 continue;
@@ -1156,7 +1157,7 @@ fn write_nozzle_ghost_states(
             if let Some(body) = bodies.0.iter().find(|b| b.id == info.body_id) {
                 let v_noz = noz.world_velocity(&body.pose);
                 let n_world = noz.world_normal(&body.pose);
-                state.u[idx] = noz.spec.world_cons(gas_ref, eos, v_noz, n_world);
+                state.u[idx] = noz.spec.world_cons(gas, eos, v_noz, n_world);
             }
         }
     }
@@ -1318,6 +1319,31 @@ fn peer_face_cells<M: StructuredMesh>(mesh: &M, comm: &dyn CommBackend) -> Vec<[
 }
 
 // ─── Scheduled systems ───────────────────────────────────────────────────────
+
+/// `PostSetup` and `Setup`: take the gas of the run, also if it was replaced since.
+///
+/// The solver refuses an [`IdealGas`] that is another gas than the [`EosResource`]. Without one,
+/// a calorically perfect [`EosResource`] gives the two constants.
+///
+/// # Panics
+/// On every rank, if there is a nozzle and the gas is not calorically perfect.
+fn read_gas(
+    gas: Option<Res<IdealGas>>,
+    eos: Res<EosResource>,
+    nozzles: Res<MovingNozzles>,
+    mut mstate: ResMut<MovingMaskState>,
+) {
+    mstate.gas = gas.as_deref().copied().or_else(|| {
+        let perfect = eos.0.is_calorically_perfect();
+        perfect.then(|| IdealGas { gamma: eos.0.gamma(300.0), r_gas: eos.0.r_gas() })
+    });
+    mstate.eos = Some(eos.0.clone());
+    assert!(
+        mstate.gas.is_some() || nozzles.0.is_empty(),
+        "a MovingNozzle needs a calorically perfect gas, such as IdealGas: the state at its exit \
+         follows from relations for constant specific heats"
+    );
+}
 
 /// `PostSetup` (one-shot, phase 1): advance bodies to `t = 0`, initialize
 /// `SolidMask`, and halo-exchange the initial mask and state across ranks.
@@ -1721,7 +1747,7 @@ fn apply_moving_nozzles_and_halo_system<M: StructuredMesh>(
     noz_cells: Res<MovingNozzleCells>,
     mstate: Res<MovingMaskState>,
 ) {
-    {
+    if let Some(gas) = &mstate.gas {
         let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
         write_nozzle_ghost_states(
             &mut state,
@@ -1729,7 +1755,7 @@ fn apply_moving_nozzles_and_halo_system<M: StructuredMesh>(
             &bodies,
             &nozzles,
             &*eos.0,
-            Some(&mstate.gas),
+            gas,
         );
     }
     halo_exchange_forward_all(mesh.halo_plan(), &reg, &*comm.0);
@@ -1764,9 +1790,9 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
 ) {
     noz_cells.substep_nozzle_rate = ConsVar::ZERO;
     noz_cells.substep_wall_rate = ConsVar::ZERO;
-    if nozzles.0.is_empty() {
+    let (false, Some(nozzle_gas)) = (nozzles.0.is_empty(), &mstate.gas) else {
         return;
-    }
+    };
 
     let sealed = reg.get::<SealedBodyWalls>();
     let mask = reg.expect::<SolidMask>("SolidMask not registered");
@@ -1851,12 +1877,12 @@ fn apply_subcell_nozzle_flux_system<M: StructuredMesh>(
         let fn_noz = noz.map_or(ConsVar::ZERO, |noz| {
             let v_noz = noz.world_velocity(&body.pose);
             let n_noz = noz.world_normal(&body.pose);
-            let limit = noz.spec.highest_outside_pressure(&mstate.gas);
+            let limit = noz.spec.highest_outside_pressure(nozzle_gas);
             if near.p / limit > above.0 {
-                let speed = noz.spec.evaluate(&mstate.gas).3;
+                let speed = noz.spec.evaluate(nozzle_gas).3;
                 above = (near.p / limit, 2.0 * noz.exit_radius / speed);
             }
-            let exit = noz.spec.world_cons_against(&mstate.gas, eos_ref, v_noz, n_noz, near.p);
+            let exit = noz.spec.world_cons_against(nozzle_gas, eos_ref, v_noz, n_noz, near.p);
             let (axis, sign) = axis_and_sign(&nhat);
             physical_flux(&exit, eos_ref, axis) * sign
         });
@@ -2040,7 +2066,12 @@ fn accumulate_viscous_budget_system<M: StructuredMesh>(
     let state = reg.expect::<CfdState>("CfdState not registered");
     let pr = prandtl.as_deref().copied().unwrap_or_default();
     let st = &mstate.wall_thermal;
-    let cells = viscous_cell_states_pr(&*mesh, &state.u, Some(&mask), &mstate.gas, visc, pr);
+    let gas: &dyn Eos = match (&mstate.gas, mstate.eos.as_deref()) {
+        (Some(gas), _) => gas,
+        (None, Some(eos)) => eos,
+        (None, None) => return,
+    };
+    let cells = viscous_cell_states_pr(&*mesh, &state.u, Some(&mask), gas, visc, pr);
 
     mesh.for_each_face(&mut |f| {
         let owner_solid = mask.solid[f.owner];
@@ -2232,6 +2263,9 @@ fn moving_marker_force_system<M: StructuredMesh>(
 /// reconstruction and ghost/nozzle mirroring run before slope computation in
 /// `PreFlux`.
 ///
+/// Nozzles blow the gas of the run, which must then be calorically perfect; the plugin panics
+/// at setup if it is not. Bodies without a nozzle take any gas.
+///
 /// A run on several ranks panics on all of them, at setup or at the step where the
 /// motion first needs it, if a wall cell's image point lies past its rank's halo (see
 /// [`GhostCellIbmPluginFor`](crate::GhostCellIbmPluginFor)).
@@ -2331,7 +2365,8 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
             stagnant_fallback: stagnant,
             policy: self.policy,
             wall_thermal: self.wall_thermal.clone(),
-            gas: IdealGas::air(),
+            gas: None,
+            eos: None,
             n_markers: self.n_markers,
             axisymmetric: self.axisymmetric,
             prev_solid: Vec::new(),
@@ -2339,6 +2374,7 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
             step_fresh: Vec::new(),
         });
 
+        app.add_setup_system(read_gas, ScheduleSetupSet::PostSetup);
         app.add_setup_system(init_moving_mask_system::<M>, ScheduleSetupSet::PostSetup);
         app.add_setup_system(
             init_moving_ghosts_budget_system::<M>,
@@ -2357,6 +2393,7 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
             rebuild_moving_markers_system::<M>,
             ScheduleSetupSet::PostSetup,
         );
+        app.add_update_system(read_gas, MeshScheduleSet::Setup);
         app.add_update_system(advance_moving_bodies_setup::<M>, MeshScheduleSet::Setup);
         app.add_update_system(fill_seam_mask::<M>, MeshScheduleSet::Setup);
         // Once for the fresh-cell reconstruction, and again so that the mirror samples
