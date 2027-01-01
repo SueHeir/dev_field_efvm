@@ -502,7 +502,6 @@ fn main() {
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(solver_cfg));
-    // IBM before flux plugin so apply_ibm_ghost_bc runs before MUSCL slopes in PreFlux.
     match args.wall.as_str() {
         "isothermal" => {
             app.add_plugins(IsothermalGhostCellIbmPlugin::new(T_WALL));

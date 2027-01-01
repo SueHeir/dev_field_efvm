@@ -721,10 +721,6 @@ fn main() {
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(solver_cfg))
-        // IBM before the flux plugin: `apply_ibm_ghost_bc` and (for MUSCL)
-        // `compute_slopes_system` both live in `PreFlux` and run in registration
-        // order, so the wall mirror must be installed first or the slopes would be
-        // built from stale ghost states.
         // The flow is inviscid, so the wall lets the gas slip.
         .add_plugins(GhostCellIbmPluginFor::<UniformMesh>::new().with_slip())
         .add_plugins(CylinderIbmPlugin::new(cyl, freestream));

@@ -48,8 +48,8 @@
 //! halo-exchanged state), `rhs` (`#[zero]` flux-divergence accumulator), and
 //! `u0` (Runge–Kutta stage backup). Each step flows through:
 //! `Setup` (CFL) -> `Halo` (owner->ghost exchange of `u`) -> `Boundary`
-//! (physical ghost cells) -> `PreFlux` (zero `rhs`, MUSCL limited slopes) ->
-//! `Flux` (inviscid Riemann flux + optional viscous/conductive flux) ->
+//! (physical ghost cells) -> `PreFlux` (zero `rhs`, cells of immersed walls) ->
+//! `Flux` (MUSCL limited slopes, inviscid Riemann flux, optional viscous/conductive flux) ->
 //! `Update` (Forward Euler or SSP-RK3) -> `Output` (primitive conversion).
 //!
 //! # References

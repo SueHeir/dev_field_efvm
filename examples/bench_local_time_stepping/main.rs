@@ -472,8 +472,7 @@ fn measure_wedge(
 // ─── Case 2: Billig bow-shock standoff on a cylinder ─────────────────────────
 
 /// The carbuncle bench's forebody-only hypersonic cylinder, with the ghost-cell
-/// IBM. Plugin order follows that bench's note: the IBM plugins register before
-/// the flux plugin so the slope pass sees fresh mirrored solid states.
+/// IBM.
 fn build_billig(
     n: usize,
     mach: f64,

@@ -652,8 +652,8 @@ pub fn scan_face_positivity<M: CartesianMesh>(
     None
 }
 
-/// `PreFlux`: the generalised slope pass. Fills [`ReconScratch`] with the cached
-/// primitives, the limited slopes in the configured basis, and the per-cell clip
+/// `Flux`, before [`recon_flux_system`]: the generalised slope pass. Fills [`ReconScratch`]
+/// with the cached primitives, the limited slopes in the configured basis, and the per-cell clip
 /// scale.
 pub fn compute_recon_slopes_system<M: CartesianMesh>(
     mesh: Res<M>,
@@ -756,8 +756,8 @@ pub fn recon_flux_system<M: CartesianMesh>(
     let mask = reg.get::<SolidMask>();
     let mask = mask.as_deref();
 
-    // A body plugin added after the flux fills wall cells and uncovers gas cells after the
-    // slope pass has cached the primitives.
+    // An app that adds the slope pass by hand may write wall cells and uncover gas cells after
+    // the slope pass has cached the primitives.
     if mask.is_some() && vars != ReconstructVars::Conserved {
         for (prim, u) in sc.prim.iter_mut().zip(&state.u) {
             *prim = eos.cons_to_prim(u);

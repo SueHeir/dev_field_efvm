@@ -347,9 +347,9 @@ fn neighbor_mean(idx: &[usize], u: &[ConsVar]) -> Option<ConsVar> {
     Some(s * (1.0 / idx.len() as f64))
 }
 
-/// `PreFlux` (after boundary ghosts are filled): limited central-difference
-/// slopes per owned cell, in conserved variables. An axis with no neighbour on
-/// one side has zero slope. [`muscl_flux_system`] fills the ghost slopes.
+/// `Flux`, before [`muscl_flux_system`] and after every boundary ghost and wall cell is
+/// written: limited central-difference slopes per owned cell, in conserved variables. An axis
+/// with no neighbour on one side has zero slope. [`muscl_flux_system`] fills the ghost slopes.
 pub fn compute_slopes_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -450,8 +450,8 @@ pub(crate) fn other_face_point<M: FvMesh>(mesh: &M, face: &Face, cc: Vec3) -> Ve
 /// `Flux`: the **MUSCL** inviscid sweep, the same two-sided scatter as
 /// [`flux_system`] with face states from [`muscl_face_states`].
 ///
-/// Exchanges the slopes first, after every `PreFlux` system that limits them, so
-/// both ranks at a seam compute the same flux.
+/// Exchanges the slopes first, after every system that limits them, so both ranks at a seam
+/// compute the same flux.
 pub fn muscl_flux_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -2333,9 +2333,8 @@ impl<M: FvMesh> Plugin for FluxPlugin<M> {
 
 /// Alternative to [`FluxPlugin`]: 2nd-order **MUSCL** reconstruction. Registers
 /// the slope buffer ([`MusclSlopes`]), the slope [`SlopeLimiter`], the limited
-/// slope pass (`PreFlux`, after the boundary ghosts are filled), and the
-/// reconstructing flux (`Flux`). Generic over the [`CartesianMesh`], so the same
-/// plugin serves the uniform grid and the p4est forest. Use *instead of*
+/// slope pass, and the reconstructing flux, both in `Flux`. Generic over the
+/// [`CartesianMesh`], so the same plugin serves the uniform grid and the p4est forest. Use *instead of*
 /// [`FluxPlugin`]. The limiter defaults to [`SlopeLimiter::Minmod`]; select
 /// another with [`with_limiter`](MusclPlugin::with_limiter).
 pub struct MusclPlugin<M: CartesianMesh> {
