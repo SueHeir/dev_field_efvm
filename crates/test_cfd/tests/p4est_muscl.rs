@@ -3,10 +3,11 @@
 //! repeatedly crosses a coarse/fine interface — exactly where 1st-order Rusanov
 //! struggled. We assert (1) mass is conserved (closed box) with MUSCL, and
 //! (2) MUSCL is **less dissipative** than the 1st-order flux — it retains a
-//! higher peak pressure after the same number of steps.
+//! higher peak pressure after the same number of steps, and (3) a strong shock that crosses a
+//! seam does not disturb the gas ahead of it.
 //! Integration test (own process) for `MPI_Init`.
 //!
-//! Both `#[test]`s in this binary create p4est/MPI state (`ForestGrid::new` builds
+//! Every `#[test]` in this binary creates p4est/MPI state (`ForestGrid::new` builds
 //! a `p4est` over the process communicator; the `App` adds an `MpiCommBackend` and
 //! all-reduces the CFL `dt`), and libtest runs them concurrently. The production
 //! path only ever calls MPI from one thread per process, which is all
@@ -16,13 +17,14 @@
 //! defect, and the same fix, measured for the `field_efvm_solver` lib tests in
 //! `examples/VERIFICATION.md`.
 
-use field_efvm_boundary::{boundary_system, BoundaryRegistry, SlipWall};
+use field_efvm_boundary::{boundary_system, BoundaryPlugin, BoundaryRegistry, SlipWall};
 use field_efvm_eos::{Eos, EosResource, IdealGas};
 use field_efvm_riemann::Rusanov;
 use field_efvm_solver::{
     cfl_generic_system, compute_slopes_system, flux_system, halo_system, muscl_flux_system,
-    update_system, zero_rhs_system, EulerIntegrator, MusclSlopes, RiemannFluxResource, SlopeLimiter,
-    SolverConfig, SolverState, TimeIntegratorResource,
+    update_system, zero_rhs_system, CfdCorePlugin, EulerIntegrator, IdealGasPlugin,
+    IntegratorPlugin, MusclPlugin, MusclSlopes, RiemannFluxResource, SlopeLimiter, SolverConfig,
+    SolverState, TimeIntegratorResource,
 };
 use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
@@ -226,4 +228,94 @@ fn muscl_conserves_mass_and_is_less_dissipative_than_first_order() {
         peak_muscl > peak_fo * 1.001,
         "MUSCL should be less dissipative: peak {peak_muscl:.1} vs 1st-order {peak_fo:.1}",
     );
+}
+
+/// Least density and pressure in the gas at rest ahead of a Mach 3 shock that moves along `normal`
+/// over the seams of a refined band. Both are 1 in front of the shock.
+fn least_ahead_of_the_shock(normal: [f64; 2]) -> [f64; 2] {
+    let trees = 24;
+    let mut grid = ForestGrid::new(ForestLayout {
+        trees_x: trees,
+        trees_y: trees,
+        trees_z: 1,
+        xmin: 0.0,
+        xmax: 1.0,
+        ymin: 0.0,
+        ymax: 1.0,
+        zmin: 0.0,
+        zmax: 1.0 / trees as f64,
+        min_level: 0,
+    })
+    .expect("forest");
+    grid.refine(1, |x, _, _, _| (x - 0.5).abs() < 0.125);
+    let gas = IdealGas::air();
+    let squared = 9.0;
+    let (rho, p) = (2.4 * squared / (0.4 * squared + 2.0), 1.0 + 2.8 / 2.4 * (squared - 1.0));
+    let speed = 3.0 * 1.4f64.sqrt() * (1.0 - 1.0 / rho);
+    let start = if normal[1] == 0.0 { 0.2 } else { 0.45 };
+    let steps = 123;
+    let mut app = App::new();
+    app.add_plugins(CommPlugin).add_plugins(FieldRegistryPlugin).add_plugins(Mesh(
+        std::sync::Mutex::new(Some(ForestMesh::new(grid))),
+    ));
+    app.add_plugins(IdealGasPlugin)
+        .add_plugins(
+            MusclPlugin::<ForestMesh>::hllc().with_limiter(SlopeLimiter::MonotonizedCentral),
+        )
+        .add_plugins(BoundaryPlugin::<ForestMesh>::new(
+            BoundaryRegistry::default().with_axis(2, SlipWall),
+        ))
+        .add_plugins(IntegratorPlugin::rk3())
+        .add_plugins(CfdCorePlugin::<ForestMesh>::new(
+            SolverConfig { cfl: 0.3, fixed_dt: Some(0.08 / steps as f64), viscous: false },
+            move |x| {
+                let behind = normal[0] * x[0] + normal[1] * x[1] < start;
+                gas.prim_to_cons(&if behind {
+                    PrimVar::new(rho, speed * normal[0], speed * normal[1], 0.0, p, 0.0)
+                } else {
+                    PrimVar::new(1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+                })
+            },
+        ));
+    app.prepare();
+    let mut least = [f64::INFINITY; 2];
+    for _ in 0..steps {
+        for _ in 0..3 {
+            app.run();
+        }
+        let mesh = app.get_resource_ref::<ForestMesh>().unwrap();
+        let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+        let state = reg.expect::<CfdState>("CfdState");
+        for c in (0..mesh.n_cells_total()).filter(|&c| mesh.is_local_cell(c)) {
+            let x = mesh.cell_centroid(c);
+            // Away from the outflow, which the oblique shock leaves at an angle.
+            if (0..2).all(|a| (x[a] - 0.5).abs() < 0.3) {
+                least[0] = least[0].min(state.u[c].rho);
+                least[1] = least[1].min(gas.pressure(&state.u[c]));
+            }
+        }
+    }
+    least
+}
+
+struct Mesh(std::sync::Mutex<Option<ForestMesh>>);
+
+impl Plugin for Mesh {
+    fn build(&self, app: &mut App) {
+        app.add_resource(self.0.lock().unwrap().take().unwrap());
+    }
+    fn provides(&self) -> Vec<&str> {
+        vec!["mesh"]
+    }
+}
+
+#[test]
+fn a_shock_over_a_seam_leaves_the_gas_ahead_undisturbed() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    for normal in [[1.0, 0.0], [0.8944271909999159, 0.4472135954999579]] {
+        let least = least_ahead_of_the_shock(normal);
+        println!("shock along {normal:?}: least density and pressure {least:?}");
+        // Meshes without a seam dip by 2e-6 to 4e-6 for the oblique shock.
+        assert!(least.iter().all(|&v| v > 1.0 - 1e-5), "shock along {normal:?}: {least:?}");
+    }
 }

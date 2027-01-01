@@ -59,6 +59,9 @@ pub use cfl_scan::{
     OnUnusableState, UnusableState,
 };
 
+mod split;
+pub use split::SplitSides;
+
 mod seam;
 pub use seam::{seam_gradient_system, SeamGradients};
 
@@ -224,32 +227,15 @@ pub fn flux_system<M: FvMesh>(
 
 // ─── MUSCL 2nd-order reconstruction (generic over CartesianMesh) ──────────────
 
-/// Per-(local)-cell limited slopes Δ in conserved variables, one per axis. A
-/// face reconstructs `u_face = u_cell ± 0.5·Δ[axis]` (the half-cell extrapolation;
-/// the cell size cancels in this uniform-stencil form). Recomputed every RK
-/// substep by [`compute_slopes_system`].
+/// Limited slopes Δ of each owned cell in conserved variables, one per axis: the change over
+/// one cell width. Recomputed every RK substep by [`compute_slopes_system`].
 ///
-/// **Accuracy caveat at refinement seams:** the slopes are built from
-/// neighbour *cell-means* treated as one cell-width apart. Across a 2:1 coarse/
-/// fine interface that spacing is not uniform, so the reconstruction is only
-/// formally 2nd-order on uniform-spaced stencils; at a coarse/fine seam it
-/// degrades toward 1st-order (still bounded by the limiter — stable, just less
-/// accurate). A distance-weighted slope would recover full order there.
-///
-/// **Measured, and not reproduced:** `examples/bench_amr_interface_order` ran a
-/// four-rung ladder on a `field_p4est` forest carrying one planar 2:1 seam normal
-/// to the flow, with a smooth exact entropy wave crossing it, against uniform-fine
-/// and uniform-coarse controls and with reconstruction off. With the
-/// monotonized-central limiter the fitted L1 order at the interface was **1.942**
-/// versus 1.867 / 1.904 for the two uniform controls, and the L∞ in a band about
-/// the seam — taken with the feature sitting ON the seam — converged at 1.563
-/// versus 1.535 / 1.635 uniform. **No order loss was measurable in that geometry,
-/// globally or locally.** The caveat above is therefore unconfirmed where it has
-/// now been looked for; it is kept because that benchmark covers only one seam
-/// orientation and a quasi-1D feature (see its README §6), which are exactly the
-/// cases where it might still hold.
+/// A face centre lies half a width from the cell centre on the face's axis. Between a cell and
+/// its four finer neighbours, it also lies a quarter of the coarse width to the side on both other
+/// axes. The slopes next to such faces use the real distances, so a linear field is reproduced at
+/// every face. The second field holds which sides those are.
 #[derive(Default)]
-pub struct MusclSlopes(pub Vec<[ConsVar; 3]>);
+pub struct MusclSlopes(pub Vec<[ConsVar; 3]>, pub(crate) SplitSides);
 
 /// Which TVD slope limiter [`compute_slopes_system`] applies to the forward/
 /// backward differences. Both are 2nd-order TVD limiters; they differ in how much
@@ -354,6 +340,7 @@ pub fn compute_slopes_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     limiter: Res<SlopeLimiter>,
+    comm: Res<CommResource>,
     mut slopes: ResMut<MusclSlopes>,
 ) {
     let limiter = *limiter;
@@ -366,6 +353,7 @@ pub fn compute_slopes_system<M: CartesianMesh>(
     // skipping non-local cells via `is_local_cell`.
     let n = mesh.n_cells_total();
     slopes.0.resize(n, [ConsVar::ZERO; 3]);
+    slopes.1.begin(n);
 
     for c in 0..n {
         if !mesh.is_local_cell(c) {
@@ -375,8 +363,11 @@ pub fn compute_slopes_system<M: CartesianMesh>(
         let u_self = state.u[c];
         let mut s = [ConsVar::ZERO; 3];
         for (axis, slot) in s.iter_mut().enumerate() {
-            let pos = neighbor_mean(mesh.axis_neighbors(c, axis, true), &state.u);
-            let neg = neighbor_mean(mesh.axis_neighbors(c, axis, false), &state.u);
+            let [neg, pos] = [false, true].map(|hi| {
+                let cells = mesh.axis_neighbors(c, axis, hi);
+                slopes.1.note(c, axis, hi, cells.len());
+                neighbor_mean(cells, &state.u)
+            });
             // Missing a neighbour on this axis ⇒ stay 1st-order on this axis only
             // (slot keeps its zero); the other axes are unaffected.
             if let (Some(up), Some(un)) = (pos, neg) {
@@ -385,21 +376,46 @@ pub fn compute_slopes_system<M: CartesianMesh>(
         }
         slopes.0[c] = s;
     }
+
+    let MusclSlopes(slopes, split) = &mut *slopes;
+    if !split.finish(&*mesh, &*comm.0) {
+        return;
+    }
+    let cons = |i: usize| {
+        let u = &state.u[i];
+        [u.rho, u.rho_u, u.rho_v, u.rho_w, u.rho_e]
+    };
+    for (c, slope) in slopes.iter_mut().enumerate() {
+        if mesh.is_local_cell(c) && !split.is_regular(c) {
+            let limit = limited_slope_fn(limiter);
+            let mut s = split.differences(&*mesh, c, cons).map(|d| {
+                d.map_or([0.0; 5], |(fwd, bwd)| std::array::from_fn(|k| limit(fwd[k], bwd[k])))
+            });
+            split.bound(&*mesh, c, cons, &mut s);
+            *slope = s.map(|s| ConsVar::new(s[0], s[1], s[2], s[3], s[4]));
+        }
+    }
 }
 
-/// Reconstruct a cell's conserved state at `face_centroid` from its limited
-/// slopes (half-cell extrapolation, geometry-signed per axis).
+/// Half a cell along each axis on which `point` lies off the centre `cc`, with its sign.
 #[inline]
-pub(crate) fn reconstruct_to_face(u_self: ConsVar, slope: &[ConsVar; 3], face_centroid: Vec3, cc: Vec3) -> ConsVar {
-    let mut u = u_self;
-    for (axis, sl) in slope.iter().enumerate() {
-        let frac = if face_centroid[axis] > cc[axis] {
+pub(crate) fn half_cell_offset(point: Vec3, cc: Vec3) -> Vec3 {
+    std::array::from_fn(|axis| {
+        if point[axis] > cc[axis] {
             0.5
-        } else if face_centroid[axis] < cc[axis] {
+        } else if point[axis] < cc[axis] {
             -0.5
         } else {
             0.0
-        };
+        }
+    })
+}
+
+/// A cell's conserved state `offset` cell widths from its centre.
+#[inline]
+pub(crate) fn reconstruct_at(u_self: ConsVar, slope: &[ConsVar; 3], offset: Vec3) -> ConsVar {
+    let mut u = u_self;
+    for (sl, frac) in slope.iter().zip(offset) {
         u += *sl * frac;
     }
     u
@@ -417,6 +433,9 @@ pub(crate) fn reconstructs_across(mask: Option<&SolidMask>, face: &Face) -> bool
 /// cell mirrors the cell-centre state, and reconstructing one side would give the wall a
 /// mass flux. `slopes` must hold the ghosts' exchanged slopes (see
 /// [`MusclSlopes::exchange`]).
+///
+/// The two cells must have the same size, because the slopes alone do not tell which one is
+/// finer. [`MusclSlopes::face_states`] handles every face.
 #[inline]
 pub fn muscl_face_states<M: FvMesh>(
     mesh: &M,
@@ -432,9 +451,34 @@ pub fn muscl_face_states<M: FvMesh>(
     let cc = mesh.cell_centroid(other);
     let toward = other_face_point(mesh, face, cc);
     (
-        reconstruct_to_face(u[owner], &slopes[owner], face.centroid, mesh.cell_centroid(owner)),
-        reconstruct_to_face(u[other], &slopes[other], toward, cc),
+        reconstruct_at(
+            u[owner],
+            &slopes[owner],
+            half_cell_offset(face.centroid, mesh.cell_centroid(owner)),
+        ),
+        reconstruct_at(u[other], &slopes[other], half_cell_offset(toward, cc)),
     )
+}
+
+impl MusclSlopes {
+    /// [`muscl_face_states`] that also handles a face between a cell and a finer neighbour.
+    #[inline]
+    pub fn face_states<M: FvMesh>(
+        &self,
+        mesh: &M,
+        u: &[ConsVar],
+        mask: Option<&SolidMask>,
+        face: &Face,
+    ) -> (ConsVar, ConsVar) {
+        let (owner, other) = (face.owner, face.other);
+        match self.1.face_offsets(mesh, face) {
+            Some([at_owner, at_other]) if reconstructs_across(mask, face) => (
+                reconstruct_at(u[owner], &self.0[owner], at_owner),
+                reconstruct_at(u[other], &self.0[other], at_other),
+            ),
+            _ => muscl_face_states(mesh, u, &self.0, mask, face),
+        }
+    }
 }
 
 /// The point `face.other`, centred at `cc`, reconstructs toward.
@@ -448,7 +492,7 @@ pub(crate) fn other_face_point<M: FvMesh>(mesh: &M, face: &Face, cc: Vec3) -> Ve
 }
 
 /// `Flux`: the **MUSCL** inviscid sweep, the same two-sided scatter as
-/// [`flux_system`] with face states from [`muscl_face_states`].
+/// [`flux_system`] with face states from [`MusclSlopes::face_states`].
 ///
 /// Exchanges the slopes first, after every system that limits them, so both ranks at a seam
 /// compute the same flux.
@@ -464,7 +508,7 @@ pub fn muscl_flux_system<M: CartesianMesh>(
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
     let flux: &dyn RiemannFlux = &*flux.0;
-    let slopes = &slopes.0;
+    let slopes = &*slopes;
     let mask = reg.get::<SolidMask>();
     let mask = mask.as_deref();
 
@@ -475,7 +519,7 @@ pub fn muscl_flux_system<M: CartesianMesh>(
             return;
         }
         let nhat = [an[0] / area, an[1] / area, an[2] / area];
-        let (u_l, u_r) = muscl_face_states(&*mesh, &state.u, slopes, mask, f);
+        let (u_l, u_r) = slopes.face_states(&*mesh, &state.u, mask, f);
         let fn_ = flux.flux_normal(&u_l, &u_r, eos, nhat);
         state.rhs[f.owner] -= fn_ * (area / mesh.cell_volume(f.owner));
         if f.patch.is_none() && mesh.is_local_cell(f.other) {

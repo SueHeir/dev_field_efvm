@@ -761,11 +761,12 @@ slope at every smooth extremum and so has no clean design order on smooth flow.
 
 | scheme | `uniform_fine` | `uniform_coarse` | `interface` | design | band | verdict |
 |---|---|---|---|---|---|---|
-| `muscl_mc` | 1.867 | 1.904 | **1.942** | 2 | [1.80, 2.30] | **PASS** |
-| `muscl_minmod` | 1.638 | 1.507 | 1.563 | — | — | reported |
+| `muscl_mc` | 1.867 | 1.904 | **1.934** | 2 | [1.80, 2.30] | **PASS** |
+| `muscl_minmod` | 1.638 | 1.507 | 1.558 | — | — | reported |
 | `first_order` | 0.671 | 0.532 | 0.582 | 1 | [0.80, 1.25] | **FAIL** |
 
-**The seam costs no measurable order.** `muscl_mc` / `interface` fits **1.942**
+**The seam costs no measurable order.** `muscl_mc` / `interface` fits **1.934**
+(1.942 before 2027-01-01, when the slopes beside a seam did not use the real distances)
 against a design order of 2, inside the pre-declared band, and is **not below**
 either uniform control. Its L1 is bracketed by the two controls at every rung
 (at `n = 512`: 2.31e-5 fine < 5.45e-5 interface < 8.47e-5 coarse) — exactly as a
@@ -776,8 +777,8 @@ scheme.
 A **seam-local** diagnostic is also reported, with its discrimination rule
 declared before it was measured: L∞ over a ±2-coarse-cell band about the seam at
 `t_final/2`, **with the pulse centre sitting exactly on the seam**. For
-`muscl_mc` the interface value **1.563** sits *between* the two uniform controls
-(1.535, 1.635) and its L∞ agrees with `uniform_fine`'s to ≈3 % at every rung, so
+`muscl_mc` the interface value **1.556** sits *between* the two uniform controls
+(1.535, 1.635) and its L∞ agrees with `uniform_fine`'s to ≈5 % at every rung, so
 whatever makes that number ≈1.55 rather than 2 is shared by the uniform meshes
 and is **not** a property of the seam. It is reported, not gated: its noise
 properties are not characterised here and inventing a band after seeing the
@@ -787,11 +788,11 @@ spacing"* — weaker than *"locally 2nd order"*, and what the data supports. The
 per-cell error profile is smooth through `x = 0.5` and in fact *dips* there:
 no spike, no wake.
 
-This **does not reproduce** the degradation `MusclSlopes`' own doc comment
-asserts ("at a coarse/fine seam it degrades toward 1st-order"). That comment has
-been annotated with the measurement rather than deleted, because this benchmark
-covers one seam orientation and a quasi-1D feature — exactly where the caveat
-might still hold.
+The comment on `MusclSlopes` once warned that the order degrades toward 1 at a
+coarse/fine seam. This benchmark never showed that: its flow changes only normal
+to one plane seam. With a wave that crosses seams in two directions, the cells
+beside the seams converged at an order of 1.5. The slopes there now use the real
+distances to the neighbours, which raises it to 1.9. The warning is gone.
 
 ### The recorded FAIL, which is not re-baselined
 

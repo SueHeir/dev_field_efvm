@@ -12,6 +12,7 @@ use field_efvm_state::{CfdState, ConsVar, SolidMask};
 use grass_mpi::{CommBackend, CommResource};
 use grass_scheduler::{Res, ResMut};
 
+use crate::split::SplitSides;
 use crate::{axis_centre_coords, MusclSlopes, ReconScratch, Slope, ViscousCellState};
 
 /// Per-cell values a seam exchange copies from owner to ghost.
@@ -61,6 +62,24 @@ fn exchange<S: SeamValues>(store: &mut S, plan: &HaloPlan, comm: &dyn CommBacken
     let mut seam = Seam(std::mem::take(store));
     halo_exchange_forward(plan, &mut seam, comm);
     *store = seam.0;
+}
+
+impl SeamValues for SplitSides {
+    const WIDTH: usize = 1;
+    fn cells(&self) -> usize {
+        self.len()
+    }
+    fn pack(&self, c: usize, buf: &mut Vec<f64>) {
+        buf.push(f64::from(self.finer_bits(c)));
+    }
+    fn unpack(&mut self, c: usize, buf: &[f64]) {
+        self.set_finer_bits(c, buf[0] as u16);
+    }
+}
+
+/// Give each ghost the sides on which its owner sees finer cells.
+pub(crate) fn exchange_split(sides: &mut SplitSides, plan: &HaloPlan, comm: &dyn CommBackend) {
+    exchange(sides, plan, comm);
 }
 
 impl SeamValues for MusclSlopes {

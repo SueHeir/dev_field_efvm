@@ -51,7 +51,7 @@
 //! produces are in the physical `(z, r, θ)` frame, as the conserved state is),
 //! while `cell_centroid` and `Face::centroid` are reported in **logical**
 //! coordinates, so that the existing MUSCL half-cell extrapolation
-//! (`reconstruct_to_face`, which infers a `±0.5` offset per *axis* by comparing
+//! (`half_cell_offset`, which infers a `±0.5` offset per *axis* by comparing
 //! centroids) stays a logical half-cell offset and remains correct under shear.
 //! Use [`AxisymmetricMesh::physical_point`] to convert when you need physical
 //! coordinates — an initial condition, a probe, an output writer.

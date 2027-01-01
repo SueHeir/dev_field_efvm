@@ -146,7 +146,7 @@ DOCUMENTED_EXCLUSIONS: dict[str, str] = {
         "Pope round-jet; 15/15 PASS); run: python3 examples/bench_turbulence_sst/sweep.py --plot"
     ),
     "underexpanded_jet": (
-        "16-case uniform + p4est AMR sweep (9 PASS, 3 FAIL, 2 N/A, 2 WITHHELD); "
+        "16-case uniform + p4est AMR sweep (10 PASS, 4 FAIL, 2 N/A); "
         "re-gate: python3 examples/bench_underexpanded_jet/sweep.py"
     ),
     "viscous_periodic_shear": (
