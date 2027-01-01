@@ -17,14 +17,15 @@
 use field_efvm_eos::{Eos, EosResource, IdealGas, Prandtl, TransportModel, Viscosity};
 use field_efvm_ibm::SeamFill;
 use field_efvm_state::{CfdState, SolidMask};
-use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh};
+use field_core::{FieldRegistry, MeshScheduleSet, StructuredMesh, UniformMesh, Vec3};
 use grass_app::prelude::*;
 use grass_mpi::CommResource;
 use grass_scheduler::{Local, Res, ResMut};
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 use crate::probe::probe_surface_with_transport;
-use crate::{MeshSampler, ProbeConfig, SurfaceLoads, ThermalModel, WallStations};
+use crate::{FlowSampler, MeshSampler, ProbeConfig, SurfaceLoads, ThermalModel, WallStations};
 
 /// The transport that [`surface_load_system`] uses. [`SurfaceLoadProbePlugin`] installs it
 /// and refreshes it before every `Output`.
@@ -34,6 +35,11 @@ pub struct ProbeTransport {
     /// The concrete gas, which the viscous operator prefers to the [`EosResource`].
     gas: Option<IdealGas>,
 }
+
+/// Mesh coordinates of a physical point, for the meshes where the two differ. Installed by
+/// [`SurfaceLoadProbePlugin::with_mesh_coordinates`].
+#[derive(Clone)]
+pub struct MeshCoordinates(Arc<dyn Fn(Vec3) -> Vec3 + Send + Sync>);
 
 /// `PostUpdate`: resolve the transport as the viscous operator does.
 ///
@@ -67,6 +73,7 @@ pub fn surface_load_system<M: StructuredMesh>(
     transport: Res<ProbeTransport>,
     stations: Res<WallStations>,
     cfg: Res<ProbeConfig>,
+    coordinates: Option<Res<MeshCoordinates>>,
     mut fill: Local<SeamFill>,
     mut out: ResMut<SurfaceLoads>,
 ) {
@@ -82,6 +89,7 @@ pub fn surface_load_system<M: StructuredMesh>(
         mask: mask.as_deref(),
         eos: &*eos.0,
     };
+    let sampler = |p: Vec3| sampler.sample(coordinates.as_ref().map_or(p, |to_mesh| (to_mesh.0)(p)));
     let gas: &dyn Eos = transport.gas.as_ref().map_or(&*eos.0, |gas| gas);
     *out = probe_surface_with_transport(&stations, &sampler, &cfg, |t| {
         let mut cp = gas.cp(t);
@@ -100,16 +108,28 @@ pub fn surface_load_system<M: StructuredMesh>(
 pub struct SurfaceLoadProbePlugin<M: StructuredMesh = UniformMesh> {
     config: ProbeConfig,
     stations: Option<WallStations>,
+    coordinates: Option<MeshCoordinates>,
     _m: PhantomData<M>,
 }
 
 impl<M: StructuredMesh> SurfaceLoadProbePlugin<M> {
     pub fn new(config: ProbeConfig) -> Self {
-        SurfaceLoadProbePlugin { config, stations: None, _m: PhantomData }
+        SurfaceLoadProbePlugin { config, stations: None, coordinates: None, _m: PhantomData }
     }
     /// Install a fixed wall discretisation along with the probe.
     pub fn with_stations(mut self, stations: WallStations) -> Self {
         self.stations = Some(stations);
+        self
+    }
+    /// For stations at physical positions on a mesh with coordinates of its own, such as those of
+    /// [`stations_from_mapped_boundary`](crate::stations_from_mapped_boundary): `to_mesh` gives
+    /// the mesh coordinates of a physical point. On a cone mesh of `field_efvm_axisym` that is
+    /// `[z, r - shear * z, theta]`.
+    pub fn with_mesh_coordinates(
+        mut self,
+        to_mesh: impl Fn(Vec3) -> Vec3 + Send + Sync + 'static,
+    ) -> Self {
+        self.coordinates = Some(MeshCoordinates(Arc::new(to_mesh)));
         self
     }
 }
@@ -119,6 +139,9 @@ impl<M: StructuredMesh> Plugin for SurfaceLoadProbePlugin<M> {
         app.add_resource(self.config.clone());
         if let Some(s) = &self.stations {
             app.add_resource(s.clone());
+        }
+        if let Some(c) = &self.coordinates {
+            app.add_resource(c.clone());
         }
         app.add_resource(SurfaceLoads::default());
         app.add_resource(ProbeTransport { model: TransportModel::sutherland_air(), gas: None });
@@ -141,7 +164,6 @@ mod tests {
     use field_efvm_eos::{SutherlandParams, ThermallyPerfectGas};
     use field_efvm_state::PrimVar;
     use grass_mpi::SingleProcessComm;
-    use std::sync::Arc;
 
     const TW: f64 = 320.0;
     const DU: f64 = 8.0;

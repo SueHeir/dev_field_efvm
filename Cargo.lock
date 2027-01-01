@@ -337,6 +337,7 @@ name = "field_efvm_surface"
 version = "0.1.0"
 dependencies = [
  "field_core",
+ "field_efvm_axisym",
  "field_efvm_eos",
  "field_efvm_ibm",
  "field_efvm_state",
