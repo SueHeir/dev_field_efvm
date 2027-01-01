@@ -114,6 +114,13 @@ cfd_test_harness = { path = "crates/cfd_test_harness" }
 #   SPH<->CFD plume_surface        -> SueHeir/dev_couple_sph_cfd
 #   DEM<->CFD settling/bed/fiber   -> SueHeir/dev_couple_dem_cfd
 
+# Tests and debug builds at opt-level 1: the tests take about a quarter of the time.
+# Compared at levels 0 and 1 on x86_64: the final flow states of all tests agree bit
+# for bit, except in the kind of NaN. Debug assertions and overflow checks stay on.
+# Levels 2 and 3 build longer and save nothing more.
+[profile.dev]
+opt-level = 1
+
 [features]
 mpi_backend = [
     "dep:field_p4est",
