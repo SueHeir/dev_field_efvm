@@ -312,6 +312,9 @@ impl Default for ThermalModel {
 }
 
 /// Everything the probe needs besides the stations and the flow: a GRASS resource.
+///
+/// [`SurfaceLoadProbePlugin`](crate::SurfaceLoadProbePlugin) ignores `thermal` and
+/// `viscosity` and takes both from the app, as the viscous operator does.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProbeConfig {
     pub gradient: WallGradient,
@@ -322,6 +325,11 @@ pub struct ProbeConfig {
 }
 
 impl ProbeConfig {
+    fn transport(&self, t: f64) -> (f64, f64) {
+        let mu = self.viscosity.mu(t);
+        (mu, self.thermal.conductivity(mu))
+    }
+
     /// First-order probe at offset `h` — the lowest-cost configuration, and the
     /// one that reproduces `field_efvm_ibm::compute_marker_loadings`.
     pub fn first_order(h: f64, viscosity: Viscosity) -> Self {
@@ -460,9 +468,18 @@ pub fn probe_surface<S: FlowSampler>(
     sampler: &S,
     cfg: &ProbeConfig,
 ) -> SurfaceLoads {
+    probe_surface_with_transport(stations, sampler, cfg, |t| cfg.transport(t))
+}
+
+pub(crate) fn probe_surface_with_transport<S: FlowSampler>(
+    stations: &WallStations,
+    sampler: &S,
+    cfg: &ProbeConfig,
+    transport: impl Fn(f64) -> (f64, f64),
+) -> SurfaceLoads {
     let mut out = SurfaceLoads { loads: Vec::with_capacity(stations.len()), n_missed: 0 };
     for st in &stations.stations {
-        match probe_station(st, sampler, cfg) {
+        match probe_station_with_transport(st, sampler, cfg, &transport) {
             Some(l) => out.loads.push(l),
             None => out.n_missed += 1,
         }
@@ -475,6 +492,15 @@ pub fn probe_station<S: FlowSampler>(
     st: &WallStation,
     sampler: &S,
     cfg: &ProbeConfig,
+) -> Option<SurfaceLoad> {
+    probe_station_with_transport(st, sampler, cfg, |t| cfg.transport(t))
+}
+
+fn probe_station_with_transport<S: FlowSampler>(
+    st: &WallStation,
+    sampler: &S,
+    cfg: &ProbeConfig,
+    transport: impl Fn(f64) -> (f64, f64),
 ) -> Option<SurfaceLoad> {
     const MAX: usize = 8;
     let k = cfg.gradient.offsets.len().min(MAX);
@@ -520,7 +546,7 @@ pub fn probe_station<S: FlowSampler>(
         WallTransportTemperature::WallElseSample => st.wall_temperature.unwrap_or(ts[0]),
         WallTransportTemperature::NearestSample => ts[0],
     };
-    let mu = cfg.viscosity.mu(t_transport);
+    let (mu, conductivity) = transport(t_transport);
 
     // Shear: component-wise wall derivative of the tangential slip.
     let mut shear = [0.0f64; 3];
@@ -561,7 +587,7 @@ pub fn probe_station<S: FlowSampler>(
             dt[i] = ts[i] - tw;
         }
         let grad = wall_derivative(&hs[..n], &dt[..n]).unwrap_or(0.0);
-        cfg.thermal.conductivity(mu) * grad
+        conductivity * grad
     });
 
     let rel = [

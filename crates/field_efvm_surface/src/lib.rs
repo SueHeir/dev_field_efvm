@@ -166,7 +166,7 @@ pub use gather::{
     gather_surface_loads, gather_surface_totals, owning_cell, seam_adjacent_stations,
     station_is_owned, stations_owned_by_rank, SurfaceTotals,
 };
-pub use plugin::{surface_load_system, SurfaceLoadProbePlugin};
+pub use plugin::{surface_load_system, ProbeTransport, SurfaceLoadProbePlugin};
 pub use probe::{
     probe_station, probe_surface, wall_derivative, FlowSampler, MeshSampler, PressureRule,
     ProbeConfig, SurfaceLoad, SurfaceLoads, ThermalModel, WallGradient, WallTransportTemperature,
