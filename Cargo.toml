@@ -122,6 +122,7 @@ mpi_backend = [
     "grass_mpi/mpi_backend",
     "field_efvm_surface/mpi_backend",
     "field_efvm_noneq/mpi_backend",
+    "field_efvm_turbulence/mpi_backend",
 ]
 
 # Real MPI **without** p4est. `mpi_backend` above pulls `field_p4est`, whose

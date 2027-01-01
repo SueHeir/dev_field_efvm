@@ -352,11 +352,13 @@ dependencies = [
  "field_efvm_axisym",
  "field_efvm_boundary",
  "field_efvm_eos",
+ "field_efvm_ibm",
  "field_efvm_riemann",
  "field_efvm_solver",
  "field_efvm_state",
  "field_efvm_steady",
  "grass_app",
+ "grass_mpi",
  "grass_scheduler",
  "serde",
 ]
