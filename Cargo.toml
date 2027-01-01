@@ -75,14 +75,14 @@ repository = "https://github.com/SueHeir/dev_field_efvm"
 #     cargo update -p field_core -p field_amr -p field_p4est -p field_geom \
 #                  -p grass_app -p grass_scheduler -p grass_mpi -p grass_io
 [workspace.dependencies]
-field_core = { git = "https://github.com/SueHeir/field.git", rev = "67b8701707512c13a473ba93da6be22fee02d2bb", version = "0.1.0" }
-field_amr = { git = "https://github.com/SueHeir/field.git", rev = "67b8701707512c13a473ba93da6be22fee02d2bb", version = "0.1.0" }
-field_p4est = { git = "https://github.com/SueHeir/field.git", rev = "67b8701707512c13a473ba93da6be22fee02d2bb" }
-field_geom = { git = "https://github.com/SueHeir/field.git", rev = "67b8701707512c13a473ba93da6be22fee02d2bb", version = "0.1.0" }
-grass_app = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }
-grass_scheduler = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }
-grass_mpi = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }
-grass_io = { git = "https://github.com/SueHeir/grass.git", rev = "3e00781a357a0793c17dcadc61d418b4c849785e", version = "0.1.2" }
+field_core = { git = "https://github.com/SueHeir/field.git", rev = "0a4681a8d751316e66a6da1260246f599b74ac95", version = "0.1.0" }
+field_amr = { git = "https://github.com/SueHeir/field.git", rev = "0a4681a8d751316e66a6da1260246f599b74ac95", version = "0.1.0" }
+field_p4est = { git = "https://github.com/SueHeir/field.git", rev = "0a4681a8d751316e66a6da1260246f599b74ac95" }
+field_geom = { git = "https://github.com/SueHeir/field.git", rev = "0a4681a8d751316e66a6da1260246f599b74ac95", version = "0.1.0" }
+grass_app = { git = "https://github.com/SueHeir/grass.git", rev = "ecd8dac41dda228f98b0930ad24347c30cf6a7d5", version = "0.1.2" }
+grass_scheduler = { git = "https://github.com/SueHeir/grass.git", rev = "ecd8dac41dda228f98b0930ad24347c30cf6a7d5", version = "0.1.2" }
+grass_mpi = { git = "https://github.com/SueHeir/grass.git", rev = "ecd8dac41dda228f98b0930ad24347c30cf6a7d5", version = "0.1.2" }
+grass_io = { git = "https://github.com/SueHeir/grass.git", rev = "ecd8dac41dda228f98b0930ad24347c30cf6a7d5", version = "0.1.2" }
 serde = { version = "1", features = ["derive"] }
 # Internal physics crates.
 field_efvm_state = { path = "crates/field_efvm_state", version = "0.1.0" }

@@ -177,20 +177,19 @@ fn conservative_coarsen_transfer_preserves_mass_and_momentum() {
     assert_eq!(fine, 0, "expected the refined region to coarsen away");
 
     // Conservative transfer: each (now coarse) cell = volume-mean of its 8 children.
-    let n1 = mesh.n_cells_total();
+    let n1 = mesh.n_local_cells();
     let new_u: Vec<ConsVar> = (0..n1)
         .map(|c| {
             let s = mesh.cell_size_at(c);
-            transfer_recursive(&old_geom, &old_u, ConsVar::ZERO, mesh.cell_centroid(c), s, &mean_cons)
+            transfer_recursive(&old_geom, &old_u, mesh.cell_centroid(c), s, &mean_cons)
+                .expect("the old mesh covers every local cell")
         })
         .collect();
 
     let mass_new: f64 = (0..n1)
-        .filter(|&c| mesh.is_local_cell(c))
         .map(|c| new_u[c].rho * mesh.cell_volume(c))
         .sum();
     let mom_new: f64 = (0..n1)
-        .filter(|&c| mesh.is_local_cell(c))
         .map(|c| new_u[c].rho_u * mesh.cell_volume(c))
         .sum();
 
