@@ -1536,3 +1536,77 @@ fn axisym_sst_workspace_allocation_free_and_runs_on_axisymmetric_mesh() {
     }
     assert!(max_mut > 0.0, "expected positive eddy viscosity in axisymmetric jet");
 }
+
+#[test]
+fn plain_periodic_ghosts_get_the_omega_of_the_wall_function() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    use field_core::MeshScheduleSet;
+    use grass_scheduler::Res;
+
+    let gas = IdealGas::air();
+    let (rho, t) = (1.2, 293.0);
+    let p = rho * gas.r_gas * t;
+    let mesh = UniformMeshConfig {
+        nx: 8,
+        ny: 8,
+        nz: 1,
+        ng: 2,
+        bounds_lo: [0.0; 3],
+        bounds_hi: [0.1, 0.02, 0.01],
+        x_edges: None,
+        y_edges: None,
+        z_edges: None,
+    };
+    let sides = BoundaryRegistry::default()
+        .with_axis(0, Periodic)
+        .with_axis(1, IsothermalWall::stationary(t))
+        .with_axis(2, SlipWall);
+    let sst_sides = SstBoundaryRegistry::default()
+        .with_axis(0, SstBc::Periodic)
+        .with_axis(1, SstBc::Wall);
+    let cfg = SstConfig {
+        wall_treatment: WallTreatment::standard_wall_function(),
+        ..Default::default()
+    };
+    let checked = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&checked);
+    let mut app = App::new();
+    app.add_plugins(FieldDefaultPlugins { mesh })
+        .add_plugins(CfdStatePlugin::new(move |x| {
+            let u = 60.0 * (1.0 + 0.1 * (2.0 * PI * x[0] / 0.1).sin());
+            gas.prim_to_cons(&PrimVar::new(rho, u, 0.0, 0.0, p, t))
+        }))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(BoundaryPlugin::<UniformMesh>::new(sides))
+        .add_plugins(FluxPlugin::<UniformMesh>::hllc())
+        .add_plugins(IntegratorPlugin::rk3())
+        .add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
+            cfl: 0.4,
+            viscous: true,
+            fixed_dt: None,
+        }))
+        .add_plugins(SstPlugin::<UniformMesh>::new(cfg, 2.0, 4000.0, sst_sides));
+    app.add_update_system(
+        move |mesh: Res<UniformMesh>, reg: Res<FieldRegistry>| {
+            let q = &reg.expect::<SstState>("sst").q;
+            for j in 2..10 {
+                for (ghost, owned) in [(0, 8), (1, 9), (10, 2), (11, 3)] {
+                    let [a, b] = [ghost, owned].map(|i| q[mesh.idx_raw(i, j, 2)].rho_omega);
+                    assert_eq!(a, b, "row {j}, ghost {ghost}");
+                }
+            }
+            count.fetch_add(1, Ordering::Relaxed);
+        },
+        MeshScheduleSet::PreFlux,
+    );
+    app.add_resource(Viscosity::default());
+    app.add_resource(Prandtl::default());
+    app.prepare();
+    for _ in 0..6 {
+        app.run();
+    }
+    assert_eq!(checked.load(Ordering::Relaxed), 6);
+}

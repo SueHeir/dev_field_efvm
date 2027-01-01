@@ -9,7 +9,10 @@ use field_efvm_solver::{
 };
 use field_efvm_state::{CfdState, EddyViscosity, SolidMask};
 use field_efvm_steady::LocalTimeStep;
-use field_core::{BoundarySide, FieldRegistry, StructuredMesh, Vec3};
+use field_core::{
+    halo_exchange_forward, BoundarySide, FieldData, FieldRegistry, StructuredMesh, Vec3,
+};
+use grass_mpi::CommResource;
 use grass_scheduler::{Res, ResMut};
 
 use crate::model::{evaluate_sst_point_with_pope, SstConstants, SstPointInput};
@@ -53,6 +56,9 @@ pub enum SstBc {
     Symmetry,
     /// Periodic wrap (copied from opposite owned slab on undecomposed structured mesh;
     /// left untouched when FIELD's halo already wraps the axis).
+    ///
+    /// The copy leaves out `sigma_k` and `sigma_omega`: faces on this side use the outer values for
+    /// the ghost, a mesh that wraps the axis uses the blended ones.
     Periodic,
     /// Solid no-slip wall (uses [`SstConfig::wall_treatment`]).
     Wall,
@@ -158,6 +164,15 @@ impl Default for SstIntegratorStage {
     }
 }
 
+/// Blended diffusion coefficients of the owned cells and, after an exchange, of the halo ghosts.
+#[derive(Clone, Debug, Default, field_core::FieldData)]
+pub struct SstBlend {
+    #[forward]
+    pub sigma_k: Vec<f64>,
+    #[forward]
+    pub sigma_w: Vec<f64>,
+}
+
 /// Reusable Structure-of-Arrays (SoA) scratch workspace for [`sst_prepare_system`]
 /// and [`sst_flux_source_system`] / [`assemble_sst_rhs_with_workspace`].
 ///
@@ -172,6 +187,10 @@ pub struct SstWorkspace {
     pub sigma_k: Vec<f64>,
     pub sigma_w: Vec<f64>,
     pub p_k: Vec<f64>,
+    /// Set by [`sst_prepare_system`]; empty in a one-shot assembly.
+    pub blend: SstBlend,
+    /// First-layer ghosts across physical faces, excluding rank and periodic halos.
+    pub physical_ghost: Vec<bool>,
     pub coord: [Vec<f64>; 3],
     /// Shared radial face coordinates `r_f` (len = `dims[r_axis] + 1`) when axisymmetric.
     pub face_r: Vec<f64>,
@@ -191,6 +210,7 @@ impl SstWorkspace {
         resize_zero(&mut self.sigma_k, n_total);
         resize_zero(&mut self.sigma_w, n_total);
         resize_zero(&mut self.p_k, n_total);
+        self.physical_ghost.resize(n_total, false);
         for (axis, &n_axis) in total.iter().enumerate() {
             resize_zero(&mut self.coord[axis], n_axis);
         }
@@ -204,6 +224,12 @@ impl SstWorkspace {
     /// axisymmetric) into the pre-sized workspace buffers. Allocation-free once sized.
     pub fn populate_coords<M: StructuredMesh>(&mut self, mesh: &M, axisym: Option<AxisymAxes>) {
         self.ensure_size(mesh, axisym);
+        self.physical_ghost.fill(false);
+        mesh.for_each_face(&mut |face| {
+            if face.patch.is_some() {
+                self.physical_ghost[face.other] = true;
+            }
+        });
         let total = mesh.total_dims();
         let ng = mesh.n_ghost();
         for axis in 0..3 {
@@ -385,8 +411,94 @@ fn tangential_speed(vel: [f64; 3], axis: usize) -> f64 {
 
 // ─── Setup system ────────────────────────────────────────────────────────────
 
+fn gather_wall_points(comm: &CommResource, points: &mut Vec<Vec3>) {
+    let size = comm.size();
+    let rank = comm.rank();
+    // Each round sends the original local slab, including empty slabs.
+    let local = points.len();
+    for offset in 1..size {
+        let dest = (rank + offset) % size;
+        let source = (rank + size - offset) % size;
+        let received = comm.sendrecv_f64(dest, points[..local].as_flattened(), source);
+        points.extend(received.chunks_exact(3).map(|p| [p[0], p[1], p[2]]));
+    }
+}
+
+/// Calls `copy(ghost, owned)` for each ghost of an [`SstBc::Periodic`] side that the mesh does not
+/// wrap, with the owned cell on the opposite side.
+fn for_each_periodic_ghost<M: StructuredMesh>(
+    mesh: &M,
+    bcs: &SstBoundaryRegistry,
+    physical_ghost: &[bool],
+    mut copy: impl FnMut(usize, usize),
+) {
+    let ng = mesh.n_ghost();
+    let dims = mesh.dims();
+    for axis in 0..3 {
+        let (a1, a2) = [(1, 2), (0, 2), (0, 1)][axis];
+        for is_hi in [false, true] {
+            if !matches!(bcs.get(side_for_axis(axis, is_hi)), SstBc::Periodic) {
+                continue;
+            }
+            for p2 in 0..dims[a2] {
+                for p1 in 0..dims[a1] {
+                    for g in 0..ng {
+                        let mut dst = [0usize; 3];
+                        dst[a1] = p1 + ng;
+                        dst[a2] = p2 + ng;
+                        let mut src = dst;
+                        if is_hi {
+                            dst[axis] = ng + dims[axis] + g;
+                            src[axis] = ng + g;
+                        } else {
+                            dst[axis] = ng - 1 - g;
+                            src[axis] = ng + dims[axis] - 1 - g;
+                        }
+                        let ghost = mesh.idx_raw(dst[0], dst[1], dst[2]);
+                        if g == 0 && !physical_ghost[ghost] {
+                            break;
+                        }
+                        copy(ghost, mesh.idx_raw(src[0], src[1], src[2]));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Panics if [`SstBc::Periodic`] is set on an axis that is split between ranks without a periodic halo.
+///
+/// Every rank of a split axis lacks at least one of its two physical sides, so all ranks panic.
+fn refuse_split_periodic_axis<M: StructuredMesh>(mesh: &M, bcs: &SstBoundaryRegistry) {
+    let mut physical = [false; 6];
+    mesh.for_each_face(&mut |face| {
+        if let Some(side) = face.patch.and_then(BoundarySide::from_index) {
+            physical[side_index(side)] = true;
+        }
+    });
+    let wrapped = mesh.halo_plan().periodicity();
+    for axis in 0..3 {
+        let sides = [side_for_axis(axis, false), side_for_axis(axis, true)];
+        let periodic = sides
+            .iter()
+            .any(|&side| matches!(bcs.get(side), SstBc::Periodic));
+        let whole = sides.iter().all(|&side| physical[side_index(side)]);
+        assert!(
+            !periodic || wrapped.axis(axis) || whole,
+            "SstBc::Periodic on axis {axis}: the axis is split between ranks, but the mesh does not \
+             wrap it, so the opposite side is on another rank. Build the mesh with \
+             UniformMeshPlugin::with_halo_periodicity(HaloPeriodicity::only({axis})), or do not \
+             split this axis."
+        );
+    }
+}
+
 /// `PostSetup` (one-shot): initialize `SstState::q`, `WallDistance`, and initial
 /// `EddyViscosity::mu_t` after `CfdState` has been initialized.
+///
+/// # Panics
+/// On every rank, if [`SstBc::Periodic`] is set on an axis that is split between ranks and that the
+/// mesh does not wrap.
 #[allow(clippy::too_many_arguments)]
 pub fn init_sst_system<M: StructuredMesh>(
     mesh: Res<M>,
@@ -395,8 +507,10 @@ pub fn init_sst_system<M: StructuredMesh>(
     cfg: Res<SstConfig>,
     bcs: Res<SstBoundaryRegistry>,
     wspec: Res<WallDistanceSpec>,
+    comm: Res<CommResource>,
     mut wdist: ResMut<WallDistance>,
 ) {
+    refuse_split_periodic_axis(&*mesh, &bcs);
     let n_total = mesh.n_cells_total();
     let cfd = reg.expect::<CfdState>("CfdState not registered");
     let mut sst = reg.expect_mut::<SstState>("SstState not registered");
@@ -426,39 +540,14 @@ pub fn init_sst_system<M: StructuredMesh>(
         WallDistanceSpec::FromBoundaries => {
             // Collect wall face centroids from boundary sides + any solid cells.
             let mut wall_pts: Vec<Vec3> = Vec::new();
-            let [ni, nj, nk] = mesh.dims();
-            let ng = mesh.n_ghost();
-            for axis in 0..3 {
-                for &is_hi in &[false, true] {
-                    let side = side_for_axis(axis, is_hi);
-                    if !matches!(bcs.get(side), SstBc::Wall | SstBc::SplitWall { .. }) {
-                        continue;
-                    }
-                    let (a1, a2) = match axis {
-                        0 => (1, 2),
-                        1 => (0, 2),
-                        2 => (0, 1),
-                        _ => unreachable!(),
-                    };
-                    let dims = [ni, nj, nk];
-                    for p2 in 0..dims[a2] {
-                        for p1 in 0..dims[a1] {
-                            let mut raw_in = [0usize; 3];
-                            raw_in[a1] = p1 + ng;
-                            raw_in[a2] = p2 + ng;
-                            raw_in[axis] = if is_hi { dims[axis] + ng - 1 } else { ng };
-                            let mut raw_gh = raw_in;
-                            raw_gh[axis] = if is_hi { raw_in[axis] + 1 } else { raw_in[axis] - 1 };
-                            let c_in = mesh.idx_raw(raw_in[0], raw_in[1], raw_in[2]);
-                            let c_gh = mesh.idx_raw(raw_gh[0], raw_gh[1], raw_gh[2]);
-                            let fpos = face_midpoint(&*mesh, c_in, c_gh);
-                            if bcs.is_wall_at(side, fpos) {
-                                wall_pts.push(fpos);
-                            }
-                        }
+            mesh.for_each_face(&mut |face| {
+                if let Some(side) = face.patch.and_then(BoundarySide::from_index) {
+                    let pos = face_midpoint(&*mesh, face.owner, face.other);
+                    if bcs.is_wall_at(side, pos) {
+                        wall_pts.push(pos);
                     }
                 }
-            }
+            });
             if let Some(mask) = reg.get::<SolidMask>() {
                 for (c, &is_solid) in mask.solid.iter().enumerate().take(n_total) {
                     if is_solid {
@@ -466,6 +555,7 @@ pub fn init_sst_system<M: StructuredMesh>(
                     }
                 }
             }
+            gather_wall_points(&comm, &mut wall_pts);
             if !wall_pts.is_empty() {
                 for (c, d_out) in wdist.d.iter_mut().enumerate() {
                     let p = mesh.cell_centroid(c);
@@ -492,6 +582,9 @@ pub fn init_sst_system<M: StructuredMesh>(
 /// then compute `EddyViscosity::mu_t` and `EddyViscosity::k` for all owned cells
 /// and boundary ghosts (including wall-function effective wall $\mu_{\text{eff},w}$).
 ///
+/// The ghosts between ranks and across a periodic halo get the values of the same stage, so the
+/// result depends on the rank layout by round-off at most.
+///
 /// Runs in `MeshScheduleSet::PreFlux` so `CfdState::u` physical ghosts (including
 /// any custom `Boundary`-phase systems) are already finalized before `Flux` runs.
 #[allow(clippy::too_many_arguments)]
@@ -504,6 +597,7 @@ pub fn sst_prepare_system<M: StructuredMesh>(
     bcs: Res<SstBoundaryRegistry>,
     wdist: Res<WallDistance>,
     axisym_res: Option<Res<AxisymAxes>>,
+    comm: Res<CommResource>,
     mut ws: ResMut<SstWorkspace>,
 ) {
     let [ni, nj, nk] = mesh.dims();
@@ -512,6 +606,7 @@ pub fn sst_prepare_system<M: StructuredMesh>(
     let axisym = cfg.axisym.or_else(|| axisym_res.as_deref().copied());
     ws.axisym = axisym;
     ws.populate_coords(&*mesh, axisym);
+    ws.blend.resize(mesh.n_cells_total());
     let consts = SstConstants::for_variant(cfg.variant);
     let cfd = reg.expect::<CfdState>("CfdState not registered");
     let mask = reg.get::<SolidMask>();
@@ -530,31 +625,6 @@ pub fn sst_prepare_system<M: StructuredMesh>(
             let side = side_for_axis(axis, is_hi);
             let bc = bcs.get(side);
             if matches!(bc, SstBc::Periodic) {
-                // On an undecomposed periodic axis, copy opposite interior slab into ghosts.
-                if mesh.halo_plan().links.is_empty() {
-                    for p2 in 0..dims[a2] {
-                        for p1 in 0..dims[a1] {
-                            for g in 0..ng {
-                                let mut dst = [0usize; 3];
-                                let mut src = [0usize; 3];
-                                dst[a1] = p1 + ng;
-                                dst[a2] = p2 + ng;
-                                src[a1] = p1 + ng;
-                                src[a2] = p2 + ng;
-                                if is_hi {
-                                    dst[axis] = ng + dims[axis] + g;
-                                    src[axis] = ng + g;
-                                } else {
-                                    dst[axis] = ng - 1 - g;
-                                    src[axis] = ng + dims[axis] - 1 - g;
-                                }
-                                let c_dst = mesh.idx_raw(dst[0], dst[1], dst[2]);
-                                let c_src = mesh.idx_raw(src[0], src[1], src[2]);
-                                sst.q[c_dst] = sst.q[c_src];
-                            }
-                        }
-                    }
-                }
                 continue;
             }
 
@@ -569,6 +639,9 @@ pub fn sst_prepare_system<M: StructuredMesh>(
 
                     let c_in = mesh.idx_raw(raw_in[0], raw_in[1], raw_in[2]);
                     let c_gh1 = mesh.idx_raw(raw_gh1[0], raw_gh1[1], raw_gh1[2]);
+                    if !ws.physical_ghost[c_gh1] {
+                        continue;
+                    }
                     let fpos = face_midpoint(&*mesh, c_in, c_gh1);
 
                     let rho_in = cfd.u[c_in].rho.max(1e-30);
@@ -631,6 +704,14 @@ pub fn sst_prepare_system<M: StructuredMesh>(
         }
     }
 
+    // After the walls, because the wall function changes omega in owned cells.
+    for_each_periodic_ghost(&*mesh, &bcs, &ws.physical_ghost, |ghost, owned| {
+        sst.q[ghost] = sst.q[owned];
+    });
+    if matches!(cfg.wall_treatment, WallTreatment::WallFunction { .. }) {
+        halo_exchange_forward(mesh.halo_plan(), &mut *sst, &*comm.0);
+    }
+
     // Step 2: Compute EddyViscosity::mu_t and k for all owned interior cells.
     let is_solid = |c: usize| mask.as_ref().is_some_and(|m| m.solid[c]);
     for k_i in 0..nk {
@@ -682,9 +763,15 @@ pub fn sst_prepare_system<M: StructuredMesh>(
                 );
                 eddy.mu_t[c] = out.mu_t;
                 eddy.k[c] = k;
+                ws.blend.sigma_k[c] = out.sigma_k;
+                ws.blend.sigma_w[c] = out.sigma_w;
             }
         }
     }
+
+    // The halo phase ran before mu_t was computed.
+    halo_exchange_forward(mesh.halo_plan(), &mut *eddy, &*comm.0);
+    halo_exchange_forward(mesh.halo_plan(), &mut ws.blend, &*comm.0);
 
     // Step 3: Set EddyViscosity::mu_t and k in physical boundary ghosts so `viscous_system`
     // sees exact wall mu_f (molecular mu_w for IntegrateToWall; mu_eff_wall for WallFunction).
@@ -699,31 +786,6 @@ pub fn sst_prepare_system<M: StructuredMesh>(
             let side = side_for_axis(axis, is_hi);
             let bc = bcs.get(side);
             if matches!(bc, SstBc::Periodic) {
-                if mesh.halo_plan().links.is_empty() {
-                    for p2 in 0..dims[a2] {
-                        for p1 in 0..dims[a1] {
-                            for g in 0..ng {
-                                let mut dst = [0usize; 3];
-                                let mut src = [0usize; 3];
-                                dst[a1] = p1 + ng;
-                                dst[a2] = p2 + ng;
-                                src[a1] = p1 + ng;
-                                src[a2] = p2 + ng;
-                                if is_hi {
-                                    dst[axis] = ng + dims[axis] + g;
-                                    src[axis] = ng + g;
-                                } else {
-                                    dst[axis] = ng - 1 - g;
-                                    src[axis] = ng + dims[axis] - 1 - g;
-                                }
-                                let c_dst = mesh.idx_raw(dst[0], dst[1], dst[2]);
-                                let c_src = mesh.idx_raw(src[0], src[1], src[2]);
-                                eddy.mu_t[c_dst] = eddy.mu_t[c_src];
-                                eddy.k[c_dst] = eddy.k[c_src];
-                            }
-                        }
-                    }
-                }
                 continue;
             }
 
@@ -738,6 +800,9 @@ pub fn sst_prepare_system<M: StructuredMesh>(
 
                     let c_in = mesh.idx_raw(raw_in[0], raw_in[1], raw_in[2]);
                     let c_gh1 = mesh.idx_raw(raw_gh1[0], raw_gh1[1], raw_gh1[2]);
+                    if !ws.physical_ghost[c_gh1] {
+                        continue;
+                    }
                     let fpos = face_midpoint(&*mesh, c_in, c_gh1);
 
                     let p_in = gas.cons_to_prim(&cfd.u[c_in]);
@@ -800,6 +865,10 @@ pub fn sst_prepare_system<M: StructuredMesh>(
             }
         }
     }
+    for_each_periodic_ghost(&*mesh, &bcs, &ws.physical_ghost, |ghost, owned| {
+        eddy.mu_t[ghost] = eddy.mu_t[owned];
+        eddy.k[ghost] = eddy.k[owned];
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -900,6 +969,10 @@ pub fn assemble_sst_rhs<M: StructuredMesh>(
 ///   radial face fluxes are weighted by `r_f / (r_m Δr)` (vanishing identically at
 ///   the singular symmetry axis `r_f = 0`), and azimuthal faces are skipped.
 ///
+/// With a workspace from `sst_prepare_system`, the mesh must not have changed since then, and the
+/// diffusion uses its `mu_t`, also if another system has changed it. The production of k and omega
+/// uses the eddy viscosity of the model.
+///
 /// Strictly allocation-free once `ws` has been sized for `mesh`.
 #[allow(clippy::too_many_arguments)]
 pub fn assemble_sst_rhs_with_workspace<M: StructuredMesh>(
@@ -919,10 +992,13 @@ pub fn assemble_sst_rhs_with_workspace<M: StructuredMesh>(
     ws: &mut SstWorkspace,
 ) {
     let [ni, nj, nk] = mesh.dims();
-    let dims = [ni, nj, nk];
     let ng = mesh.n_ghost();
     let n_total = mesh.n_cells_total();
-    ws.populate_coords(mesh, axisym);
+    // `sst_prepare_system` has filled the mesh data and exchanged the coefficients.
+    let prepared = ws.blend.sigma_k.len() == n_total && ws.axisym == axisym;
+    if !prepared {
+        ws.populate_coords(mesh, axisym);
+    }
     let consts = SstConstants::for_variant(cfg.variant);
     let is_solid = |c: usize| mask.is_some_and(|m| m.solid[c]);
 
@@ -938,6 +1014,14 @@ pub fn assemble_sst_rhs_with_workspace<M: StructuredMesh>(
         ws.sigma_k[c] = consts.sigma_k2;
         ws.sigma_w[c] = consts.sigma_w2;
         ws.p_k[c] = 0.0;
+    }
+    if prepared {
+        let plan = mesh.halo_plan();
+        let received = plan.links.iter().flat_map(|link| &link.recv_cells);
+        for &c in received.chain(plan.local_copies.iter().flat_map(|copy| &copy.dst_cells)) {
+            ws.sigma_k[c] = ws.blend.sigma_k[c];
+            ws.sigma_w[c] = ws.blend.sigma_w[c];
+        }
     }
 
     // Pass 1: point-wise SST sources & blended diffusivities for owned cells.
@@ -983,9 +1067,16 @@ pub fn assemble_sst_rhs_with_workspace<M: StructuredMesh>(
                     &cfg.compressible,
                     cfg.pope_round_jet,
                 );
-                ws.sigma_k[c] = out.sigma_k;
-                ws.sigma_w[c] = out.sigma_w;
-                ws.mu_t[c] = out.mu_t;
+                // Owned cells and ghosts must use the same values, also if a system between the two
+                // has changed the gas or mu_t.
+                if prepared {
+                    ws.sigma_k[c] = ws.blend.sigma_k[c];
+                    ws.sigma_w[c] = ws.blend.sigma_w[c];
+                } else {
+                    ws.sigma_k[c] = out.sigma_k;
+                    ws.sigma_w[c] = out.sigma_w;
+                    ws.mu_t[c] = out.mu_t;
+                }
                 ws.p_k[c] = out.p_k;
 
                 sst.rhs[c].rho_k += out.s_k_pos;
@@ -1047,15 +1138,10 @@ pub fn assemble_sst_rhs_with_workspace<M: StructuredMesh>(
                         }
                         let c_nb = mesh.idx_raw(nb_raw[0], nb_raw[1], nb_raw[2]);
 
-                        // Check if this face is a physical wall face.
-                        let is_phys_bnd = if is_hi {
-                            interior[axis] == dims[axis] - 1
-                        } else {
-                            interior[axis] == 0
-                        };
                         let side = side_for_axis(axis, is_hi);
                         let is_wall = is_solid(c_nb)
-                            || (is_phys_bnd && bcs.is_wall_at(side, face_midpoint(mesh, c, c_nb)));
+                            || (ws.physical_ghost[c_nb]
+                                && bcs.is_wall_at(side, face_midpoint(mesh, c, c_nb)));
 
                         if is_wall {
                             let d1 = 0.5 * mesh.spacing(axis, interior[axis]);

@@ -46,7 +46,7 @@ pub use model::{
 };
 pub use systems::{
     assemble_sst_rhs, assemble_sst_rhs_with_workspace, cell_grad_u_axisym, init_sst_system,
-    sst_flux_source_system, sst_prepare_system, sst_update_system, InitSst, SstBc,
+    sst_flux_source_system, sst_prepare_system, sst_update_system, InitSst, SstBc, SstBlend,
     SstBoundaryRegistry, SstIntegratorStage, SstWorkspace, WallDistance, WallDistanceSpec,
 };
 pub use wall::{
