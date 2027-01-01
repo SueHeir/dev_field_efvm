@@ -274,20 +274,6 @@ fn main() {
         .add_plugins(field_efvm_solver::CfdStatePlugin::new(init))
         .add_plugins(IdealGasPlugin)
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
-        // ── Plugin order is load-bearing here. ──────────────────────────────
-        // `GhostCellIbmPlugin`'s ghost mirror (`apply_ibm_ghost_bc`) and
-        // `MusclPlugin`'s slope pass (`compute_slopes_system`) BOTH land in
-        // `MeshScheduleSet::PreFlux`, and neither declares an order relative to
-        // the other, so within that phase they run in plugin-registration
-        // order. The slopes must be built from the *current* substep's mirrored
-        // solid-cell states, so the IBM plugins are registered FIRST. With the
-        // flux plugin first instead, the slope pass reads the previous
-        // substep's ghosts and reconstructs across a stale solid/fluid jump;
-        // at M >= 10 that produces a negative pressure and the run goes
-        // non-physical within ~50 steps. (Measured: see the README's note on
-        // the MUSCL ordering hazard.) First-order fluxes are unaffected, since
-        // `flux_system` runs in the later `Flux` phase and always sees fresh
-        // ghosts — which is why no existing example hit this.
         .add_plugins(match wall_bc.as_str() {
             "slip" => GhostCellIbmPluginFor::<UniformMesh>::new().with_slip(),
             "no-slip" => GhostCellIbmPluginFor::<UniformMesh>::new(),

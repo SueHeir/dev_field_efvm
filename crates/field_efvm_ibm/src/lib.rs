@@ -1321,8 +1321,9 @@ pub fn compute_marker_heat_flux_profile<M: StructuredMesh, E: Eos + ?Sized>(
 /// (e.g. `UniformMesh` or `field_efvm_axisym::AxisymmetricMesh`), with configurable
 /// [`SolidWallVelocity`] (defaults to [`SolidWallVelocity::NoSlip`]).
 ///
-/// Register this plugin **before** any MUSCL flux plugin so `apply_ibm_ghost_bc`
-/// runs before `compute_slopes_system` in `MeshScheduleSet::PreFlux`.
+/// The order of this plugin and a second-order flux plugin does not matter: the wall cells are
+/// written in `MeshScheduleSet::PreFlux` and the slopes computed in `Flux`. An app that adds
+/// `compute_slopes_system` by hand must put it behind this plugin's systems.
 ///
 /// A body may cross a rank seam under either halo topology. A run on several ranks
 /// panics on all of them if a wall cell's image point lies past its rank's halo, which

@@ -265,7 +265,7 @@ fn plenum_sst_system(
 
 // ─── Positivity-admissible slope guard + solid-cell slope zeroing ────────────
 
-use field_efvm_solver::{slope_positivity_guard_system, ReconstructionConfig, SlopeGuardStats};
+use field_efvm_solver::{ReconstructionConfig, SlopeGuardStats};
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
 
@@ -777,8 +777,7 @@ fn main() {
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(bcs));
 
-    // Euler arm uses slip-wall IBM Plane; register BEFORE AxisymFluxPlugin so
-    // apply_ibm_ghost_bc runs before compute_slopes_system in PreFlux.
+    // The Euler arm uses a slip-wall IBM plane.
     if !physics.is_rans() {
         if let Some(zd) = z_plate_over_d {
             let z_plate = zd * D_STAR;
@@ -790,8 +789,9 @@ fn main() {
 
     app.add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc()
             .with_muscl(limiter)
-            // slope_positivity_guard_system limits these slopes instead of the default clip.
-            .with_reconstruction(ReconstructionConfig::unlimited()))
+            // The older slope guard limits these slopes instead of the default clip.
+            .with_reconstruction(ReconstructionConfig::unlimited())
+            .with_slope_guard())
         .add_plugins(AxisymmetricSolverPlugin::<AxisymmetricMesh>::new(
             SolverConfig {
                 cfl,
@@ -801,13 +801,6 @@ fn main() {
         ));
 
     app.add_resource(Plenum { throat, ambient });
-    app.add_resource(SlopeGuardStats::default());
-    // Positivity-admissible slope guard runs right after compute_slopes_system
-    // in PreFlux (registration order).
-    app.add_update_system(
-        slope_positivity_guard_system::<AxisymmetricMesh>,
-        MeshScheduleSet::PreFlux,
-    );
     app.add_update_system(plenum_system, MeshScheduleSet::PostUpdate);
 
     if physics.is_rans() {

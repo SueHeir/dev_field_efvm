@@ -202,9 +202,19 @@ fn local_time_stepping_is_refused() {
 
 // One test: with `mpi_backend` each App holds an MPI communicator, and MPI may
 // only be used from one thread.
+fn erosion_before_the_probe_is_refused() {
+    let law = ErosionLaw::DiggemPowerLaw { c: 1.0, n: 1.0, tau_threshold: 0.0 };
+    let error = catch_unwind(|| {
+        App::new().add_plugins(ErosionPlugin::new(law, Regolith::new(1500.0)));
+    })
+    .expect_err("the erosion would use the loads of the stage before");
+    let message = error.downcast_ref::<&str>().expect("a message");
+    assert!(message.contains("add SurfaceLoadProbePlugin before ErosionPlugin"), "{message}");
+}
+
 #[test]
 fn erosion_accumulates_each_completed_step_once() {
-    let cases: [(&str, fn()); 7] = [
+    let cases: [(&str, fn()); 8] = [
         ("euler", || {
             each_completed_step_counts_once(
                 Setup {
@@ -228,6 +238,7 @@ fn erosion_accumulates_each_completed_step_once() {
         ("restart between steps", || restart_continues_the_crater(15)),
         ("restart inside a step", || restart_continues_the_crater(16)),
         ("local time stepping", local_time_stepping_is_refused),
+        ("erosion before the probe", erosion_before_the_probe_is_refused),
     ];
     let failed: Vec<&str> = cases
         .into_iter()

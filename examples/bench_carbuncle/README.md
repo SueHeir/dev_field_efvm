@@ -641,35 +641,24 @@ dissipation. Quirk's Eq. (6) HLLE switch is the cure he proposes and it is the
 subject of the first follow-up.
 <!-- READING:END -->
 
-### A scheduling hazard recorded in the code — and a correction
+### The order of the plugins: a hazard that is gone, and a correction
 
-`examples/bench_carbuncle/cylinder_carbuncle.rs` registers the IBM plugins
-**before** the flux plugin, with a long comment saying why.
-`GhostCellIbmPlugin`'s ghost mirror (`apply_ibm_ghost_bc`) and `MusclPlugin`'s
-slope pass (`compute_slopes_system`) both register into
-`MeshScheduleSet::PreFlux` and neither declares an order relative to the other,
-so within that phase they run in plugin-registration order. With the flux plugin
-registered first, the slope pass reconstructs across the *previous* substep's
-solid/fluid jump; at `M ≥ 10` that jump is large enough to produce a negative
-pressure. First-order fluxes are immune, because `flux_system` runs in the later
-`Flux` phase and always sees fresh ghosts — which is why no existing example had
-hit it.
+Until 2027-01-01 the wall cells of an immersed body and the second-order slopes were both
+computed in `MeshScheduleSet::PreFlux`, in the order in which the plugins were added. With the
+flux plugin first, the slopes next to the wall used wall cells that were one Runge–Kutta stage
+old. The slopes are now computed in `Flux`, after all wall cells, so the order does not matter.
+This benchmark always added the body first; its results are the same bit for bit.
 
-**The correction.** The predecessor goal's README claimed "Registering the IBM
-plugins first fixes it". **The runs of 2026-12-05 and 2026-12-27 showed that it does not.** With the IBM-first
-ordering in place, every MUSCL cylinder case still went non-physical, at both Mach
-numbers and both resolutions. The predecessor's results table
-contained no MUSCL cylinder rows at all, so its claim of a fix was never
-demonstrated.
+**The correction.** An earlier version of this section said that the wrong order makes the run
+non-physical at `M ≥ 10`, and the one before it that the right order cures it. Neither is so. Both
+orders were run with the older solver at Mach 10 and 20, with 20 and 40 cells per diameter:
 
-The ordering is still the right ordering on its own merits — the slope pass
-should see the current substep's ghosts — so the registration and its comment
-stay. What changes is the claim attached to them: it is an ordering that is
-*correct*, not an ordering that is *sufficient*. The other cause was the
-reconstruction: its face states could have a negative pressure. Limiting the slopes
-(`PositivityClip`, now the default) removes the blow-up in all four cases. The underlying substrate fragility — that
-correctness can depend on the order in which an app happens to add two plugins —
-is a separate follow-up.
+- Without the positivity limit on the slopes (`PositivityClip`), the flow becomes non-physical
+  in all four cases **with either order**.
+- With the limit, which is the default now, all four cases stay physical **with either order**.
+
+The cause was the reconstruction, whose face states could have a negative pressure, and not the
+order.
 
 ---
 

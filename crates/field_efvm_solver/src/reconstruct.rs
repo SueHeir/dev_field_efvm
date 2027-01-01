@@ -823,7 +823,7 @@ impl<M: CartesianMesh> Plugin for ReconPlugin<M> {
     fn build(&self, app: &mut App) {
         app.add_resource(self.cfg);
         app.add_resource(ReconScratch { min_theta: 1.0, ..Default::default() });
-        app.add_update_system(compute_recon_slopes_system::<M>, MeshScheduleSet::PreFlux);
+        app.add_update_system(compute_recon_slopes_system::<M>, MeshScheduleSet::Flux);
         app.add_update_system(recon_flux_system::<M>, MeshScheduleSet::Flux);
     }
     fn provides(&self) -> Vec<&str> {

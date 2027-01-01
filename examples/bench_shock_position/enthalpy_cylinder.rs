@@ -285,13 +285,6 @@ fn run_case(
         .add_plugins(CfdStatePlugin::new(init))
         .add_plugins(IdealGasPlugin)
         .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
-        // Plugin order is load-bearing: the IBM ghost mirror and the MUSCL slope
-        // pass both land in `MeshScheduleSet::PreFlux` with no declared order
-        // between them, so the IBM plugins are registered FIRST to make the
-        // slopes see this substep's mirrored solid-cell states. Registering the
-        // flux plugin first reconstructs across a stale solid/fluid jump and goes
-        // non-physical within ~50 steps at M ≥ 10. Documented in
-        // `bench_carbuncle/README.md`'s note on the MUSCL ordering hazard.
         // The flow is inviscid, so the wall lets the gas slip.
         .add_plugins(GhostCellIbmPluginFor::<UniformMesh>::new().with_slip())
         .add_plugins(CylinderIbmPlugin::new(cyl, freestream));

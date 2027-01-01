@@ -2342,6 +2342,7 @@ pub struct MusclPlugin<M: CartesianMesh> {
     flux: Arc<dyn RiemannFlux>,
     limiter: SlopeLimiter,
     recon: ReconstructionConfig,
+    guard: bool,
     /// Register the generalised pass even for a default (legacy) config. Set
     /// only by `reconstruct`'s own tests, whose whole subject is that the two
     /// paths agree bitwise; a production caller has no reason to ask for the
@@ -2356,6 +2357,7 @@ impl<M: CartesianMesh> MusclPlugin<M> {
             flux: Arc::new(field_efvm_riemann::Rusanov),
             limiter: SlopeLimiter::default(),
             recon: ReconstructionConfig::default(),
+            guard: false,
             force_general: false,
             _marker: PhantomData,
         }
@@ -2365,6 +2367,7 @@ impl<M: CartesianMesh> MusclPlugin<M> {
             flux: Arc::new(field_efvm_riemann::Hllc),
             limiter: SlopeLimiter::default(),
             recon: ReconstructionConfig::default(),
+            guard: false,
             force_general: false,
             _marker: PhantomData,
         }
@@ -2376,6 +2379,7 @@ impl<M: CartesianMesh> MusclPlugin<M> {
             flux: Arc::new(field_efvm_riemann::AusmPlusUp::with_cutoff_mach(m_co)),
             limiter: SlopeLimiter::default(),
             recon: ReconstructionConfig::default(),
+            guard: false,
             force_general: false,
             _marker: PhantomData,
         }
@@ -2394,6 +2398,13 @@ impl<M: CartesianMesh> MusclPlugin<M> {
         self.recon = recon;
         self
     }
+    /// Limit the slopes with [`slope_positivity_guard_system`]. Needs
+    /// [`ReconstructionConfig::unlimited`]; the default clip makes it unnecessary. Its counters
+    /// are in [`SlopeGuardStats`].
+    pub fn with_slope_guard(mut self) -> Self {
+        self.guard = true;
+        self
+    }
     /// Test hook: take the generalised path even for a legacy config.
     #[cfg(test)]
     pub(crate) fn force_generalised_path(mut self) -> Self {
@@ -2409,7 +2420,7 @@ impl<M: CartesianMesh> Plugin for MusclPlugin<M> {
         if self.force_general {
             app.add_plugins(reconstruct::ReconPlugin::<M> { cfg: self.recon, _marker: PhantomData });
         } else {
-            add_muscl_systems::<M>(app, self.recon);
+            muscl_systems::<M>(app, self.recon, self.guard);
         }
     }
     fn provides(&self) -> Vec<&str> {
@@ -2422,15 +2433,41 @@ impl<M: CartesianMesh> Plugin for MusclPlugin<M> {
 
 /// Adds the slope pass and the MUSCL sweep for `recon`, as every second-order flux plugin does.
 ///
+/// Both run in `Flux`, one after the other. The slopes read the cells of immersed walls, which
+/// are written in `PreFlux`, so they see those of the same Runge-Kutta stage whatever the order
+/// of the plugins.
+///
 /// The environment variables of [`ReconstructionConfig::with_env_override`] act here.
 /// The caller adds the [`SlopeLimiter`] and the [`RiemannFluxResource`].
 pub fn add_muscl_systems<M: CartesianMesh>(app: &mut App, recon: ReconstructionConfig) {
+    muscl_systems::<M>(app, recon, false);
+}
+
+/// [`add_muscl_systems`] with [`slope_positivity_guard_system`] between the slopes and the flux.
+///
+/// # Panics
+/// If `recon` is not [`ReconstructionConfig::unlimited`]: its clip limits the slopes already.
+pub fn add_guarded_muscl_systems<M: CartesianMesh>(app: &mut App, recon: ReconstructionConfig) {
+    muscl_systems::<M>(app, recon, true);
+}
+
+fn muscl_systems<M: CartesianMesh>(app: &mut App, recon: ReconstructionConfig, guard: bool) {
     let recon = recon.with_env_override();
     if recon.is_legacy() {
         app.add_resource(MusclSlopes::default());
-        app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::PreFlux);
+        app.add_resource(positivity::SlopesInFlux);
+        app.add_update_system(compute_slopes_system::<M>, MeshScheduleSet::Flux);
+        if guard {
+            app.add_resource(SlopeGuardStats::default());
+            app.add_update_system(positivity::guard_slopes_in_flux::<M>, MeshScheduleSet::Flux);
+        }
         app.add_update_system(muscl_flux_system::<M>, MeshScheduleSet::Flux);
     } else {
+        assert!(
+            !guard,
+            "the slope guard has nothing to do: PositivityClip limits the slopes already. \
+             Remove the guard, or select ReconstructionConfig::unlimited()",
+        );
         app.add_plugins(reconstruct::ReconPlugin::<M> { cfg: recon, _marker: PhantomData });
     }
 }

@@ -441,28 +441,50 @@ pub fn admissible_theta(u: ConsVar, s: &ConsVar) -> f64 {
     lo
 }
 
-/// `PreFlux`, registered immediately after `compute_slopes_system`: scale each
-/// axis's slope so the half-cell reconstructions it feeds `muscl_flux_system`
-/// have positive density and positive pressure, and zero slopes inside any
-/// immersed solid cells (`SolidMask`, when registered).
+/// Registered by the flux plugins, which compute the slopes in `Flux`. A guard in an earlier
+/// set would limit the slopes of the stage before.
+pub struct SlopesInFlux;
+
+/// Between `compute_slopes_system` and `muscl_flux_system`: scale each axis's slope so the
+/// half-cell reconstructions have positive density and positive pressure, and zero slopes
+/// inside any immersed solid cells (`SolidMask`, when registered).
 ///
 /// The older of two guards. [`PositivityClip`] is the default and does not need this system;
 /// use it only with [`ReconstructionConfig::unlimited`](crate::ReconstructionConfig::unlimited).
+/// With a flux plugin, select it with `with_slope_guard()`. Add this system by hand only where
+/// `compute_slopes_system` is added by hand too, directly after it.
 ///
 /// # Panics
 /// If there is no slope buffer: the clip limits the slopes already, or the flux is first order.
+/// If a flux plugin computes the slopes: they come after this system.
 pub fn slope_positivity_guard_system<M: FvMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
     slopes: Option<ResMut<MusclSlopes>>,
-    mut stats: ResMut<SlopeGuardStats>,
+    stats: ResMut<SlopeGuardStats>,
+    later: Option<Res<SlopesInFlux>>,
 ) {
-    let mut slopes = slopes.expect(
+    let slopes = slopes.expect(
         "slope_positivity_guard_system has no slopes to limit: either PositivityClip limits \
          them already, or the flux is first order. Remove the system, or select a second-order \
          flux with ReconstructionConfig::unlimited()",
     );
+    assert!(
+        later.is_none(),
+        "slope_positivity_guard_system runs before the flux plugin computes the slopes. Remove \
+         the system and call with_slope_guard() on the plugin",
+    );
+    guard_slopes_in_flux(mesh, reg, eos, slopes, stats);
+}
+
+pub(crate) fn guard_slopes_in_flux<M: FvMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    eos: Res<EosResource>,
+    mut slopes: ResMut<MusclSlopes>,
+    mut stats: ResMut<SlopeGuardStats>,
+) {
     let n = mesh.n_cells_total();
     assert_eq!(
         slopes.0.len(),

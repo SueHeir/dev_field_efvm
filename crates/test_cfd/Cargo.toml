@@ -60,6 +60,11 @@ path = "tests/p4est_muscl_rank_seam.rs"
 required-features = ["mpi_backend"]
 
 [[test]]
+name = "p4est_slope_order"
+path = "tests/p4est_slope_order.rs"
+required-features = ["mpi_backend"]
+
+[[test]]
 name = "p4est_regrid"
 path = "tests/p4est_regrid.rs"
 required-features = ["mpi_backend"]

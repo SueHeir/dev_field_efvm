@@ -703,6 +703,51 @@ fn equilibrium_air_viscous_isothermal_wall_app_runs() {
     );
 }
 
+fn run_with_guard(muscl: MusclPlugin<UniformMesh>, by_hand: bool) {
+    let eos = IdealGas::air();
+    let mut app = App::new();
+    app.add_plugins(FieldDefaultPlugins { mesh: mesh_cfg() })
+        .add_plugins(CfdStatePlugin::new(move |x| {
+            let p = 1.0e5 * (1.0 + 0.1 * x[0]);
+            eos.prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, p, 0.0))
+        }))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(muscl);
+    if by_hand {
+        app.add_resource(SlopeGuardStats::default());
+        app.add_update_system(
+            slope_positivity_guard_system::<UniformMesh>,
+            MeshScheduleSet::PreFlux,
+        );
+    }
+    app.prepare();
+    app.run();
+    assert_eq!(app.get_resource_ref::<SlopeGuardStats>().unwrap().calls, 1);
+}
+
+/// A guard added by hand would limit the slopes of the stage before.
+#[test]
+#[should_panic(expected = "call with_slope_guard() on the plugin")]
+fn a_slope_guard_before_the_slopes_is_refused() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let muscl = MusclPlugin::hllc().with_reconstruction(ReconstructionConfig::unlimited());
+    run_with_guard(muscl, true);
+}
+
+#[test]
+fn the_slope_guard_of_the_plugin_runs_once_per_stage() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let muscl = MusclPlugin::hllc().with_reconstruction(ReconstructionConfig::unlimited());
+    run_with_guard(muscl.with_slope_guard(), false);
+}
+
+#[test]
+#[should_panic(expected = "PositivityClip limits the slopes already")]
+fn the_slope_guard_of_the_plugin_refuses_the_default_clip() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    run_with_guard(MusclPlugin::hllc().with_slope_guard(), false);
+}
+
 /// Two guards for the same slopes are an error that says what to do.
 #[test]
 #[should_panic(expected = "either PositivityClip limits them already, or the flux is first order")]

@@ -7,7 +7,7 @@
 //! runs the binary under `mpirun` on 1, 2 and 4 ranks to cover the rank seams.
 
 use field_core::{
-    CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, HaloPeriodicity, MeshScheduleSet,
+    CommPlugin, FieldRegistry, FieldRegistryPlugin, FvMesh, HaloPeriodicity,
     StructuredMesh, UniformMesh, UniformMeshConfig, UniformMeshPlugin, Vec3,
 };
 use field_efvm_boundary::{
@@ -16,9 +16,9 @@ use field_efvm_boundary::{
 use field_efvm_eos::{Eos, IdealGas, Viscosity};
 use field_efvm_riemann::Hllc;
 use field_efvm_solver::{
-    slope_positivity_guard_system, CfdStatePlugin, FastFluxPlugin, FluxPlugin, IdealGasPlugin,
+    CfdStatePlugin, FastFluxPlugin, FluxPlugin, IdealGasPlugin,
     IntegratorPlugin, MusclPlugin, PositivityClip, ReconstructVars, ReconstructionConfig,
-    SlopeGuardStats, SlopeLimiter, SolverConfig, SolverPlugin,
+    SlopeLimiter, SolverConfig, SolverPlugin,
 };
 use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use grass_app::prelude::*;
@@ -166,12 +166,7 @@ fn build(case: Case, serial: bool) -> App {
             app.add_plugins(unlimited(lim));
         }
         Scheme::Guarded(lim) => {
-            app.add_plugins(unlimited(lim));
-            app.add_resource(SlopeGuardStats::default());
-            app.add_update_system(
-                slope_positivity_guard_system::<UniformMesh>,
-                MeshScheduleSet::PreFlux,
-            );
+            app.add_plugins(unlimited(lim).with_slope_guard());
         }
         Scheme::General(vars, lim, clip) => {
             // Floors this tight bind on the pulse, so the clip scale matters at the seams.

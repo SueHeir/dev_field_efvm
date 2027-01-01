@@ -3,7 +3,8 @@
 
 use field_efvm_riemann::{Hllc, RiemannFlux, Rusanov};
 use field_efvm_solver::{
-    refuse_two_gases, add_muscl_systems, flux_system, halo_system, update_system, zero_rhs_system, ReconstructionConfig,
+    add_guarded_muscl_systems, add_muscl_systems, flux_system, halo_system, refuse_two_gases,
+    update_system, zero_rhs_system, ReconstructionConfig,
     RiemannFluxResource, SlopeLimiter, SolverConfig,
 };
 use field_efvm_state::{CfdState, ConsVar};
@@ -194,17 +195,18 @@ pub struct AxisymFluxPlugin<M: CartesianMesh> {
     flux: Arc<dyn RiemannFlux>,
     muscl: Option<SlopeLimiter>,
     recon: ReconstructionConfig,
+    guard: bool,
     _marker: PhantomData<fn() -> M>,
 }
 
 impl<M: CartesianMesh> AxisymFluxPlugin<M> {
     /// Rusanov (local Lax–Friedrichs), 1st order.
     pub fn rusanov() -> Self {
-        Self { flux: Arc::new(RotatedFlux(Rusanov)), muscl: None, recon: ReconstructionConfig::default(), _marker: PhantomData }
+        Self { flux: Arc::new(RotatedFlux(Rusanov)), muscl: None, recon: ReconstructionConfig::default(), guard: false, _marker: PhantomData }
     }
     /// HLLC, 1st order.
     pub fn hllc() -> Self {
-        Self { flux: Arc::new(RotatedFlux(Hllc)), muscl: None, recon: ReconstructionConfig::default(), _marker: PhantomData }
+        Self { flux: Arc::new(RotatedFlux(Hllc)), muscl: None, recon: ReconstructionConfig::default(), guard: false, _marker: PhantomData }
     }
     /// Add 2nd-order MUSCL reconstruction with the given limiter.
     ///
@@ -224,6 +226,13 @@ impl<M: CartesianMesh> AxisymFluxPlugin<M> {
         self.recon = recon;
         self
     }
+
+    /// Limit the slopes of [`with_muscl`](Self::with_muscl) with the older slope guard, as
+    /// `field_efvm_solver::MusclPlugin::with_slope_guard` does.
+    pub fn with_slope_guard(mut self) -> Self {
+        self.guard = true;
+        self
+    }
 }
 
 impl<M: CartesianMesh> Plugin for AxisymFluxPlugin<M> {
@@ -232,9 +241,14 @@ impl<M: CartesianMesh> Plugin for AxisymFluxPlugin<M> {
         match self.muscl {
             Some(limiter) => {
                 app.add_resource(limiter);
-                add_muscl_systems::<M>(app, self.recon);
+                if self.guard {
+                    add_guarded_muscl_systems::<M>(app, self.recon);
+                } else {
+                    add_muscl_systems::<M>(app, self.recon);
+                }
             }
             None => {
+                assert!(!self.guard, "the slope guard needs with_muscl");
                 app.add_update_system(flux_system::<M>, MeshScheduleSet::Flux);
             }
         }

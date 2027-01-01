@@ -361,10 +361,10 @@ jobs:
 
       # Guard against a silent regression in the step above: a test target whose
       # `required-features` are unmet is skipped by `--workspace` without any
-      # error. Naming the six p4est targets explicitly turns that into a hard
+      # error. Naming the seven p4est targets explicitly turns that into a hard
       # failure ("target `p4est_cutcell` ... requires the features"). They have
       # already run for real in the previous step, so this only has to compile.
-      - name: Assert the six p4est AMR tests are enabled, not skipped
+      - name: Assert the seven p4est AMR tests are enabled, not skipped
         working-directory: dev_field_efvm
         run: |
           cargo test --no-run -p test_cfd --features test_cfd/mpi_backend \
@@ -373,7 +373,8 @@ jobs:
             --test p4est_isentropic_vortex_order \
             --test p4est_muscl \
             --test p4est_muscl_rank_seam \
-            --test p4est_regrid
+            --test p4est_regrid \
+            --test p4est_slope_order
 
       - name: Rank-seam conservation on 1, 2 and 4 ranks (mpirun)
         working-directory: dev_field_efvm

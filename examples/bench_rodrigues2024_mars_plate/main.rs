@@ -233,7 +233,7 @@ fn nozzle_inflow_ghost_system(
 
 // ─── Positivity-admissible slope guard ───────────────────────────────────────
 
-use field_efvm_solver::{slope_positivity_guard_system, ReconstructionConfig, SlopeGuardStats};
+use field_efvm_solver::{ReconstructionConfig, SlopeGuardStats};
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
 
@@ -592,8 +592,9 @@ fn main() {
         ))
         .add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc()
             .with_muscl(limiter)
-            // slope_positivity_guard_system limits these slopes instead of the default clip.
-            .with_reconstruction(ReconstructionConfig::unlimited()))
+            // The older slope guard limits these slopes instead of the default clip.
+            .with_reconstruction(ReconstructionConfig::unlimited())
+            .with_slope_guard())
         .add_plugins(AxisymmetricSolverPlugin::<AxisymmetricMesh>::new(
             SolverConfig {
                 cfl,
@@ -609,16 +610,10 @@ fn main() {
         exit_cons,
         radius: 0.5 * DE,
     });
-    app.add_resource(SlopeGuardStats::default());
 
     // Uniform supersonic nozzle-exit inflow on XLo (r < De/2) runs in Boundary
     // immediately after BoundaryPlugin's boundary_system.
     app.add_update_system(nozzle_inflow_ghost_system, MeshScheduleSet::Boundary);
-    // Positivity-admissible slope guard runs in PreFlux right after compute_slopes_system.
-    app.add_update_system(
-        slope_positivity_guard_system::<AxisymmetricMesh>,
-        MeshScheduleSet::PreFlux,
-    );
     app.prepare();
 
     let d_eff = {

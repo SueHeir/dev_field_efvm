@@ -2,7 +2,7 @@
 # Run the rank-seam, immersed-body and unusable-state tests on 1, 2 and 4 ranks.
 #
 # Usage: rank-seam-tests.sh [--forest]
-#   --forest  also run the p4est MUSCL seam test (needs p4est; see P4EST_PREFIX).
+#   --forest  also run the p4est MUSCL seam and slope order tests (needs p4est; see P4EST_PREFIX).
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -36,7 +36,7 @@ done
 binary=$(build_test field_efvm_steady unusable_state_is_diverged mpi_backend)
 run_ranks "$binary"
 for name in solid_mask_before_cfl body_rank_seam body_faces_do_not_leak exact_forces curved_walls_are_sealed \
-  nozzle_on_sphere nozzle_gas positivity_default_with_body; do
+  nozzle_on_sphere nozzle_gas positivity_default_with_body slope_order; do
   binary=$(build_test field_efvm_ibm "$name" mpi_backend)
   run_ranks "$binary"
 done
@@ -49,4 +49,5 @@ if [ "${1:-}" = "--forest" ]; then
   trap 'rm -r -- "$ref"' EXIT
   export SEAM_FOREST_REF="$ref/one_rank.bin"
   run_ranks "$forest"
+  run_ranks "$(build_test test_cfd p4est_slope_order mpi_backend)"
 fi

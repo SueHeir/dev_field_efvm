@@ -2307,10 +2307,9 @@ fn moving_marker_force_system<M: StructuredMesh>(
 ///
 /// Replaces [`GhostCellIbmPlugin`](crate::GhostCellIbmPlugin) +
 /// [`CylinderIbmPlugin`](crate::CylinderIbmPlugin) / [`SphereIbmPlugin`](crate::SphereIbmPlugin)
-/// for moving-body and moving-nozzle problems. Add this plugin **before**
-/// `MusclPlugin` / `AxisymFluxPlugin` (if using MUSCL) so fresh-cell
-/// reconstruction and ghost/nozzle mirroring run before slope computation in
-/// `PreFlux`.
+/// for moving-body and moving-nozzle problems. It can be added before or after the flux
+/// plugin: fresh cells, wall cells and nozzle cells are written in `PreFlux`, and second-order
+/// slopes are computed in `Flux`.
 ///
 /// Nozzles blow the gas of the run, which must then be calorically perfect; the plugin panics
 /// at setup if it is not. Bodies without a nozzle take any gas.

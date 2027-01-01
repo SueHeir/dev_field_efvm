@@ -6,10 +6,9 @@
 //!
 //! **Ordering.** Both this and `field_efvm_surface`'s probe run in `MeshScheduleSet::
 //! Output`, and systems within a set run in registration order, so
-//! `SurfaceLoadProbePlugin` must be added to the app **before** `ErosionPlugin`.
-//! Added the other way round, the erosion field lags the flow by one step — not
-//! wrong, but not what you asked for. The plugin states this in `requires()` so
-//! a missing probe is a build error rather than a silent empty field.
+//! `SurfaceLoadProbePlugin` must be added to the app **before** `ErosionPlugin`:
+//! the other way round, the erosion would follow the loads of the stage before.
+//! `ErosionPlugin` panics if there is no [`SurfaceLoads`] resource yet when it is added.
 
 use field_efvm_solver::{LocalTimeStepActive, RkStage, SolverState};
 use field_efvm_surface::SurfaceLoads;
@@ -51,6 +50,9 @@ pub fn erosion_system(
 ///
 /// [`CraterDepth`] is not part of a flow checkpoint: a restarted app starts a new
 /// crater at the restart time, to be added to the saved one.
+///
+/// # Panics
+/// When it is added, if `SurfaceLoadProbePlugin` was not added before.
 pub struct ErosionPlugin {
     pub law: ErosionLaw,
     pub regolith: Regolith,
@@ -64,6 +66,11 @@ impl ErosionPlugin {
 
 impl Plugin for ErosionPlugin {
     fn build(&self, app: &mut App) {
+        assert!(
+            app.get_resource_ref::<SurfaceLoads>().is_some(),
+            "add SurfaceLoadProbePlugin before ErosionPlugin: both run in Output in the order in \
+             which they are added, and the erosion needs the loads of the same stage",
+        );
         app.add_resource(self.law);
         app.add_resource(self.regolith);
         app.add_resource(ErosionField::default());
