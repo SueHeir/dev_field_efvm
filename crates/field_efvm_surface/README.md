@@ -33,6 +33,10 @@ the domain gets no stations — and a **replicated** list (an immersed body's
 markers) must go through `stations_owned_by_rank` before it is gathered, or the
 body's force is multiplied by the rank count.
 
+On an axisymmetric mesh a boundary station stands for a whole ring, with its area
+`2πrL`. A cone mesh has coordinates of its own: use `stations_from_mapped_boundary`
+there, and give the plugin the way back with `with_mesh_coordinates`.
+
 The gather-and-re-integrate path is bitwise rank-invariant whenever the
 per-station loads are, and the benchmark measures that at 0 ulp.
 `gather_surface_totals` goes through `MPI_Allreduce` and so agrees to round-off

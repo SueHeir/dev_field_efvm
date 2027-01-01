@@ -8,12 +8,14 @@
 //!
 //! * [`stations_from_boundary`] — a domain-boundary wall of a structured mesh
 //!   (`BoundarySide::YLo` and friends). One station per boundary face.
+//!   [`stations_from_mapped_boundary`] does this on a cone mesh.
 //! * [`stations_from_markers`] — an **immersed** wall, from `field_efvm_ibm`'s analytic
 //!   surface markers. Marker areas are analytic, so the resulting loads are not
 //!   quantised by the staircase solid mask.
 
 use field_efvm_ibm::IbmMarkers;
 use field_core::{BoundarySide, FvMesh, StructuredMesh, Vec3};
+use std::collections::HashMap;
 
 /// One measurement point on a wall.
 ///
@@ -99,33 +101,18 @@ impl WallStations {
     }
 }
 
-/// Does this rank's subdomain carry any face on `side` that is a *physical*
-/// domain boundary?
-///
-/// Asked of the mesh rather than of the communicator, because the mesh is the
-/// thing that knows: [`FvMesh::for_each_face`] tags a face with
-/// `patch == Some(side)` exactly when it is a physical boundary face, and
-/// deliberately does **not** tag a subdomain face that has an MPI neighbour.
-/// One pass over the faces, at wall-construction time only.
-fn owns_boundary<M: FvMesh>(mesh: &M, side: BoundarySide) -> bool {
-    let want = side as u32;
-    let mut found = false;
-    mesh.for_each_face(&mut |f| {
-        if f.patch == Some(want) {
-            found = true;
-        }
-    });
-    found
-}
-
 /// One station per **physical-boundary** face on `side` within this rank's
 /// subdomain — and none at all if this rank's subdomain does not reach that
 /// side of the domain.
 ///
 /// The station sits on the boundary face centre, with the normal pointing into
 /// the domain (`+y` for `YLo`, `−y` for `YHi`, …) because that is where the fluid
-/// is. Area is the face area from the mesh spacings, so `Σ area` is the exact
-/// patch area on a stretched mesh too.
+/// is. Area and normal are those of the face, so `Σ area` is the exact patch area on a
+/// stretched mesh and on an axisymmetric one, where a station stands for a whole ring. A face
+/// without area, such as one on the axis, gives no station.
+///
+/// The radial part of a force summed over such rings is not a net force: around the axis it
+/// cancels.
 ///
 /// # Rank ownership
 ///
@@ -140,47 +127,82 @@ fn owns_boundary<M: FvMesh>(mesh: &M, side: BoundarySide) -> bool {
 /// [`FvMesh::for_each_face`] marks a face `patch == Some(side)` only on a
 /// physical domain boundary, and documents that "a subdomain face that has an
 /// MPI neighbor is *not* a boundary face". So this builder asks the mesh whether
-/// it has any face on `side` at all, and returns an empty set when it has none.
+/// for its faces on `side`, and returns an empty set when it has none.
 /// Over the whole communicator the result is then a partition of the wall: every
 /// surface element on exactly one rank, which is the precondition
 /// [`crate::gather_surface_totals`] needs. On one rank the station list — its
 /// order included — is bitwise what it always was.
+///
+/// # Panics
+/// On a mesh whose own coordinates are not the physical ones, such as the sheared axisymmetric
+/// mesh of a cone: it needs [`stations_from_mapped_boundary`].
 pub fn stations_from_boundary<M: StructuredMesh + FvMesh>(
     mesh: &M,
     side: BoundarySide,
 ) -> WallStations {
-    if !owns_boundary(mesh, side) {
+    mesh.for_each_face(&mut |f| {
+        let a = f.area_normal.map(f64::abs);
+        let largest = a[0].max(a[1]).max(a[2]);
+        assert!(
+            a.iter().filter(|a| **a > 1e-12 * largest).count() <= 1,
+            "stations_from_boundary: a face has the area vector {:?}, which is oblique to the \
+             axes, so the mesh coordinates are not physical positions: use \
+             stations_from_mapped_boundary, and give the probe the mesh coordinates",
+            f.area_normal
+        );
+    });
+    stations_from_mapped_boundary(mesh, side, |p| p)
+}
+
+/// [`stations_from_boundary`] on a mesh that has coordinates of its own. `physical` gives the
+/// physical position of a point in mesh coordinates, for a cone mesh of `field_efvm_axisym` its
+/// `physical_point`.
+///
+/// The stations then have physical positions, but [`crate::MeshSampler`] looks a point up in
+/// mesh coordinates. Give the way back to
+/// [`SurfaceLoadProbePlugin::with_mesh_coordinates`](crate::SurfaceLoadProbePlugin::with_mesh_coordinates),
+/// or wrap the sampler: `|p| sampler.sample(to_mesh(p))`.
+pub fn stations_from_mapped_boundary<M: StructuredMesh + FvMesh>(
+    mesh: &M,
+    side: BoundarySide,
+    physical: impl Fn(Vec3) -> Vec3,
+) -> WallStations {
+    // Area vector and centre of the boundary face of each cell on this side.
+    let mut faces = HashMap::new();
+    mesh.for_each_face(&mut |f| {
+        if f.patch == Some(side as u32) {
+            faces.insert(f.owner, (f.area_normal, f.centroid));
+        }
+    });
+    if faces.is_empty() {
         return WallStations::new(Vec::new());
     }
-    let [ni, nj, nk] = mesh.dims();
+    let dims = mesh.dims();
     let axis = side.axis();
-    let hi = side.is_high();
-    // Normal points into the domain: −axis on a high side, +axis on a low side.
-    let mut normal = [0.0; 3];
-    normal[axis] = if hi { -1.0 } else { 1.0 };
     // The two in-plane axes.
     let (ta, tb) = match axis {
         0 => (1, 2),
         1 => (0, 2),
         _ => (0, 1),
     };
-    let n_along = [ni, nj, nk];
-    let fixed = if hi { n_along[axis] - 1 } else { 0 };
+    let fixed = if side.is_high() { dims[axis] - 1 } else { 0 };
 
-    let mut out = Vec::with_capacity(n_along[ta] * n_along[tb]);
-    for a in 0..n_along[ta] {
-        for b in 0..n_along[tb] {
+    let mut out = Vec::with_capacity(faces.len());
+    for a in 0..dims[ta] {
+        for b in 0..dims[tb] {
             let mut ijk = [0usize; 3];
             ijk[axis] = fixed;
             ijk[ta] = a;
             ijk[tb] = b;
-            let c = mesh.idx(ijk[0], ijk[1], ijk[2]);
-            let mut p = mesh.cell_centroid(c);
-            let h = mesh.spacing(axis, fixed);
-            // Slide from the cell centre onto the boundary face.
-            p[axis] += if hi { 0.5 * h } else { -0.5 * h };
-            let area = mesh.spacing(ta, a) * mesh.spacing(tb, b);
-            out.push(WallStation::new(side as u32, p, normal, area));
+            let Some(&(v, centre)) = faces.get(&mesh.idx(ijk[0], ijk[1], ijk[2])) else {
+                continue;
+            };
+            let area = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            if area > 0.0 {
+                // The area vector points out of the domain. Adding zero turns -0 into 0.
+                let normal = v.map(|x| -x / area + 0.0);
+                out.push(WallStation::new(side as u32, physical(centre), normal, area));
+            }
         }
     }
     WallStations::new(out)
@@ -218,7 +240,9 @@ pub fn stations_from_markers(markers: &IbmMarkers, t_wall: Option<f64>) -> WallS
 /// measured wall-gradient order is then the order of the polynomial fit rather
 /// than the order of the fit convolved with an interpolation error. For a
 /// stretched mesh the offsets are the cumulative spacings, so they stay on cell
-/// centres.
+/// centres. They are distances in mesh coordinates: along the surface of a cone mesh of
+/// half-angle `theta` multiply them by `cos(theta)`; the samples then have the right distance
+/// from the wall, but lie beside the cell centres.
 pub fn cell_centre_offsets<M: StructuredMesh>(mesh: &M, axis: usize, hi: bool, count: usize) -> Vec<f64> {
     let n = mesh.dims()[axis];
     let mut acc = 0.0;
