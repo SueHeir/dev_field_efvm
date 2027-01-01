@@ -20,7 +20,7 @@ use field_efvm_eos::{
 };
 use field_efvm_riemann::{FluxScheme, RiemannFlux};
 use field_efvm_state::{
-    CfdState, ConsVar, EddyViscosity, PrimVar, SolidMask, SolidWallThermal,
+    CfdState, ConsVar, EddyViscosity, InflowMisfits, PrimVar, SolidMask, SolidWallThermal,
     TurbulentPrandtl, TurbulentTransport, WallFaceTemperatures,
 };
 use field_core::{
@@ -1962,6 +1962,59 @@ pub fn update_system(
     }
 }
 
+/// `PostUpdate`: at the end of a time step, sum the inflow faces that did not fit the gas inside over all
+/// ranks, and say so the first time. Without such an inflow it does nothing, also no reduction.
+fn inflow_misfit_step_system(
+    misfits: Option<ResMut<InflowMisfits>>,
+    sstate: Res<SolverState>,
+    comm: Option<Res<CommResource>>,
+) {
+    let Some(mut misfits) = misfits.filter(|_| sstate.rk_stage == RkStage::First) else {
+        return;
+    };
+    let sum = |x| comm.as_deref().map_or(x, |comm| comm.all_reduce_sum_f64(x));
+    let first = misfits.finish_step(sstate.step, sum);
+    if first && comm.as_deref().is_none_or(|comm| comm.rank() == 0) {
+        eprintln!(
+            "warning: in step {} the total-state inflow does not fit the gas inside: {}. This is normal at \
+             the start of a run and printed once. Call inflow_misfit_summary after the last step to see \
+             whether it ended",
+            sstate.step,
+            misfit_faces(&misfits)
+        );
+    }
+}
+
+fn misfit_faces(misfits: &InflowMisfits) -> String {
+    format!(
+        "{} of {} inflow faces have gas at rest and {} are choked",
+        misfits.stopped, misfits.faces, misfits.choked
+    )
+}
+
+/// Last step in which the total-state inflow did not fit the gas inside, or `None` if it always did.
+///
+/// `App::start` prints it at the end of the run. A program that loops over `App::run` must call it after
+/// the last step.
+pub fn inflow_misfit_summary(app: &App) -> Option<String> {
+    let misfits = app.get_resource_ref::<InflowMisfits>()?;
+    let last = misfits.last_step?;
+    let step = app.get_resource_ref::<SolverState>()?.step;
+    let end = if last == step {
+        format!(
+            ": in the last step {}. Faces at rest are normal beside a wall hotter than the reservoir; \
+             elsewhere the prescribed total state does not fit the flow at these faces",
+            misfit_faces(&misfits)
+        )
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "the total-state inflow did not fit the gas inside in {} of {step} steps, last in step {last}{end}",
+        misfits.steps
+    ))
+}
+
 /// `Setup`: CFL-limited global timestep. Computed once per full step (on the
 /// first substage) over owned cells, then min-reduced across ranks.
 ///
@@ -2432,6 +2485,15 @@ impl Plugin for IntegratorPlugin {
     fn build(&self, app: &mut App) {
         app.add_resource(TimeIntegratorResource(self.integrator.clone()));
         app.add_resource(SolverState::default());
+        app.add_update_system(inflow_misfit_step_system, MeshScheduleSet::PostUpdate);
+        app.add_cleanup_with_app(|app: &mut App| {
+            let comm = app.get_resource_ref::<CommResource>();
+            if comm.is_none_or(|comm| comm.rank() == 0) {
+                if let Some(summary) = inflow_misfit_summary(app) {
+                    eprintln!("warning: {summary}");
+                }
+            }
+        });
     }
     fn provides(&self) -> Vec<&str> {
         vec!["time_integrator"]

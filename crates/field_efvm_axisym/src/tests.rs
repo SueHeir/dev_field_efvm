@@ -558,3 +558,95 @@ fn the_default_second_order_flux_survives_a_strong_shock() {
     assert!(first_unusable_step(ReconstructionConfig::unlimited()).is_some(), "the case tests nothing");
     assert_eq!(first_unusable_step(ReconstructionConfig::default()), None);
 }
+
+struct OneProcess;
+impl grass_app::Plugin for OneProcess {
+    fn build(&self, app: &mut grass_app::App) {
+        app.add_resource(grass_mpi::CommResource(Box::new(grass_mpi::SingleProcessComm::new())));
+    }
+    fn provides(&self) -> Vec<&str> {
+        vec!["comm"]
+    }
+}
+
+/// A uniform flow along the axis stays uniform behind an axial total-state inflow, and every face fits.
+#[test]
+fn a_uniform_axial_flow_passes_a_total_state_inflow() {
+    use crate::{
+        AxisSymmetry, AxisymFluxPlugin, AxisymStatePlugin, AxisymmetricMeshPlugin,
+        AxisymmetricSolverPlugin,
+    };
+    use field_core::FieldRegistryPlugin;
+    use field_efvm_boundary::{
+        BoundaryPlugin, BoundaryRegistry, PressureOutlet, SlipWall, TotalStateInflow,
+    };
+    use field_efvm_solver::{IdealGasPlugin, IntegratorPlugin, SolverConfig};
+    use field_efvm_state::InflowMisfits;
+    use grass_app::prelude::*;
+
+    let gas = IdealGas::air();
+    let (p, t, mach) = (1e5, 300.0, 0.3);
+    let u = mach * (gas.gamma * gas.r_gas * t).sqrt();
+    let uniform = gas.prim_to_cons(&PrimVar::new(p / (gas.r_gas * t), u, 0.0, 0.0, p, t));
+    let factor: f64 = 1.0 + 0.2 * mach * mach;
+    let inflow = TotalStateInflow::new(p * factor.powf(3.5), t * factor, [1.0, 0.0, 0.0]);
+    let sides = BoundaryRegistry::default()
+        .with(BoundarySide::XLo, inflow)
+        .with(BoundarySide::XHi, PressureOutlet { p })
+        .with(BoundarySide::YLo, AxisSymmetry)
+        .with(BoundarySide::YHi, SlipWall)
+        .with_axis(2, SlipWall);
+    let mut app = App::new();
+    app.add_plugins(OneProcess)
+        .add_plugins(FieldRegistryPlugin)
+        .add_plugins(AxisymmetricMeshPlugin::rz(cfg(16, 16)))
+        .add_plugins(AxisymStatePlugin::<AxisymmetricMesh>::new(move |_| uniform))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(sides))
+        .add_plugins(IntegratorPlugin::rk3())
+        .add_plugins(AxisymFluxPlugin::<AxisymmetricMesh>::hllc())
+        .add_plugins(AxisymmetricSolverPlugin::<AxisymmetricMesh>::new(SolverConfig {
+            cfl: 0.3,
+            fixed_dt: None,
+            viscous: false,
+        }));
+    app.prepare();
+    for _ in 0..3 * 200 {
+        app.run();
+    }
+    assert_eq!(app.get_resource_ref::<InflowMisfits>().unwrap().last_step, None);
+    let mesh = app.get_resource_ref::<AxisymmetricMesh>().unwrap();
+    let reg = app.get_resource_ref::<field_core::FieldRegistry>().unwrap();
+    let state = reg.expect::<field_efvm_state::CfdState>("CfdState");
+    for c in (0..mesh.n_cells_total()).filter(|&c| mesh.is_local_cell(c)) {
+        let now = state.u[c];
+        assert!((now.rho / uniform.rho - 1.0).abs() < 1e-10, "{now:?}");
+        assert!((now.rho_u / uniform.rho_u - 1.0).abs() < 1e-10, "{now:?}");
+        assert!(now.rho_v.abs() < 1e-10 * uniform.rho_u, "{now:?}");
+    }
+}
+
+/// The normal of a sheared side is not along an axis, which the total-state inflow needs.
+#[test]
+#[should_panic(expected = "needs a side along an axis")]
+fn a_sheared_side_refuses_a_total_state_inflow() {
+    use crate::{AxisymStatePlugin, AxisymmetricMeshPlugin};
+    use field_core::FieldRegistryPlugin;
+    use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, TotalStateInflow};
+    use field_efvm_solver::IdealGasPlugin;
+    use grass_app::prelude::*;
+
+    let still = IdealGas::air().prim_to_cons(&PrimVar::new(1.0, 0.0, 0.0, 0.0, 1e5, 348.3));
+    let inflow = TotalStateInflow::new(1.1e5, 350.0, [0.0, 1.0, 0.0]);
+    let mut app = App::new();
+    app.add_plugins(OneProcess)
+        .add_plugins(FieldRegistryPlugin)
+        .add_plugins(AxisymmetricMeshPlugin::cone(cfg(4, 4), 0.2))
+        .add_plugins(AxisymStatePlugin::<AxisymmetricMesh>::new(move |_| still))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(BoundaryPlugin::<AxisymmetricMesh>::new(
+            BoundaryRegistry::default().with(BoundarySide::YLo, inflow),
+        ));
+    app.prepare();
+    app.run();
+}

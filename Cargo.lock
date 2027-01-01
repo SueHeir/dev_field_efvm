@@ -199,6 +199,7 @@ dependencies = [
  "cfd_test_harness",
  "field_core",
  "field_efvm_eos",
+ "field_efvm_riemann",
  "field_efvm_state",
  "grass_app",
  "grass_scheduler",

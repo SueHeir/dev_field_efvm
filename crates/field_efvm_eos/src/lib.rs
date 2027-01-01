@@ -51,6 +51,10 @@ pub trait Eos {
 
     /// Specific gas constant `R` [J/(kg·K)].
     fn r_gas(&self) -> f64;
+    /// Whether `c_p` is the same at every state, so that closed isentropic formulas hold.
+    fn is_calorically_perfect(&self) -> bool {
+        false
+    }
     /// Isobaric specific heat `c_p(T)` [J/(kg·K)].
     fn cp(&self, t: f64) -> f64;
     /// Isochoric specific heat `c_v(T) = c_p(T) - R` [J/(kg·K)].
@@ -166,6 +170,10 @@ impl Eos for IdealGas {
     #[inline]
     fn r_gas(&self) -> f64 {
         self.r_gas
+    }
+
+    fn is_calorically_perfect(&self) -> bool {
+        true
     }
 
     #[inline]

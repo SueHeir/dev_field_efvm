@@ -35,7 +35,9 @@ pub use field_efvm_eos::{
     solve_radiative_equilibrium_detailed, solve_radiative_equilibrium_from_guess,
     solve_radiative_equilibrium_temperature, RadiativeEqSolveResult, STEFAN_BOLTZMANN,
 };
-use field_efvm_state::{CfdState, ConsVar, PrimVar, WallFaceTemperatures};
+use field_efvm_state::{
+    CfdState, ConsVar, InflowMisfit, InflowMisfits, PrimVar, WallFaceTemperatures,
+};
 use field_core::{BoundarySide, FieldRegistry, FvMesh, StructuredMesh};
 use grass_app::prelude::*;
 use grass_scheduler::{Res, ResMut};
@@ -153,6 +155,11 @@ pub trait BoundaryCondition: Send + Sync {
     }
     fn is_periodic(&self) -> bool {
         false
+    }
+    /// The total-state inflow that this condition applies, whose misfits are then counted in
+    /// [`InflowMisfits`].
+    fn total_state_inflow(&self) -> Option<&TotalStateInflow> {
+        None
     }
     fn name(&self) -> &'static str {
         "<unnamed>"
@@ -520,6 +527,129 @@ impl BoundaryCondition for SubsonicInflow {
     }
 }
 
+/// Subsonic inflow with prescribed total pressure, total temperature and direction; it reflects sound.
+///
+/// The outgoing invariant `u_n + 2 a / (γ - 1)` of the gas inside sets the speed. A pulse of sound that
+/// arrives at Mach number `M` comes back with `-(1 - M) / (1 + M)` of its pressure. The gas must be
+/// calorically perfect.
+///
+/// For some gas inside no such inflow exists. The outgoing invariant is then given up, the total state
+/// is kept, and the face is counted in [`InflowMisfits`]:
+/// - If the gas inside asks for flow out of the inflow, as in the start-up or if it is too hot, the face
+///   has gas at rest with the total pressure and temperature. It is no wall: gas that runs back leaves,
+///   and the flux follows from the two states at the face.
+/// - If it asks for more than the normal speed of sound, the face has that speed. Supersonic inflow
+///   needs [`SupersonicInflow`].
+///
+/// Beside a wall hotter than `t0`, faces at rest can be part of a steady flow: the wall heats the gas in
+/// front of them. Elsewhere such faces in the final steps mean that the prescribed state does not fit
+/// the flow.
+///
+/// The count and its warning need [`BoundaryPlugin`] or [`StructuredBoundaryPlugin`] and the
+/// `IntegratorPlugin` of the solver. An app that registers [`boundary_system`] or the integrator by hand
+/// gets the same ghost states, but no count and no warning.
+///
+/// The side must be normal to a coordinate axis. The boundary plugins refuse others, such as the sheared
+/// side of an axisymmetric mesh.
+#[derive(Clone, Copy, Debug)]
+pub struct TotalStateInflow {
+    p0: f64,
+    t0: f64,
+    direction: [f64; 3],
+}
+
+impl TotalStateInflow {
+    /// Inflow with total pressure `p0` (Pa) and total temperature `t0` (K) along `direction`, of any
+    /// length.
+    ///
+    /// # Panics
+    /// If `p0` or `t0` is not positive and finite, or `direction` has no length.
+    pub fn new(p0: f64, t0: f64, direction: [f64; 3]) -> Self {
+        let [x, y, z] = direction;
+        let length = x.hypot(y).hypot(z);
+        assert!(
+            [p0, t0, length].iter().all(|x| x.is_finite() && *x > 0.0),
+            "TotalStateInflow needs a positive total pressure and temperature and a direction, \
+             not {p0} Pa, {t0} K and {direction:?}"
+        );
+        Self { p0, t0, direction: direction.map(|d| d / length) }
+    }
+
+    /// Why no inflow fits the state `interior`, or `None` if one does.
+    pub fn misfit(
+        &self,
+        interior: &ConsVar,
+        side: BoundarySide,
+        eos: &dyn Eos,
+    ) -> Option<InflowMisfit> {
+        self.speed(interior, side, eos).1
+    }
+
+    /// Speed along the direction, and whether it had to be limited.
+    ///
+    /// With `b = (γ - 1) / 2`, the outward velocity `u_n` and the part `m` of the direction along the
+    /// inward normal, the invariant `j = a + b u_n` of the gas inside gives `a = j + b m V`. That and the
+    /// total temperature, `a² + b V² = a0²`, give `V`.
+    fn speed(
+        &self,
+        interior: &ConsVar,
+        side: BoundarySide,
+        eos: &dyn Eos,
+    ) -> (f64, Option<InflowMisfit>) {
+        assert!(
+            eos.is_calorically_perfect(),
+            "TotalStateInflow needs a calorically perfect gas, such as IdealGas"
+        );
+        let axis = side.axis();
+        let outward = match side {
+            BoundarySide::XLo | BoundarySide::YLo | BoundarySide::ZLo => -1.0,
+            BoundarySide::XHi | BoundarySide::YHi | BoundarySide::ZHi => 1.0,
+        };
+        let m = -outward * self.direction[axis];
+        assert!(
+            m > 0.0,
+            "the direction {:?} of TotalStateInflow at {side:?} must point into the domain",
+            self.direction
+        );
+        let gamma = eos.gamma(self.t0);
+        let b = 0.5 * (gamma - 1.0);
+        let a0_sq = gamma * eos.r_gas() * self.t0;
+        let j = eos.sound_speed(interior) + b * outward * interior.velocity()[axis];
+        // `j` falls from a0 at rest to (1 - b) m V where the normal speed m V is that of sound.
+        let sonic = (a0_sq / (b + m * m)).sqrt();
+        if j >= a0_sq.sqrt() {
+            (0.0, Some(InflowMisfit::Stopped))
+        } else if j <= (1.0 - b) * m * sonic {
+            (sonic, Some(InflowMisfit::Choked))
+        } else {
+            // The positive root, in a form without cancellation at low speed.
+            let c = (a0_sq - j * j) / b;
+            let h = m * j;
+            (c / (h + (h * h + (1.0 + b * m * m) * c).sqrt()), None)
+        }
+    }
+}
+
+impl BoundaryCondition for TotalStateInflow {
+    fn ghost(&self, interior: &ConsVar, side: BoundarySide, eos: &dyn Eos) -> ConsVar {
+        let (speed, _) = self.speed(interior, side, eos);
+        let (gamma, r) = (eos.gamma(self.t0), eos.r_gas());
+        let ratio = 1.0 - 0.5 * (gamma - 1.0) * speed * speed / (gamma * r * self.t0);
+        let t = self.t0 * ratio;
+        let p = self.p0 * ratio.powf(gamma / (gamma - 1.0));
+        let [u, v, w] = self.direction.map(|d| d * speed);
+        eos.prim_to_cons(&PrimVar::new(p / (r * t), u, v, w, p, t))
+    }
+
+    fn total_state_inflow(&self) -> Option<&TotalStateInflow> {
+        Some(self)
+    }
+
+    fn name(&self) -> &'static str {
+        "TotalStateInflow"
+    }
+}
+
 /// Subsonic pressure outlet: prescribed back pressure; ρ and velocity
 /// extrapolated from the interior; T recomputed for consistency.
 pub struct PressureOutlet {
@@ -632,7 +762,9 @@ impl<M: field_core::FvMesh> Plugin for BoundaryPlugin<M> {
     fn build(&self, app: &mut App) {
         app.add_resource(self.registry.clone());
         app.add_resource(WallFaceTemperatures::default());
+        app.add_resource(InflowMisfits::default());
         app.add_update_system(boundary_system::<M>, field_core::MeshScheduleSet::Boundary);
+        app.add_update_system(inflow_misfit_system::<M>, field_core::MeshScheduleSet::Boundary);
     }
 
     fn provides(&self) -> Vec<&str> {
@@ -678,8 +810,10 @@ impl<M: field_core::StructuredMesh> Plugin for StructuredBoundaryPlugin<M> {
             .unwrap_or_else(|message| panic!("invalid periodic boundary configuration: {message}"));
         app.add_resource(self.registry.clone());
         app.add_resource(WallFaceTemperatures::default());
+        app.add_resource(InflowMisfits::default());
         app.add_update_system(periodic_wrap_system::<M>, field_core::MeshScheduleSet::Boundary);
         app.add_update_system(boundary_system::<M>, field_core::MeshScheduleSet::Boundary);
+        app.add_update_system(inflow_misfit_system::<M>, field_core::MeshScheduleSet::Boundary);
     }
 
     fn provides(&self) -> Vec<&str> {
@@ -896,6 +1030,42 @@ pub fn boundary_system<M: FvMesh>(
             }
         }
     });
+}
+
+/// Mark the faces where a [`TotalStateInflow`] does not fit the gas inside, and refuse faces that are not
+/// normal to an axis; nothing without such an inflow.
+///
+/// It reads only the cells inside, which [`boundary_system`] does not change.
+fn inflow_misfit_system<M: FvMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    bcs: Res<BoundaryRegistry>,
+    eos: Res<EosResource>,
+    mut misfits: ResMut<InflowMisfits>,
+) {
+    if bcs.sides.iter().all(|bc| bc.total_state_inflow().is_none()) {
+        return;
+    }
+    let mut faces = 0;
+    let state = reg.expect::<CfdState>("CfdState not registered");
+    mesh.for_each_face(&mut |f| {
+        let Some(side) = f.patch.and_then(BoundarySide::from_index) else {
+            return;
+        };
+        let Some(inflow) = bcs.get(side).total_state_inflow() else {
+            return;
+        };
+        let (normal, axis) = (f.area_normal, side.axis());
+        assert!(
+            (0..3).all(|k| k == axis || normal[k].abs() <= 1e-12 * normal[axis].abs()),
+            "TotalStateInflow needs a side along an axis, but {side:?} has the face normal {normal:?}"
+        );
+        faces += 1;
+        if let Some(misfit) = inflow.misfit(&state.u[f.owner], side, &*eos.0) {
+            misfits.mark(f.owner, f.other, misfit);
+        }
+    });
+    misfits.watch(faces);
 }
 
 #[cfg(test)]

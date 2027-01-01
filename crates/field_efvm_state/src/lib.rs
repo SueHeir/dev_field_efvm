@@ -252,6 +252,77 @@ impl CfdState {
     }
 }
 
+/// Why a prescribed inflow does not fit the gas inside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InflowMisfit {
+    /// The gas inside asks for flow out of the inflow. The face has gas at rest instead.
+    Stopped,
+    /// The gas inside asks for more than the normal speed of sound. The face has just that.
+    Choked,
+}
+
+/// Counts of the inflow faces that did not fit the gas inside, in the last time step and before.
+///
+/// The boundary step marks the faces of this rank in every stage. The time integrator sums them over
+/// all ranks at the end of a step and prints the first step with any. Some at the start of a run are
+/// normal, and so are faces at rest beside a wall hotter than the reservoir. Others in the final steps
+/// mean that the prescribed total state does not fit the flow.
+///
+/// Apps that register the boundary system or the integrator by hand get no count.
+#[derive(Clone, Debug, Default)]
+pub struct InflowMisfits {
+    /// Faces of the last step that had gas at rest in any stage, on all ranks.
+    pub stopped: usize,
+    /// Faces of the last step that were choked in any stage, on all ranks.
+    pub choked: usize,
+    /// All faces of total-state inflows, on all ranks.
+    pub faces: usize,
+    /// Last step with a stopped or choked face.
+    pub last_step: Option<u64>,
+    /// Number of steps with a stopped or choked face.
+    pub steps: u64,
+    /// Inflow faces of this rank.
+    own_faces: usize,
+    /// Marked faces of this rank by kind, or nothing if no inflow is watched.
+    marked: Option<[std::collections::HashSet<(usize, usize)>; 2]>,
+}
+
+impl InflowMisfits {
+    /// Say that the run has an inflow to watch, with `faces` faces on this rank. Every rank must call it,
+    /// also without a face of its own.
+    pub fn watch(&mut self, faces: usize) {
+        self.own_faces = faces;
+        self.marked.get_or_insert_with(Default::default);
+    }
+
+    /// Mark the face between the cells `owner` and `other`; a second mark in the same step changes nothing.
+    pub fn mark(&mut self, owner: usize, other: usize, misfit: InflowMisfit) {
+        let marked = self.marked.get_or_insert_with(Default::default);
+        marked[misfit as usize].insert((owner, other));
+    }
+
+    /// End time step `step`, where `sum` adds a number over all ranks. Without an inflow to watch it is
+    /// not called. Returns whether this is the first step with a misfit.
+    pub fn finish_step(&mut self, step: u64, mut sum: impl FnMut(f64) -> f64) -> bool {
+        let Some(marked) = &mut self.marked else {
+            return false;
+        };
+        let [stopped, choked] = marked.each_mut().map(|faces| {
+            let count = sum(faces.len() as f64) as usize;
+            faces.clear();
+            count
+        });
+        (self.stopped, self.choked) = (stopped, choked);
+        self.faces = sum(self.own_faces as f64) as usize;
+        if stopped + choked == 0 {
+            return false;
+        }
+        self.last_step = Some(step);
+        self.steps += 1;
+        self.steps == 1
+    }
+}
+
 /// Rank-local wall temperatures (K) keyed by the boundary face's owner and ghost cells.
 ///
 /// The boundary step stores every temperature with the ghost state that it wrote. When the
