@@ -464,6 +464,7 @@ fn cfl_step_with(bad: ConsVar, fixed_dt: Option<f64>) -> f64 {
     app.add_resource(SolverConfig { fixed_dt, ..SolverConfig::default() });
     app.add_resource(SolverState::default());
     app.add_resource(CommResource(Box::new(SingleProcessComm::new())));
+    app.add_resource(crate::AxisymCflTransport::default());
     app.add_update_system(crate::cfl_axisym_system::<AxisymmetricMesh>, MeshScheduleSet::Setup);
     app.prepare();
     assert_eq!(app.get_resource_ref::<FieldRegistry>().unwrap().expect::<CfdState>("u").u.len(), n);

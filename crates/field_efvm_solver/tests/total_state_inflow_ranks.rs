@@ -141,34 +141,41 @@ fn check(grid: [i32; 2]) {
 #[test]
 fn total_state_inflow_ranks() {
     const CHILD: &str = "TOTAL_STATE_INFLOW_CHILD";
-    if std::env::var_os(CHILD).is_some() {
-        let size = CommResource(Box::new(grass_mpi::MpiCommBackend::new(
+    if let Ok(dir) = std::env::var(CHILD) {
+        let comm = CommResource(Box::new(grass_mpi::MpiCommBackend::new(
             grass_mpi::get_mpi_world(),
-        )))
-        .size();
-        println!("rank-test size={size}");
+        )));
+        let size = comm.size();
         let grids: &[[i32; 2]] = match size {
             1 => &[[1, 1]],
             2 => &[[2, 1], [1, 2]],
             _ => &[[4, 1], [1, 4], [2, 2]],
         };
         grids.iter().for_each(|&grid| check(grid));
+        std::fs::write(format!("{dir}/{}", comm.rank()), size.to_string()).unwrap();
+        drop(comm);
         finalize_mpi();
         return;
     }
     for n in [1, 2, 4] {
+        // Each rank writes a file of its own: mpirun can put the output of one rank inside a line of
+        // another, and text from stderr into stdout.
+        let dir = format!("{}/total_state_inflow_ranks_{n}", env!("CARGO_TARGET_TMPDIR"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
         let output = Command::new("mpirun")
             .args(["--timeout", "120", "--oversubscribe", "-np", &n.to_string()])
             .arg(std::env::current_exe().unwrap())
             .args(["--nocapture", "--exact", "total_state_inflow_ranks"])
-            .env(CHILD, "1")
+            .env(CHILD, &dir)
             .output()
             .expect("mpirun required");
-        let (out, err) =
-            (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        let out = String::from_utf8_lossy(&output.stdout);
         println!("{out}");
-        let started = out.matches(&format!("rank-test size={n}\n")).count();
-        assert!(output.status.success() && started == n, "np={n}: {err}");
+        let err = format!("{out}\n{}", String::from_utf8_lossy(&output.stderr));
+        let finished =
+            (0..n).all(|rank| std::fs::read_to_string(format!("{dir}/{rank}")).ok() == Some(n.to_string()));
+        assert!(output.status.success() && finished, "np={n}: {err}");
         // One warning for each run with a communicator of its own: n whole boxes and the shared ones.
         let shared = [1, 2, 3][n / 2];
         let warnings = err.matches("does not fit the gas inside").count();

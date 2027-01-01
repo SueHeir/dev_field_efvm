@@ -19,7 +19,10 @@ use std::sync::Arc;
 
 use crate::mesh::{AxisymmetricMesh, AxisymmetricMetrics};
 use crate::rotated::RotatedFlux;
-use crate::source::{cfl_axisym_system, hoop_pressure_system, HoopSourceEnabled};
+use crate::source::{
+    axisym_transport_system, cfl_axisym_system, hoop_pressure_system, AxisymCflTransport,
+    HoopSourceEnabled,
+};
 
 /// Installs an [`AxisymmetricMesh`] resource built from a logical grid
 /// configuration and a shear, in place of FIELD's `UniformMeshPlugin`.
@@ -84,9 +87,8 @@ fn refuse_decomposition(comm: Res<CommResource>) {
 /// Pair it with a flux plugin (`FluxPlugin::<AxisymmetricMesh>` or
 /// `MusclPlugin::<AxisymmetricMesh>`), `IdealGasPlugin`, `IntegratorPlugin` and
 /// `BoundaryPlugin::<AxisymmetricMesh>`, exactly as for the Cartesian solver.
-/// The viscous terms are **not** wired: the axisymmetric viscous stress tensor
-/// has its own `(u_r/r²)` terms which this crate does not yet implement, so an
-/// r–z run here is inviscid Euler.
+/// An r–z run is inviscid Euler unless [`field_efvm_solver::AxisymViscousPlugin`] is
+/// added, which has the cylindrical viscous terms; the time step then includes them.
 pub struct AxisymmetricSolverPlugin<M: AxisymmetricMetrics> {
     config: SolverConfig,
     hoop: bool,
@@ -120,6 +122,9 @@ impl<M: AxisymmetricMetrics> Plugin for AxisymmetricSolverPlugin<M> {
         app.add_resource(self.config);
         app.add_resource(HoopSourceEnabled(self.hoop));
         app.add_update_system(refuse_two_gases, MeshScheduleSet::Setup);
+        // Systems of one set run in the order they were added.
+        app.add_resource(AxisymCflTransport::default());
+        app.add_update_system(axisym_transport_system, MeshScheduleSet::Setup);
         app.add_update_system(cfl_axisym_system::<M>, MeshScheduleSet::Setup);
         app.add_update_system(halo_system::<M>, MeshScheduleSet::Halo);
         app.add_update_system(zero_rhs_system::<M>, MeshScheduleSet::PreFlux);

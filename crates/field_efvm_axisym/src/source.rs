@@ -47,7 +47,7 @@
 //! reflects `ρu_θ`), so the omission is not silently wrong — but a swirling case
 //! would be, and [`hoop_pressure_system`] asserts against it in debug builds.
 
-use field_efvm_eos::{Eos, EosResource, Prandtl, Viscosity};
+use field_efvm_eos::{Eos, EosResource, Prandtl, TransportModel, Viscosity};
 use field_efvm_solver::{
     diffusive_lambda, diffusive_lambda_turbulent, directional_cell_sizes, first_unusable,
     AxisymAxes, CflScan, SolverConfig, SolverState,
@@ -108,6 +108,30 @@ pub fn hoop_pressure_system<M: AxisymmetricMetrics>(
     }
 }
 
+/// Transport of the viscous part of [`cfl_axisym_system`], `None` in an inviscid run.
+/// [`axisym_transport_system`] sets it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AxisymCflTransport(pub Option<TransportModel>);
+
+/// `Setup`, before [`cfl_axisym_system`]: choose the transport that `axisym_viscous_system`
+/// uses, `Res<TransportModel>` if registered and otherwise [`Viscosity`] with [`Prandtl`].
+///
+/// A system of its own because a system has at most ten parameters.
+pub fn axisym_transport_system(
+    axes: Option<Res<AxisymAxes>>,
+    transport: Option<Res<TransportModel>>,
+    visc: Option<Res<Viscosity>>,
+    prandtl: Option<Res<Prandtl>>,
+    mut chosen: ResMut<AxisymCflTransport>,
+) {
+    chosen.0 = axes.and_then(|_| {
+        transport.as_deref().copied().or_else(|| {
+            let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
+            visc.as_deref().map(|v| TransportModel::from_resources(*v, pr))
+        })
+    });
+}
+
 /// `Setup`: a CFL-limited timestep built from **face areas and cell volumes**
 /// rather than from per-axis spacings.
 ///
@@ -127,6 +151,9 @@ pub fn hoop_pressure_system<M: AxisymmetricMetrics>(
 /// halved relative to `2π r_hi ΔA`, and the two effects cancel to give the same
 /// `(|u_r| + a)/Δr` — so the axis row does not drive `dt` to zero.
 ///
+/// With an axisymmetric viscous operator the diffusive rate is added, with the transport
+/// that [`axisym_transport_system`] chose.
+///
 /// # Panics
 /// If an owned fluid cell has a non-finite or non-positive state, unless
 /// [`record_unusable_states`](field_efvm_solver::record_unusable_states) was called.
@@ -137,10 +164,8 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
     eos: Res<EosResource>,
     config: Res<SolverConfig>,
     comm: Res<CommResource>,
-    visc: Option<Res<Viscosity>>,
-    prandtl: Option<Res<Prandtl>>,
+    transport: Res<AxisymCflTransport>,
     pr_t: Option<Res<TurbulentPrandtl>>,
-    axisym_visc: Option<Res<AxisymAxes>>,
     mut sstate: ResMut<SolverState>,
 ) {
     if sstate.rk_stage != field_efvm_solver::RkStage::First {
@@ -160,10 +185,8 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
     let state = reg.expect::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
     let eddy = reg.get::<EddyViscosity>();
-    let visc_active = axisym_visc.is_some() && visc.is_some();
-    let pr = prandtl.as_deref().copied().unwrap_or(Prandtl::AIR);
     let prt = pr_t.as_deref().copied().unwrap_or(TurbulentPrandtl::AIR);
-    let h_dirs = if visc_active { Some(directional_cell_sizes(&*mesh)) } else { None };
+    let viscous = transport.0.map(|model| (model, directional_cell_sizes(&*mesh)));
 
     let n = mesh.n_cells_total();
     let mut acc = vec![0.0f64; n];
@@ -209,10 +232,10 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
             let u = &state.u[c];
             let a = eos.sound_speed(u);
             let mut lambda = 0.5 * sum / v;
-            if let (Some(hc_all), Some(v_model)) = (h_dirs.as_ref(), visc.as_deref()) {
+            if let Some((model, hc_all)) = &viscous {
                 if a > 0.0 {
                     let t = eos.cons_to_prim(u).t;
-                    let mu = v_model.mu(t);
+                    let mu = model.mu(t);
                     let gamma = eos.gamma_state(u);
                     if let Some(ev) = eddy.as_deref() {
                         lambda += diffusive_lambda_turbulent(
@@ -220,12 +243,12 @@ pub fn cfl_axisym_system<M: AxisymmetricMetrics>(
                             ev.mu_t[c],
                             u.rho,
                             gamma,
-                            pr,
+                            model.prandtl,
                             prt,
                             hc_all[c],
                         );
                     } else {
-                        lambda += diffusive_lambda(mu, u.rho, gamma, pr, hc_all[c]);
+                        lambda += diffusive_lambda(mu, u.rho, gamma, model.prandtl, hc_all[c]);
                     }
                 }
             }

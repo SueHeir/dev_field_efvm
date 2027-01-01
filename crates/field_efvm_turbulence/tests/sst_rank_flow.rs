@@ -303,12 +303,11 @@ fn refusal(app: &mut App) -> Option<String> {
     })
 }
 
-fn check() -> Vec<String> {
+fn check(dir: &str) -> Vec<String> {
     let comm = CommResource(Box::new(grass_mpi::MpiCommBackend::new(
         grass_mpi::get_mpi_world(),
     )));
     let size = comm.size();
-    println!("rank-test size={size}");
     let grids: &[[i32; 2]] = match size {
         1 => &[[1, 1]],
         2 => &[[2, 1], [1, 2]],
@@ -352,31 +351,38 @@ fn check() -> Vec<String> {
             ));
         }
     }
+    std::fs::write(format!("{dir}/{}", comm.rank()), size.to_string()).unwrap();
     errors
 }
 
 #[test]
 fn sst_rank_flow() {
     const CHILD: &str = "SST_FLOW_CHILD";
-    if std::env::var_os(CHILD).is_some() {
-        let errors = check();
+    if let Ok(dir) = std::env::var(CHILD) {
+        let errors = check(&dir);
         finalize_mpi();
         assert!(errors.is_empty(), "{}", errors.join("\n"));
         return;
     }
     let mut failed = Vec::new();
     for n in [1, 2, 4] {
+        // Each rank writes a file of its own: mpirun can put the output of one rank inside a line of
+        // another, and text from stderr into stdout.
+        let dir = format!("{}/sst_rank_flow_{n}", env!("CARGO_TARGET_TMPDIR"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
         let output = Command::new("mpirun")
             .args(["--timeout", "120", "--oversubscribe", "-np", &n.to_string()])
             .arg(std::env::current_exe().unwrap())
             .args(["--nocapture", "--exact", "sst_rank_flow"])
-            .env(CHILD, "1")
+            .env(CHILD, &dir)
             .output()
             .expect("mpirun required");
         let stdout = String::from_utf8_lossy(&output.stdout);
-        let started = stdout.matches(&format!("rank-test size={n}\n")).count();
+        let finished =
+            (0..n).all(|rank| std::fs::read_to_string(format!("{dir}/{rank}")).ok() == Some(n.to_string()));
         println!("{stdout}");
-        if !output.status.success() || started != n {
+        if !output.status.success() || !finished {
             failed.push(format!(
                 "np={n}: {}",
                 String::from_utf8_lossy(&output.stderr)

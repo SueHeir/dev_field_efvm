@@ -197,7 +197,9 @@ fn one_gas_in_a_run() {
             assert!(!output.status.success(), "{n} ranks, {rank}: {out}{err}");
             assert!(!out.contains("ran to the end"), "{n} ranks, {rank}: {out}");
             let ranks = if rank == "all" { n } else { 1 };
-            assert_eq!(err.matches(MESSAGE).count(), ranks, "{n} ranks, {rank}: {out}{err}");
+            // mpirun can put text from stderr into stdout.
+            let found = out.matches(MESSAGE).count() + err.matches(MESSAGE).count();
+            assert_eq!(found, ranks, "{n} ranks, {rank}: {out}{err}");
             assert!(!err.contains("time limit") && !err.contains("timeout"), "{n} ranks: {err}");
         }
     }
