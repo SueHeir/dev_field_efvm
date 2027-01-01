@@ -45,7 +45,7 @@ use field_efvm_solver::{
     PositivityTripwire, PositivityTripwirePlugin, SlopeLimiter, SolverConfig, SolverPlugin,
     SolverState, ThermallyPerfectGasPlugin,
 };
-use field_efvm_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar, WallFaceTemperatures};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig,
@@ -881,18 +881,19 @@ fn run_stagnation_wall_heatflux(eos_choice: EosChoice) -> WallFluxResult {
     let visc = Viscosity::Sutherland;
     let pr = Prandtl::AIR;
 
-    // Extract solver-consistent wall heat flux through field_efvm_diag::wall_flux::WallFluxCache!
+    // The wall heat flux as the solver applies it.
+    let walls = app.get_resource_ref::<WallFaceTemperatures>();
     let q_wall = match eos_choice {
         EosChoice::Equilibrium => {
-            let cache = WallFluxCache::new(&*mesh, &state.u, None, &eq, &visc, pr);
+            let cache = WallFluxCache::new(&*mesh, &state.u, None, &eq, &visc, pr, walls.as_deref());
             cache.boundary_profile(&*mesh, BoundarySide::XHi).mean_heat_into_wall()
         }
         EosChoice::ThermallyPerfect => {
-            let cache = WallFluxCache::new(&*mesh, &state.u, None, &tp, &visc, pr);
+            let cache = WallFluxCache::new(&*mesh, &state.u, None, &tp, &visc, pr, walls.as_deref());
             cache.boundary_profile(&*mesh, BoundarySide::XHi).mean_heat_into_wall()
         }
         EosChoice::Ideal => {
-            let cache = WallFluxCache::new(&*mesh, &state.u, None, &cp, &visc, pr);
+            let cache = WallFluxCache::new(&*mesh, &state.u, None, &cp, &visc, pr, walls.as_deref());
             cache.boundary_profile(&*mesh, BoundarySide::XHi).mean_heat_into_wall()
         }
     };

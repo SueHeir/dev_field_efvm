@@ -1945,7 +1945,7 @@ class TestRecordedHosts(unittest.TestCase):
 
     def test_each_run_of_2026_12_31_names_its_label(self):
         logs = sorted((Path(__file__).resolve().parents[1]).glob("**/runs/*2026-12-31*.log"))
-        self.assertEqual(len(logs), 14)
+        self.assertEqual(len(logs), 16)
         for log in logs:
             self.assertEqual(set(self.in_file(log)), {"linux-x86_64"}, log)
 

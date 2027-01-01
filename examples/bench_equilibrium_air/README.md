@@ -30,7 +30,22 @@
 | `G3a_shock_tube_flux_positivity` | 1-D high-T shock tube (`6000 K / 10 bar → 300 K / 1 bar`), `N=200` across `Hllc`, `Rusanov`, `AusmPlusUp` | Fine `N=1200` HLLC ref + `PositivityTripwirePlugin` | `L1(T) < 3.5%` (HLLC/AUSM) / `< 4.5%` (Rusanov), 0 violations | `hllc 1.42%`, `ausm+ 1.46%`, `rusanov 2.33%`; clean | **PASS** |
 | `G3b_shock_tube_grid_convergence` | `N = 100, 200, 400` HLLC shock tube | Fine `N=1200` HLLC ref | Monotone `L1(400) < L1(200) < L1(100)` in `T, ρ`, `L1_T(400) < 2.0%` | `L1_T: 2.57% → 1.42% → 0.68%`; `L1_ρ: 9.56% → 4.32% → 2.06%` | **PASS** |
 | `G3c_shock_tube_real_gas_sensitivity` | `EquilibriumAir` vs `IdealGas` and `ThermallyPerfectGas` on `N=200` tube | Non-trivial dissociation sensitivity | `L1_T > 2.0%` vs CP & TP, `L1_ρ > 10.0%` vs CP | `CP: L1_T=5.00%, L1_ρ=12.01%`; `TP: L1_T=2.93%, L1_ρ=10.79%` | **PASS** |
-| `G3d_viscous_wall_heatflux` | Unsteady `M ~ 8` reflected-shock end-wall (`IsothermalWall(300 K)`, `WallFluxCache`) | Dissociation-cooled stagnation BL + clean positivity | `q_w > 0`, `T_stag,eq < 0.75 T_stag,cp`, `< T_stag,tp`, 0 violations | `T_stag: 2730.5 K` vs TP `3037.4 K` vs CP `3764.6 K`; `q_w = 4.156e3 W/m²`; clean | **PASS** |
+| `G3d_viscous_wall_heatflux` | Unsteady `M ~ 8` reflected-shock end-wall (`IsothermalWall(300 K)`, `WallFluxCache`) | Dissociation-cooled stagnation BL + clean positivity | `q_w > 0`, `T_stag,eq < 0.75 T_stag,cp`, `< T_stag,tp`, 0 violations | `T_stag: 2730.5 K` vs TP `3037.4 K` vs CP `3764.5 K`; `q_w = 8.097e3 W/m²` (**not a physical heat flux, see below**); clean | **PASS** |
+
+### Changed on 2026-12-31: the wall heat flux of `G3d`
+
+The viscous operator now takes the heat flux at an isothermal wall from the wall temperature `T_w`. Before, it used the temperature of the ghost cell, `max(2 T_w - T_1, 0.1 T_w)`, where `T_1` is the temperature of the first cell. That limit acts from `T_1 > 1.9 T_w` and makes the flux too small. Here `T_1` is 3.4 to 4.8 times `T_w`, so the formula now gives about twice the old value on the same grid. The bands and the verdict are unchanged: the gate asks only for a positive heat flux.
+
+| `G3d` | Before ([log](runs/2026-12-31.log)) | Now ([log](runs/2026-12-31-wall-temperature.log)) |
+|---|---|---|
+| `q_w`, equilibrium air | 4.156e3 W/m² | 8.097e3 W/m² |
+| `q_w`, thermally perfect | 4.380e3 W/m² | 8.537e3 W/m² |
+| `q_w`, ideal gas | 6.463e3 W/m² | 1.370e4 W/m² |
+| `T_stag`, ideal gas | 3764.6 K | 3764.5 K |
+
+**These heat fluxes, old and new, are the value of the wall formula on this grid, not a physical heat flux, and must not be quoted.** The cells are 8.3 mm wide. In the exact solution for the ideal gas, half of the temperature rise lies within 0.21 mm of the wall and 99% within 1.4 mm, so the whole layer is inside the first cell. The exact heat flux for the ideal gas is **5.8e5 W/m², 42 times the recorded 1.370e4**. It follows from one-dimensional heat conduction at constant pressure behind the reflected shock (similarity solution, Sutherland viscosity, `Pr = 0.72`). For equilibrium air and the thermally perfect gas it was not calculated. `G3d` shows that the operator runs with this equation of state and that the heat flux has the right sign, no more.
+
+All other gates give the same digits.
 
 ## Mach 4–15 normal-shock jump comparison (`p₁ = 1 kPa`, `T₁ = 300 K`)
 

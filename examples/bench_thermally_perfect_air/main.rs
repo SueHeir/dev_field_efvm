@@ -29,19 +29,19 @@ use field_efvm_boundary::{
     BoundaryPlugin, BoundaryRegistry, IsothermalWall, SlipWall, SupersonicInflow,
     SupersonicOutflow,
 };
+use field_efvm_diag::wall_flux::WallFluxCache;
 use field_efvm_eos::gasdynamics::{
     normal_shock_p_ratio, normal_shock_rho_ratio, normal_shock_t_ratio,
 };
 use field_efvm_eos::{
-    normal_shock_thermally_perfect, sutherland_viscosity, thermal_conductivity_cp, Eos,
-    ExactRiemannTp, IdealGas, Prandtl, ThermallyPerfectGas, Viscosity,
+    normal_shock_thermally_perfect, sutherland_viscosity, Eos, ExactRiemannTp, IdealGas, Prandtl, ThermallyPerfectGas, Viscosity,
 };
 use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, PositivityTripwire,
     PositivityTripwirePlugin, SlopeLimiter, SolverConfig, SolverPlugin, SolverState,
     ThermallyPerfectGasPlugin,
 };
-use field_efvm_state::{CfdState, ConsVar, PrimVar};
+use field_efvm_state::{CfdState, ConsVar, PrimVar, WallFaceTemperatures};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh,
     UniformMeshConfig,
@@ -518,19 +518,12 @@ fn run_couette(thermally_perfect: bool, t_wall: f64, u_top: f64, h_chan: f64) ->
         t_max = t_max.max(t);
     }
 
-    // Bottom wall heat flux into wall: q_w = k_face * (T_0 - T_wall) / (0.5 * dy).
-    let c0 = mesh.idx(0, 0, 0);
-    let t0 = if thermally_perfect {
-        air_tp.temperature(&state.u[c0])
-    } else {
-        air_cp.temperature(&state.u[c0])
-    };
-    let t_g = (2.0 * t_wall - t0).max(0.1 * t_wall);
+    // Heat flux into the bottom wall, as the solver applies it.
     let eos: &dyn Eos = if thermally_perfect { &air_tp } else { &air_cp };
-    let k0 = thermal_conductivity_cp(visc.mu(t0), eos.cp(t0), pr);
-    let kg = thermal_conductivity_cp(visc.mu(t_g), eos.cp(t_g), pr);
-    let k_face = 0.5 * (k0 + kg);
-    let q_wall = k_face * (t0 - t_g) / dy;
+    let walls = app.get_resource_ref::<WallFaceTemperatures>();
+    let q_wall = WallFluxCache::new(&*mesh, &state.u, None, eos, &visc, pr, walls.as_deref())
+        .boundary_face(&*mesh, BoundarySide::YLo, 0, 0)
+        .heat_into_wall();
 
     let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
     CouetteMetrics {
@@ -654,13 +647,11 @@ fn run_stagnation_end_wall(thermally_perfect: bool) -> StagnationEndWallMetrics 
     }
     let t_stag = t_sum / count as f64;
 
-    // Conductive heat flux into the cold isothermal end-wall at x = 0.
-    let c0 = mesh.idx(0, 0, 0);
-    let t0 = eos.temperature(&state.u[c0]);
-    let t_g = (2.0 * t_wall - t0).max(0.1 * t_wall);
-    let k0 = thermal_conductivity_cp(visc.mu(t0), eos.cp(t0), pr);
-    let kg = thermal_conductivity_cp(visc.mu(t_g), eos.cp(t_g), pr);
-    let q_wall = 0.5 * (k0 + kg) * (t0 - t_g) / dx;
+    // Conductive heat flux into the cold isothermal end-wall at x = 0, as the solver applies it.
+    let walls = app.get_resource_ref::<WallFaceTemperatures>();
+    let q_wall = WallFluxCache::new(&*mesh, &state.u, None, eos, &visc, pr, walls.as_deref())
+        .boundary_face(&*mesh, BoundarySide::XLo, 0, 0)
+        .heat_into_wall();
 
     let measured = |v| field_efvm_solver::nan_if_unusable(&app, v);
     StagnationEndWallMetrics {

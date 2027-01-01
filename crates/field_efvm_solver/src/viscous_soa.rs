@@ -13,11 +13,12 @@
 use std::borrow::Borrow;
 
 use field_efvm_eos::{Eos, IdealGas, TransportModel};
-use field_efvm_state::{CfdState, ConsVar, SolidMask, SolidWallThermal};
+use field_efvm_state::{CfdState, ConsVar, SolidMask, SolidWallThermal, WallFaceTemperatures};
 use field_core::StructuredMesh;
 
 use crate::{
-    viscous_face_flux, viscous_neighbour_thermal_at_stretched, SeamGradients, ViscousCellState,
+    apply_wall_temperature, viscous_face_flux, viscous_neighbour_thermal_at_stretched, SeamGradients,
+    ViscousCellState,
 };
 
 /// Reusable Structure-of-Arrays (SoA) scratch buffer for [`assemble_viscous_soa`].
@@ -50,6 +51,8 @@ pub struct ViscousScratch {
     pub coord: [Vec<f64>; 3],
     /// Neighbour gradients for seam ghosts, filled by [`crate::seam_gradient_system`].
     pub seam: SeamGradients,
+    /// Concrete EOS for the ideal-gas fast path when available.
+    pub(super) ideal_gas: Option<IdealGas>,
     cached_dims: [usize; 3],
     cached_ng: usize,
     cached_first: [f64; 3],
@@ -280,15 +283,32 @@ pub fn assemble_viscous_soa<M: StructuredMesh>(
     solid_thermal: impl Borrow<SolidWallThermal>,
     scratch: &mut ViscousScratch,
 ) {
+    assemble_viscous_soa_with_walls(
+        mesh, state, mask, gas, transport, solid_thermal.borrow(), scratch, None,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn assemble_viscous_soa_with_walls<M: StructuredMesh>(
+    mesh: &M,
+    state: &mut CfdState,
+    mask: Option<&SolidMask>,
+    gas: &IdealGas,
+    transport: TransportModel,
+    solid_thermal: &SolidWallThermal,
+    scratch: &mut ViscousScratch,
+    walls: Option<&WallFaceTemperatures>,
+) {
     scratch.populate(mesh, &state.u, mask, gas, transport);
     accumulate_viscous_from_scratch(
         mesh,
         state,
         mask,
-        solid_thermal.borrow(),
+        solid_thermal,
         transport,
         |t| gas.cp(t),
         scratch,
+        walls,
     );
 }
 
@@ -303,18 +323,36 @@ pub fn assemble_viscous_soa_eos<M: StructuredMesh>(
     solid_thermal: impl Borrow<SolidWallThermal>,
     scratch: &mut ViscousScratch,
 ) {
+    assemble_viscous_soa_eos_with_walls(
+        mesh, state, mask, eos, transport, solid_thermal.borrow(), scratch, None,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn assemble_viscous_soa_eos_with_walls<M: StructuredMesh>(
+    mesh: &M,
+    state: &mut CfdState,
+    mask: Option<&SolidMask>,
+    eos: &dyn Eos,
+    transport: TransportModel,
+    solid_thermal: &SolidWallThermal,
+    scratch: &mut ViscousScratch,
+    walls: Option<&WallFaceTemperatures>,
+) {
     scratch.populate_eos(mesh, &state.u, mask, eos, transport);
     accumulate_viscous_from_scratch(
         mesh,
         state,
         mask,
-        solid_thermal.borrow(),
+        solid_thermal,
         transport,
         |t| eos.cp(t),
         scratch,
+        walls,
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn accumulate_viscous_from_scratch<M: StructuredMesh>(
     mesh: &M,
     state: &mut CfdState,
@@ -323,6 +361,7 @@ fn accumulate_viscous_from_scratch<M: StructuredMesh>(
     transport: TransportModel,
     eval_cp: impl Fn(f64) -> f64,
     scratch: &ViscousScratch,
+    walls: Option<&WallFaceTemperatures>,
 ) {
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
@@ -395,11 +434,21 @@ fn accumulate_viscous_from_scratch<M: StructuredMesh>(
                             s_lo.mu = mu_w;
                             s_lo.kappa = kappa_w;
                         }
+                    } else if interior[axis] == 0 {
+                        if let Some(tw) = walls.and_then(|w| w.get(c, c_lo, &state.u[c_lo])) {
+                            let pair = transport.eval(tw, eval_cp(tw));
+                            apply_wall_temperature(&mut s_lo, sc.t, tw, h_lo, w_axis, pair);
+                        }
                     }
                     if hi_solid {
                         if let Some((mu_w, kappa_w)) = eval_wall_transport(c_hi) {
                             s_hi.mu = mu_w;
                             s_hi.kappa = kappa_w;
+                        }
+                    } else if interior[axis] + 1 == [ni, nj, nk][axis] {
+                        if let Some(tw) = walls.and_then(|w| w.get(c, c_hi, &state.u[c_hi])) {
+                            let pair = transport.eval(tw, eval_cp(tw));
+                            apply_wall_temperature(&mut s_hi, sc.t, tw, h_hi, w_axis, pair);
                         }
                     }
 

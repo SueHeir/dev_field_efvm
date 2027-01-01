@@ -51,7 +51,7 @@ use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use field_efvm_state::{CfdState, PrimVar, SolidWallThermal};
+use field_efvm_state::{CfdState, PrimVar, SolidWallThermal, WallFaceTemperatures};
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh,
     UniformMesh,
@@ -162,6 +162,7 @@ fn column_probe_system(
     reg: Res<FieldRegistry>,
     gas: Res<IdealGas>,
     visc: Res<Viscosity>,
+    walls: Option<Res<WallFaceTemperatures>>,
     mut probe: ResMut<ColumnProbe>,
 ) {
     let state = reg.expect::<CfdState>("CfdState not registered");
@@ -202,6 +203,7 @@ fn column_probe_system(
             &*gas,
             &visc,
             Prandtl::AIR,
+            walls.as_deref(),
             SolidWallThermal::Adiabatic,
             1,
             NX / 2,

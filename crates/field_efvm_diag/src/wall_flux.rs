@@ -7,6 +7,12 @@
 //! or wall shear stress through this module gets the exact face flux that
 //! [`field_efvm_solver::assemble_viscous_pr_thermal`] formed on the same state.
 //!
+//! On an isothermal or radiative domain wall, [`field_efvm_solver::viscous_system`] takes the
+//! wall temperature from [`WallFaceTemperatures`] and not from the ghost, whose temperature
+//! is limited to stay positive. Pass the same resource here after a step, and the reported
+//! flux is the applied one; without it, the flux follows from the ghost and is too small at a cold wall.
+//! Eddy viscosity is not included.
+//!
 //! # Sign conventions
 //!
 //! Two frames are exposed so callers never have to guess signs:
@@ -57,13 +63,14 @@
 //! columns with zero repeated gradient passes.
 
 use std::borrow::Borrow;
+use std::collections::HashMap;
 
-use field_efvm_eos::{thermal_conductivity_cp, Eos, Prandtl, Viscosity};
+use field_efvm_eos::{Eos, Prandtl, TransportModel, Viscosity};
 use field_efvm_solver::{
-    axis_centre_coords, viscous_cell_states_pr, viscous_face_flux,
+    apply_wall_temperature, axis_centre_coords, viscous_cell_states_pr, viscous_face_flux,
     viscous_neighbour_thermal_at_stretched, ViscousCellState, ViscousFaceFlux,
 };
-use field_efvm_state::{ConsVar, SolidMask, SolidWallThermal};
+use field_efvm_state::{ConsVar, SolidMask, SolidWallThermal, WallFaceTemperatures};
 use field_core::{BoundarySide, StructuredMesh};
 
 /// Return `(normal_axis, is_lo, t0_axis, t1_axis)` for a [`BoundarySide`].
@@ -374,9 +381,16 @@ impl WallNormalColumn {
 pub struct WallFluxCache {
     cells: Vec<ViscousCellState>,
     coord: Vec<Vec<f64>>,
-    visc: Viscosity,
-    pr: Prandtl,
+    model: TransportModel,
     cp_ref: f64,
+    walls: HashMap<(usize, usize), WallThermal>,
+}
+
+/// Temperature and `(mu, kappa)` of one domain wall face.
+#[derive(Clone, Copy, Debug)]
+struct WallThermal {
+    t: f64,
+    transport: (f64, f64),
 }
 
 impl WallFluxCache {
@@ -384,6 +398,10 @@ impl WallFluxCache {
     ///
     /// Pass `mask = None` on a body-fitted mesh with no immersed boundary, or
     /// `Some(&solid_mask)` when solid cells are present.
+    ///
+    /// `walls` is the [`WallFaceTemperatures`] resource of the run. Pass `None` only for a
+    /// state without isothermal or radiative domain walls, or to compare with an assembly
+    /// function that reads the ghosts, such as [`field_efvm_solver::assemble_viscous_pr`].
     pub fn new<M: StructuredMesh, E: Eos + ?Sized>(
         mesh: &M,
         u: &[ConsVar],
@@ -391,15 +409,37 @@ impl WallFluxCache {
         eos: &E,
         visc: &Viscosity,
         pr: Prandtl,
+        walls: Option<&WallFaceTemperatures>,
     ) -> Self {
-        let cells = viscous_cell_states_pr(mesh, u, mask, eos, visc, pr);
-        let coord = axis_centre_coords(mesh);
+        let model = TransportModel::from_resources(*visc, pr);
+        Self::with_transport(mesh, u, mask, eos, model, walls)
+    }
+
+    /// [`Self::new`] for a run with its own [`TransportModel`] resource.
+    pub fn with_transport<M: StructuredMesh, E: Eos + ?Sized>(
+        mesh: &M,
+        u: &[ConsVar],
+        mask: Option<&SolidMask>,
+        eos: &E,
+        model: TransportModel,
+        walls: Option<&WallFaceTemperatures>,
+    ) -> Self {
+        let mut cells =
+            viscous_cell_states_pr(mesh, u, mask, eos, &Viscosity::Constant(0.0), model.prandtl);
+        for (cell, u) in cells.iter_mut().zip(u) {
+            (cell.mu, cell.kappa) = model.eval(cell.t, eos.cp_state(u));
+        }
+        let walls = walls
+            .into_iter()
+            .flat_map(|w| w.applied())
+            .map(|(face, t)| (face, WallThermal { t, transport: model.eval(t, eos.cp(t)) }))
+            .collect();
         Self {
             cells,
-            coord,
-            visc: *visc,
-            pr,
+            coord: axis_centre_coords(mesh),
+            model,
             cp_ref: eos.cp(300.0),
+            walls,
         }
     }
 
@@ -418,6 +458,8 @@ impl WallFluxCache {
     /// Solver viscous flux across the face between adjacent raw cells `raw_lo`
     /// and `raw_hi` along `axis` (`raw_hi[axis] == raw_lo[axis] + 1`).
     ///
+    /// On a domain wall with a known temperature this is the flux at that temperature.
+    ///
     /// Allocation-free.
     #[inline]
     pub fn face_flux<M: StructuredMesh>(
@@ -432,7 +474,15 @@ impl WallFluxCache {
         let c_lo = mesh.idx_raw(raw_lo[0], raw_lo[1], raw_lo[2]);
         let c_hi = mesh.idx_raw(raw_hi[0], raw_hi[1], raw_hi[2]);
         let h = self.coord[axis][raw_hi[axis]] - self.coord[axis][raw_lo[axis]];
-        viscous_face_flux(axis, &self.cells[c_lo], &self.cells[c_hi], h)
+        let (mut lo, mut hi) = (self.cells[c_lo], self.cells[c_hi]);
+        if let Some(wall) = self.walls.get(&(c_hi, c_lo)) {
+            let width = cell_width(mesh, axis, raw_hi[axis]);
+            apply_wall_temperature(&mut lo, hi.t, wall.t, h, width, wall.transport);
+        } else if let Some(wall) = self.walls.get(&(c_lo, c_hi)) {
+            let width = cell_width(mesh, axis, raw_lo[axis]);
+            apply_wall_temperature(&mut hi, lo.t, wall.t, h, width, wall.transport);
+        }
+        viscous_face_flux(axis, &lo, &hi, h)
     }
 
     /// Solver viscous flux across a face along `axis` where either side may be
@@ -461,9 +511,7 @@ impl WallFluxCache {
         let solid_thermal = solid_thermal.borrow();
         let eval_wall_transport = |c_solid: usize| -> Option<(f64, f64)> {
             let t_wall = solid_thermal.wall_temperature(c_solid)?;
-            let mu_w = self.visc.mu(t_wall);
-            let kappa_w = thermal_conductivity_cp(mu_w, self.cp_ref, self.pr);
-            Some((mu_w, kappa_w))
+            Some(self.model.eval(t_wall, self.cp_ref))
         };
         match (lo_solid, hi_solid) {
             (true, false) => {
@@ -500,7 +548,7 @@ impl WallFluxCache {
                 }
                 viscous_face_flux(axis, &self.cells[c_lo], &s_hi, h)
             }
-            _ => viscous_face_flux(axis, &self.cells[c_lo], &self.cells[c_hi], h),
+            _ => self.face_flux(mesh, axis, raw_lo, raw_hi),
         }
     }
 
@@ -560,8 +608,7 @@ impl WallFluxCache {
                 );
                 if let Some(t_wall) = solid_thermal.wall_temperature(c_lo) {
                     let mut s_hi = self.cells[c_hi];
-                    let mu_w = self.visc.mu(t_wall);
-                    let kappa_w = thermal_conductivity_cp(mu_w, eos.cp(t_wall), self.pr);
+                    let (mu_w, kappa_w) = self.model.eval(t_wall, eos.cp(t_wall));
                     s_lo.mu = mu_w;
                     s_lo.kappa = kappa_w;
                     s_hi.kappa = kappa_w;
@@ -583,8 +630,7 @@ impl WallFluxCache {
                 );
                 if let Some(t_wall) = solid_thermal.wall_temperature(c_hi) {
                     let mut s_lo = self.cells[c_lo];
-                    let mu_w = self.visc.mu(t_wall);
-                    let kappa_w = thermal_conductivity_cp(mu_w, eos.cp(t_wall), self.pr);
+                    let (mu_w, kappa_w) = self.model.eval(t_wall, eos.cp(t_wall));
                     s_hi.mu = mu_w;
                     s_hi.kappa = kappa_w;
                     s_lo.kappa = kappa_w;
@@ -593,7 +639,7 @@ impl WallFluxCache {
                     viscous_face_flux(axis, &self.cells[c_lo], &s_hi, h)
                 }
             }
-            _ => viscous_face_flux(axis, &self.cells[c_lo], &self.cells[c_hi], h),
+            _ => self.face_flux(mesh, axis, raw_lo, raw_hi),
         }
     }
 
@@ -786,6 +832,7 @@ impl WallFluxCache {
 /// If you need more than one boundary or additional column queries on the same
 /// snapshot, build [`WallFluxCache::new`] once and call
 /// [`WallFluxCache::boundary_profile`] on it instead.
+#[allow(clippy::too_many_arguments)]
 pub fn extract_boundary_wall_flux<M: StructuredMesh, E: Eos + ?Sized>(
     mesh: &M,
     u: &[ConsVar],
@@ -793,9 +840,10 @@ pub fn extract_boundary_wall_flux<M: StructuredMesh, E: Eos + ?Sized>(
     eos: &E,
     visc: &Viscosity,
     pr: Prandtl,
+    walls: Option<&WallFaceTemperatures>,
     side: BoundarySide,
 ) -> BoundaryWallFlux {
-    WallFluxCache::new(mesh, u, mask, eos, visc, pr).boundary_profile(mesh, side)
+    WallFluxCache::new(mesh, u, mask, eos, visc, pr, walls).boundary_profile(mesh, side)
 }
 
 /// One-shot convenience wrapper: build a [`WallFluxCache`] and extract a
@@ -808,11 +856,12 @@ pub fn extract_wall_normal_column<M: StructuredMesh, E: Eos + ?Sized>(
     eos: &E,
     visc: &Viscosity,
     pr: Prandtl,
+    walls: Option<&WallFaceTemperatures>,
     solid_thermal: impl Borrow<SolidWallThermal>,
     axis: usize,
     t0: usize,
     t1: usize,
 ) -> WallNormalColumn {
-    WallFluxCache::new(mesh, u, mask, eos, visc, pr)
+    WallFluxCache::new(mesh, u, mask, eos, visc, pr, walls)
         .normal_column(mesh, axis, t0, t1, mask, solid_thermal)
 }

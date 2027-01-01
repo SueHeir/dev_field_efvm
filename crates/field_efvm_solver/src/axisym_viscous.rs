@@ -48,6 +48,18 @@
 //!   interpolation to `r_f` / `z_f`, preserving 2nd-order accuracy on smoothly
 //!   stretched boundary-layer meshes as well as uniform meshes.
 //!
+//! # Isothermal and radiative domain walls
+//!
+//! This operator reads the ghost cell at a domain wall. Unlike
+//! [`crate::viscous_system`], it does not use
+//! [`field_efvm_state::WallFaceTemperatures`]. The ghost temperature of
+//! `IsothermalWall` and `RadiativeEquilibriumWall` is
+//! `max(2 T_w − T_1, 0.1 T_w)`, so **the heat flux is too small as soon as the
+//! first cell is hotter than `1.9 T_w`**. Viscosity and conductivity at the wall
+//! are taken at the ghost temperature as well. Immersed isothermal walls
+//! ([`SolidWallThermal::Isothermal`], [`SolidWallThermal::Field`]) use the wall
+//! temperature and are not affected; immersed radiative walls read the ghost.
+//!
 //! # GPU-ready design
 //!
 //! All intermediate per-cell quantities live in contiguous Structure-of-Arrays

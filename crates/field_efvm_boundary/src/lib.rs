@@ -261,7 +261,13 @@ impl BoundaryCondition for NoSlipWall {
 /// Computing `rho_ghost = rho_interior * T_interior / T_ghost` preserves
 /// `p_ghost = p_interior` and recovers `T_ghost` exactly through any ideal-gas
 /// `Eos` without hardcoding `R`. The `0.1 * t_wall` floor prevents non-positive
-/// ghost temperature during strong initial transients when `T_interior > 2 t_wall`.
+/// ghost temperature when the first cell is hot; it acts from `T_interior > 1.9 t_wall`.
+///
+/// The heat flux of `field_efvm_solver::viscous_system` is not limited by that floor: it
+/// uses `t_wall` itself, through [`WallFaceTemperatures`]. Two cases still take the ghost
+/// temperature, and their heat flux is too small where the floor acts:
+/// `field_efvm_solver::axisym_viscous`, and a wall whose ghost is changed after the
+/// boundary step.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IsothermalWall {
     /// Prescribed wall temperature (K) (strictly positive).
@@ -886,7 +892,7 @@ pub fn boundary_system<M: FvMesh>(
             let (ghost, temperature) = bc.ghost_and_wall_temperature(&interior, side, eos, ctx.as_ref());
             state.u[f.other] = ghost;
             if let (Some(field), Some(t)) = (walls.as_deref_mut(), temperature) {
-                field.insert(f.owner, f.other, t);
+                field.insert(f.owner, f.other, ghost, t);
             }
         }
     });
@@ -942,10 +948,12 @@ mod tests {
         // A face that becomes outflow must lose its previous wall temperature.
         {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let st = reg.expect::<CfdState>("CfdState");
             let walls = app.get_resource_ref::<WallFaceTemperatures>().unwrap();
             mesh.for_each_face(&mut |f| {
                 if f.patch == Some(BoundarySide::XLo as u32) {
-                    assert_eq!(walls.get(f.owner, f.other), Some(300.0));
+                    assert_eq!(walls.get(f.owner, f.other, &st.u[f.other]), Some(300.0));
                 }
             });
         }
@@ -976,7 +984,7 @@ mod tests {
                 }
                 _ => (None, interior),
             };
-            assert_eq!(walls.get(f.owner, f.other), expected);
+            assert_eq!(walls.get(f.owner, f.other, &st.u[f.other]), expected);
             if f.patch.is_some() {
                 let bits = |u: ConsVar| [u.rho, u.rho_u, u.rho_v, u.rho_w, u.rho_e].map(f64::to_bits);
                 assert_eq!(bits(st.u[f.other]), bits(ghost));

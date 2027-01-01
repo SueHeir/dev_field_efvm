@@ -35,7 +35,7 @@ use field_efvm_solver::{
     CfdStatePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, SolverConfig, SolverPlugin,
     SolverState,
 };
-use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal};
+use field_efvm_state::{CfdState, ConsVar, PrimVar, SolidMask, SolidWallThermal, WallFaceTemperatures};
 use field_efvm_steady::{
     steady_reached, steady_rel, LocalTimeStepConfig, LocalTimeSteppingPlugin, ResidualMonitorConfig,
     ResidualMonitorPlugin, SteadyCriterion, SteadyStopPlugin,
@@ -196,7 +196,9 @@ fn run_conduction(ny: usize, max_secs: f64, out_path: &str) {
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
-    let cache = WallFluxCache::new(&*mesh, &state.u, None, &gas, &visc, pr);
+    let walls = app.get_resource_ref::<WallFaceTemperatures>();
+    let cache =
+        WallFluxCache::new(&*mesh, &state.u, None, &gas, &visc, pr, walls.as_deref());
     let i_mid = nx / 2;
 
     let q_lo = cache
@@ -407,7 +409,9 @@ fn run_conduction_ibm(ny_fluid: usize, wall_offset_frac: f64, max_secs: f64, out
     let state = reg.expect::<CfdState>("CfdState");
     let mask = reg.expect::<SolidMask>("SolidMask");
     let solid_thermal = SolidWallThermal::Isothermal(COND_T0);
-    let cache = WallFluxCache::new(&*mesh, &state.u, Some(&mask), &gas, &visc, pr);
+    let walls = app.get_resource_ref::<WallFaceTemperatures>();
+    let cache =
+        WallFluxCache::new(&*mesh, &state.u, Some(&mask), &gas, &visc, pr, walls.as_deref());
 
     // Find first fluid j index
     let i_mid = nx / 2;
@@ -601,7 +605,9 @@ fn run_couette(ny: usize, max_secs: f64, out_path: &str) {
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
-    let cache = WallFluxCache::new(&*mesh, &state.u, None, &gas, &visc, pr);
+    let walls = app.get_resource_ref::<WallFaceTemperatures>();
+    let cache =
+        WallFluxCache::new(&*mesh, &state.u, None, &gas, &visc, pr, walls.as_deref());
     let i_mid = nx / 2;
 
     let s_lo = cache.boundary_face(&*mesh, BoundarySide::YLo, i_mid, 0);
@@ -919,6 +925,7 @@ fn build_and_march_flat_plate(
             let mesh_r = app.get_resource_ref::<UniformMesh>().unwrap();
             let reg_r = app.get_resource_ref::<FieldRegistry>().unwrap();
             let state_r = reg_r.expect::<CfdState>("CfdState");
+            let walls = app.get_resource_ref::<WallFaceTemperatures>();
             let wall = extract_boundary_wall_flux(
                 &*mesh_r,
                 &state_r.u,
@@ -926,6 +933,7 @@ fn build_and_march_flat_plate(
                 &gas,
                 &visc,
                 pr,
+                walls.as_deref(),
                 BoundarySide::YLo,
             );
             let mut cur_qw = Vec::with_capacity(nx);
@@ -1024,6 +1032,7 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
     let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
+    let walls = app.get_resource_ref::<WallFaceTemperatures>();
     let wall = extract_boundary_wall_flux(
         &*mesh,
         &state.u,
@@ -1031,6 +1040,7 @@ fn run_flat_plate(level: usize, max_secs: f64, out_path: &str) {
         &gas,
         &visc,
         pr,
+        walls.as_deref(),
         BoundarySide::YLo,
     );
 

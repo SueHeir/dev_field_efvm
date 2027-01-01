@@ -210,7 +210,7 @@ def evaluate_gates(res: dict[str, dict]) -> tuple[list[dict], dict]:
     add(
         "G6_cond_order_t",
         cond_order_t >= BANDS["cond_order_t_min"],
-        f"{cond_order_t:.3f}",
+        f"{cond_order_t:.4f}",
         f">= {BANDS['cond_order_t_min']:.2f}",
     )
 
@@ -257,13 +257,13 @@ def evaluate_gates(res: dict[str, dict]) -> tuple[list[dict], dict]:
     add(
         "G13_couette_order_u",
         couette_order_u >= BANDS["couette_order_u_min"],
-        f"{couette_order_u:.3f}",
+        f"{couette_order_u:.4f}",
         f">= {BANDS['couette_order_u_min']:.2f}",
     )
     add(
         "G14_couette_order_t",
         couette_order_t >= BANDS["couette_order_t_min"],
-        f"{couette_order_t:.3f}",
+        f"{couette_order_t:.4f}",
         f">= {BANDS['couette_order_t_min']:.2f}",
     )
 

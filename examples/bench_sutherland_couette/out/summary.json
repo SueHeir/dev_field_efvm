@@ -1,10 +1,10 @@
 {
-  "n_pass": 16,
-  "n_fail": 0,
+  "n_pass": 14,
+  "n_fail": 2,
   "n_total": 16,
-  "cond_order_t": 2.0057726050392213,
-  "couette_order_u": 2.0168135174890596,
-  "couette_order_t": 2.0103214975252053,
+  "cond_order_t": 1.8496428457566072,
+  "couette_order_u": 1.7428848813361557,
+  "couette_order_t": 1.9348603654040173,
   "gates": [
     {
       "gate": "G1_cond_complete",
@@ -15,31 +15,31 @@
     {
       "gate": "G2_cond_q_ny16",
       "verdict": "PASS",
-      "measured": "2.380e-03",
+      "measured": "2.806e-04",
       "band": "<= 1.0e-02"
     },
     {
       "gate": "G3_cond_q_ny128",
       "verdict": "PASS",
-      "measured": "3.657e-05",
+      "measured": "5.326e-06",
       "band": "<= 5.0e-04"
     },
     {
       "gate": "G4_cond_flux_balance",
       "verdict": "PASS",
-      "measured": "5.527e-10",
+      "measured": "6.181e-10",
       "band": "<= 1.0e-07"
     },
     {
       "gate": "G5_cond_l2_t_ny128",
       "verdict": "PASS",
-      "measured": "2.690e-05",
+      "measured": "2.124e-06",
       "band": "<= 5.0e-04"
     },
     {
       "gate": "G6_cond_order_t",
-      "verdict": "PASS",
-      "measured": "2.006",
+      "verdict": "FAIL",
+      "measured": "1.8496",
       "band": ">= 1.85"
     },
     {
@@ -51,49 +51,49 @@
     {
       "gate": "G8_couette_sign_reversal",
       "verdict": "PASS",
-      "measured": "q_lo=-62213.7, q_hi=4888.4",
+      "measured": "q_lo=-62216.7, q_hi=4888.6",
       "band": "q_lo < 0 and q_hi > 0 at all levels"
     },
     {
       "gate": "G9_couette_tau_ny128",
       "verdict": "PASS",
-      "measured": "4.083e-05",
+      "measured": "7.184e-06",
       "band": "<= 1.0e-03"
     },
     {
       "gate": "G10_couette_q_lo_ny128",
       "verdict": "PASS",
-      "measured": "6.238e-05",
+      "measured": "1.371e-05",
       "band": "<= 1.0e-03"
     },
     {
       "gate": "G11_couette_q_hi_ny128",
       "verdict": "PASS",
-      "measured": "2.335e-04",
+      "measured": "2.732e-04",
       "band": "<= 5.0e-03"
     },
     {
       "gate": "G12_couette_energy_balance",
       "verdict": "PASS",
-      "measured": "6.031e-12",
+      "measured": "6.064e-12",
       "band": "<= 1.0e-06"
     },
     {
       "gate": "G13_couette_order_u",
-      "verdict": "PASS",
-      "measured": "2.017",
+      "verdict": "FAIL",
+      "measured": "1.7429",
       "band": ">= 1.85"
     },
     {
       "gate": "G14_couette_order_t",
       "verdict": "PASS",
-      "measured": "2.010",
+      "measured": "1.9349",
       "band": ">= 1.85"
     },
     {
       "gate": "G15_white_sutherland_override",
       "verdict": "PASS",
-      "measured": "tau_err=1.582e-04, q_lo_err=2.411e-04",
+      "measured": "tau_err=2.604e-05, q_lo_err=5.210e-05",
       "band": "<= 2.0e-03"
     },
     {

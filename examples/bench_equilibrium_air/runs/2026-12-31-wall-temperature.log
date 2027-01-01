@@ -1,0 +1,19 @@
+# host = linux-x86_64
+# ranks = 1
+# date = 2026-12-31
+# solver commit = 1a86424d18699affce48d151ae77af923d5852bc (clean checkout; release build with --locked, rustc 1.96.1)
+# command = target/release/examples/bench_equilibrium_air
+# exit code = 0
+# note = repeats 2026-12-31.log after the correction of the wall heat flux; below is the program's stdout, unchanged
+#
+=== bench_equilibrium_air (all) ===
+[PASS] G1a_rp1181_juncture_tables: max rel err vs RP-1181 Tables 10/11/12: p=0.434%, a=1.303%, T=0.260% (band <1.5%)
+[PASS] G1b_invertibility_and_positivity: 475 states: max_rt_p=5.71e-13, max_rt_T=4.02e-13, max_(p,T)->rho=3.03e-12, min_c2=6.88e4, pos_signal=true, ideal_bitwise=true
+[PASS] G1c_patch_boundary_continuity: Y-blend max jump=0.0006% (band <0.1%); Z-seam max jumps: p=1.77%, a=2.90%, T=1.20% (RP-1181 band <2.5%/3.5%/2.5%)
+[PASS] G2a_normal_shock_mach_4_to_15: Mach 4..15 (N=200 HLLC): max err rho=0.004%, p=0.001%, T=0.005% (band <1.0%), tripped=false
+[PASS] G2b_dissociation_trend_vs_cp_tp: M=15: T2_eq=6005 K vs TP=10490 K (-42.7%) vs CP=13408 K (-55.2%); rho2/rho1_eq=11.19 vs TP=7.88 (+41.9%) vs CP=5.87 (+90.6%); Z2=1.284
+[PASS] G3a_shock_tube_flux_positivity: N=200 vs N=1200 ref (6000K/10bar -> 300K/1bar): hllc L1(T,p,rho)=(1.42%,0.88%,4.32%), rusanov=(2.33%,1.22%,6.10%), ausm+=(1.46%,1.04%,4.34%); positivity_clean=true (min_rho=3.056e-1, min_p=1.000e5)
+[PASS] G3b_shock_tube_grid_convergence: HLLC L1_T: 2.57% -> 1.42% -> 0.68%; L1_p: 1.96% -> 0.88% -> 0.44%; L1_rho: 9.56% -> 4.32% -> 2.06% (N=100,200,400)
+[PASS] G3c_shock_tube_real_gas_sensitivity: Separation from EquilibriumAir: IdealGas L1_T=5.00% (>2%), L1_rho=12.01% (>10%); ThermallyPerfectGas L1_T=2.93% (>2%), L1_rho=10.79%
+[PASS] G3d_viscous_wall_heatflux: T_stag: eq=2730.5 K vs tp=3037.4 K vs cp=3764.5 K; q_wall: eq=8.097e3 vs tp=8.537e3 vs cp=1.370e4 W/m^2; clean=true
+=== Result: 9/9 PASS ===

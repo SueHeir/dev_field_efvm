@@ -148,7 +148,7 @@ fn conduction_uniform_channel_exact_heat_flux_and_zero_shear() {
         [&SlipWall, &SlipWall, &wall_lo, &wall_hi, &SlipWall, &SlipWall],
     );
 
-    let cache = WallFluxCache::new(&mesh, &u, None, &gas, &visc, pr);
+    let cache = WallFluxCache::new(&mesh, &u, None, &gas, &visc, pr, None);
     let prof_lo = cache.boundary_profile(&mesh, BoundarySide::YLo);
     let prof_hi = cache.boundary_profile(&mesh, BoundarySide::YHi);
 
@@ -211,7 +211,7 @@ fn conduction_uniform_channel_exact_heat_flux_and_zero_shear() {
     assert!(prof_lo.mean_shear_magnitude() < 1e-14);
 
     // One-shot wrapper must match the cached profile bit-for-bit.
-    let oneshot = extract_boundary_wall_flux(&mesh, &u, None, &gas, &visc, pr, BoundarySide::YLo);
+    let oneshot = extract_boundary_wall_flux(&mesh, &u, None, &gas, &visc, pr, None, BoundarySide::YLo);
     assert_eq!(oneshot, prof_lo);
 }
 
@@ -265,7 +265,7 @@ fn conduction_stretched_mesh_exact_heat_flux() {
         [&SlipWall, &SlipWall, &wall_lo, &wall_hi, &SlipWall, &SlipWall],
     );
 
-    let cache = WallFluxCache::new(&mesh, &u, None, &gas, &visc, pr);
+    let cache = WallFluxCache::new(&mesh, &u, None, &gas, &visc, pr, None);
     let s_lo = cache.boundary_face(&mesh, BoundarySide::YLo, 1, 0);
     let s_hi = cache.boundary_face(&mesh, BoundarySide::YHi, 1, 0);
 
@@ -368,7 +368,7 @@ fn couette_viscous_heating_shear_and_heat_flux() {
             [&SlipWall, &SlipWall, &wall_lo, &wall_hi, &SlipWall, &SlipWall],
         );
 
-        let cache = WallFluxCache::new(&mesh, &u, None, &gas, &visc, pr);
+        let cache = WallFluxCache::new(&mesh, &u, None, &gas, &visc, pr, None);
         let prof_lo = cache.boundary_profile(&mesh, BoundarySide::YLo);
         let prof_hi = cache.boundary_profile(&mesh, BoundarySide::YHi);
         let s_lo = prof_lo.sample(1, 0);
@@ -509,7 +509,7 @@ fn all_six_boundary_sides_signs_and_magnitudes() {
         bcs[2 * axis + 1] = &wall_hi;
         fill_ghosts(&mesh, &mut u, &gas, bcs);
 
-        let cache = WallFluxCache::new(&mesh, &u, None, &gas, &visc, pr);
+        let cache = WallFluxCache::new(&mesh, &u, None, &gas, &visc, pr, None);
         let p_lo = cache.boundary_profile(&mesh, lo_side);
         let p_hi = cache.boundary_profile(&mesh, hi_side);
 
@@ -599,6 +599,7 @@ fn normal_column_matches_assemble_viscous_pr() {
         &gas,
         &visc,
         pr,
+        None,
         SolidWallThermal::Adiabatic,
         1,
         1,
@@ -684,7 +685,7 @@ fn ibm_face_flux_adiabatic_and_isothermal() {
         }
     }
 
-    let cache = WallFluxCache::new(&mesh, &u, Some(&mask), &gas, &visc, pr);
+    let cache = WallFluxCache::new(&mesh, &u, Some(&mask), &gas, &visc, pr, None);
     let ir = 1 + ng;
     let kr = ng;
     let raw_solid = [ir, ng + n_solid - 1, kr];
@@ -794,7 +795,7 @@ fn ibm_face_flux_eos_ideal_gas_exact() {
     let visc_const = Viscosity::Constant(1.0);
     let k_exact = thermal_conductivity_pr(1.0, GAMMA, R_GAS, pr);
     let q_exact = -k_exact * (t1 - t0) / h;
-    let cache = WallFluxCache::new(&mesh, &u, Some(&mask), &gas, &visc_const, pr);
+    let cache = WallFluxCache::new(&mesh, &u, Some(&mask), &gas, &visc_const, pr, None);
 
     let f_lo_old = cache.ibm_face_flux(
         &mesh,
@@ -856,7 +857,7 @@ fn ibm_face_flux_eos_ideal_gas_exact() {
 
     // Sutherland viscosity: wall conductivity evaluated at t_wall.
     let visc_suth = Viscosity::Sutherland;
-    let cache_suth = WallFluxCache::new(&mesh, &u, Some(&mask), &gas, &visc_suth, pr);
+    let cache_suth = WallFluxCache::new(&mesh, &u, Some(&mask), &gas, &visc_suth, pr, None);
     let q_lo_suth_exact =
         -thermal_conductivity_cp(visc_suth.mu(t0), gas.cp(t0), pr) * (t1 - t0) / h;
     let q_hi_suth_exact =
@@ -961,7 +962,7 @@ fn ibm_face_flux_eos_variable_cp_high_temperature_wall() {
     }
 
     for visc in [Viscosity::Constant(0.05), Viscosity::Sutherland] {
-        let cache_tp = WallFluxCache::new(&mesh, &u_tp, Some(&mask), &tp, &visc, pr);
+        let cache_tp = WallFluxCache::new(&mesh, &u_tp, Some(&mask), &tp, &visc, pr, None);
         let q_lo_exact =
             -thermal_conductivity_cp(visc.mu(t_wall_lo), cp_wall_lo, pr) * (t_wall_hi - t_wall_lo)
                 / h;
@@ -1052,7 +1053,7 @@ fn ibm_face_flux_eos_variable_cp_high_temperature_wall() {
     }
 
     let visc_suth = Viscosity::Sutherland;
-    let cache_eq = WallFluxCache::new(&mesh, &u_eq, Some(&mask), &eq, &visc_suth, pr);
+    let cache_eq = WallFluxCache::new(&mesh, &u_eq, Some(&mask), &eq, &visc_suth, pr, None);
     let c_lo_fluid = mesh.idx_raw(lo_fluid[0], lo_fluid[1], lo_fluid[2]);
     let c_hi_fluid = mesh.idx_raw(hi_fluid[0], hi_fluid[1], hi_fluid[2]);
     let t_lo_fluid = eq.cons_to_prim(&u_eq[c_lo_fluid]).t;
@@ -1149,7 +1150,7 @@ fn ibm_face_flux_cold_wall_sutherland_matches_assemble_viscous_pr_thermal() {
         &solid_thermal,
     );
 
-    let cache = WallFluxCache::new(&mesh, &state.u, Some(&mask), &gas, &visc, pr);
+    let cache = WallFluxCache::new(&mesh, &state.u, Some(&mask), &gas, &visc, pr, None);
     let ir = 1 + ng;
     let kr = ng;
     let raw_solid = [ir, ng + n_solid - 1, kr];
@@ -1266,7 +1267,7 @@ fn ibm_face_flux_and_eos_stretched_cartesian_matches_solver_and_exact() {
         SolidWallThermal::Isothermal(t_wall),
         &mut scratch,
     );
-    let cache_const = WallFluxCache::new(&mesh, &u, Some(&mask_x), &gas, &visc_const, pr);
+    let cache_const = WallFluxCache::new(&mesh, &u, Some(&mask_x), &gas, &visc_const, pr, None);
     let f_x_iso = cache_const.ibm_face_flux(
         &mesh,
         0,
@@ -1337,7 +1338,7 @@ fn ibm_face_flux_and_eos_stretched_cartesian_matches_solver_and_exact() {
         pr,
         SolidWallThermal::Isothermal(t_wall),
     );
-    let cache_suth = WallFluxCache::new(&mesh, &u, Some(&mask_x), &gas, &visc_suth, pr);
+    let cache_suth = WallFluxCache::new(&mesh, &u, Some(&mask_x), &gas, &visc_suth, pr, None);
     let f_x_suth = cache_suth.ibm_face_flux(
         &mesh,
         0,
@@ -1396,7 +1397,7 @@ fn ibm_face_flux_and_eos_stretched_cartesian_matches_solver_and_exact() {
     let field_y = SolidWallThermal::Field(field_y_vec);
 
     assemble_viscous_pr_thermal(&mesh, &mut state_y, Some(&mask_y), &gas, &visc_suth, pr, &field_y);
-    let cache_y = WallFluxCache::new(&mesh, &u, Some(&mask_y), &gas, &visc_suth, pr);
+    let cache_y = WallFluxCache::new(&mesh, &u, Some(&mask_y), &gas, &visc_suth, pr, None);
     let f_y_field = cache_y.ibm_face_flux(&mesh, 1, raw_sy, raw_fy, &mask_y, &field_y);
     assert_eq!(
         (-f_y_field.energy / dy_f).to_bits(),
@@ -1494,7 +1495,7 @@ fn ibm_face_flux_eos_stretched_cartesian_variable_cp() {
     let field_tp = SolidWallThermal::Field(field_tp_vec);
 
     for visc in [Viscosity::Constant(0.05), Viscosity::Sutherland] {
-        let cache_tp = WallFluxCache::new(&mesh, &u_tp, Some(&mask), &tp, &visc, pr);
+        let cache_tp = WallFluxCache::new(&mesh, &u_tp, Some(&mask), &tp, &visc, pr, None);
         let q_lo_exact = -thermal_conductivity_cp(visc.mu(t_wall_lo), tp.cp(t_wall_lo), pr)
             * (t_wall_hi - t_wall_lo)
             / h_chan;
@@ -1557,7 +1558,7 @@ fn ibm_face_flux_eos_stretched_cartesian_variable_cp() {
     }
 
     let visc_suth = Viscosity::Sutherland;
-    let cache_eq = WallFluxCache::new(&mesh, &u_eq, Some(&mask), &eq, &visc_suth, pr);
+    let cache_eq = WallFluxCache::new(&mesh, &u_eq, Some(&mask), &eq, &visc_suth, pr, None);
     let t_lo_f = eq.cons_to_prim(&u_eq[c_lo_f]).t;
     let t_hi_f = eq.cons_to_prim(&u_eq[c_hi_f]).t;
     let q_eq_lo_exact = -thermal_conductivity_cp(visc_suth.mu(t_eq_lo), eq.cp(t_eq_lo), pr)

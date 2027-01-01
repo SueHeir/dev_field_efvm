@@ -21,7 +21,7 @@ use field_efvm_eos::{
 use field_efvm_riemann::{FluxScheme, RiemannFlux};
 use field_efvm_state::{
     CfdState, ConsVar, EddyViscosity, PrimVar, SolidMask, SolidWallThermal,
-    TurbulentPrandtl, TurbulentTransport,
+    TurbulentPrandtl, TurbulentTransport, WallFaceTemperatures,
 };
 use field_core::{
     halo_exchange_forward_all, CartesianMesh, Face, FieldRegistry, FvMesh, MeshScheduleSet,
@@ -901,6 +901,30 @@ pub fn viscous_neighbour_thermal_at_stretched(
     s
 }
 
+/// Replace the thermal part of `neighbour`, the ghost behind a physical wall, by the values
+/// that belong to the wall temperature `t_wall`.
+///
+/// `t_cell` is the temperature of the first cell, `width` its thickness, `h` the distance
+/// between the two cell centres and `transport` the pair `(mu, kappa)` at the wall. The
+/// two-point gradient over `h` then equals `(t_cell - t_wall) / (width / 2)`. The stored
+/// ghost is not used, because its temperature is limited to stay positive.
+///
+/// [`viscous_system`] and `field_efvm_diag::wall_flux` both call this function, so that the
+/// reported wall flux is the applied one.
+#[inline]
+pub fn apply_wall_temperature(
+    neighbour: &mut ViscousCellState,
+    t_cell: f64,
+    t_wall: f64,
+    h: f64,
+    width: f64,
+    transport: (f64, f64),
+) {
+    // Extrapolate only for the two-point gradient; evaluate transport at the face.
+    neighbour.t = t_cell - (2.0 * h / width) * (t_cell - t_wall);
+    (neighbour.mu, neighbour.kappa) = transport;
+}
+
 /// Accumulate the viscous (Navier–Stokes) terms into `state.rhs`, as a
 /// conservative face-flux difference. The plain-reference core of
 /// [`viscous_system`], so it can be unit-tested on a hand-built mesh and state
@@ -1195,6 +1219,7 @@ pub fn assemble_viscous_pr_thermal_turb<M: StructuredMesh, E: Eos + ?Sized>(
         solid_thermal.borrow(),
         normal_stress,
         &cells,
+        None,
     );
 }
 
@@ -1210,6 +1235,7 @@ fn accumulate_viscous_turb<M: StructuredMesh, E: Eos + ?Sized>(
     solid_thermal: &SolidWallThermal,
     normal_stress: bool,
     cells: &[ViscousCellState],
+    walls: Option<&WallFaceTemperatures>,
 ) {
     let coord = axis_centre_coords(mesh);
     let [ni, nj, nk] = mesh.dims();
@@ -1231,6 +1257,14 @@ fn accumulate_viscous_turb<M: StructuredMesh, E: Eos + ?Sized>(
             return Some(model.eval(t_wall, eos.cp(t_wall)));
         }
         None
+    };
+
+    // Replace only the molecular terms, retaining the SST wall treatment.
+    let physical_transport = |other: usize, tw: f64| {
+        let ghost = cells[other];
+        let (mu_g, k_g) = model.eval(ghost.t, eos.cp_state(&state.u[other]));
+        let (mu_w, k_w) = model.eval(tw, eos.cp(tw));
+        (mu_w + (ghost.mu - mu_g), k_w + (ghost.kappa - k_g))
     };
 
     for k in 0..nk {
@@ -1282,11 +1316,21 @@ fn accumulate_viscous_turb<M: StructuredMesh, E: Eos + ?Sized>(
                             s_lo.mu = mu_w;
                             s_lo.kappa = kappa_w;
                         }
+                    } else if interior[axis] == 0 {
+                        if let Some(tw) = walls.and_then(|w| w.get(c, c_lo, &state.u[c_lo])) {
+                            let pair = physical_transport(c_lo, tw);
+                            apply_wall_temperature(&mut s_lo, sc.t, tw, h_lo, w_axis, pair);
+                        }
                     }
                     if hi_solid {
                         if let Some((mu_w, kappa_w)) = eval_wall_transport(c_hi) {
                             s_hi.mu = mu_w;
                             s_hi.kappa = kappa_w;
+                        }
+                    } else if interior[axis] + 1 == [ni, nj, nk][axis] {
+                        if let Some(tw) = walls.and_then(|w| w.get(c, c_hi, &state.u[c_hi])) {
+                            let pair = physical_transport(c_hi, tw);
+                            apply_wall_temperature(&mut s_hi, sc.t, tw, h_hi, w_axis, pair);
                         }
                     }
 
@@ -1382,6 +1426,11 @@ pub fn viscous_cell_states_pr_turb<M: StructuredMesh, E: Eos + ?Sized>(
     cells
 }
 
+// Keep the concrete fast path without exceeding the scheduler's ten-parameter limit.
+fn viscous_gas_system(gas: Option<Res<IdealGas>>, mut scratch: ResMut<ViscousScratch>) {
+    scratch.ideal_gas = gas.as_deref().copied();
+}
+
 /// `Flux` (after the inviscid sweep): add the viscous Navier–Stokes terms to the
 /// RHS — the stress divergence `∇·τ`, the shear work `∇·(τ·u)` and the Fourier
 /// conduction `−∇·q`, all as one conservative face-flux difference.
@@ -1399,11 +1448,11 @@ pub fn viscous_system<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
-    gas: Option<Res<IdealGas>>,
     visc: Res<Viscosity>,
     prandtl: Option<Res<Prandtl>>,
     transport: Option<Res<TransportModel>>,
     solid_thermal: Option<Res<SolidWallThermal>>,
+    mut walls: Option<ResMut<WallFaceTemperatures>>,
     scratch: Option<ResMut<ViscousScratch>>,
     turb_transport: Option<Res<TurbulentTransport>>,
 ) {
@@ -1419,13 +1468,17 @@ pub fn viscous_system<M: StructuredMesh>(
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
     let eddy = reg.get::<EddyViscosity>(); // None when no RANS model is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    if let Some(walls) = walls.as_deref_mut() {
+        walls.apply(&state.u);
+    }
     let mut local = ViscousScratch::default();
     let mut registered = scratch;
     let sc: &mut ViscousScratch = registered.as_deref_mut().unwrap_or(&mut local);
+    let gas = sc.ideal_gas;
     sc.seam.require_fresh(mesh.halo_plan());
     if let Some(eddy) = eddy.as_deref() {
         let tt = turb_transport.as_deref().copied().unwrap_or_default();
-        let eos: &dyn Eos = match gas.as_deref() {
+        let eos: &dyn Eos = match gas.as_ref() {
             Some(gas) => gas,
             None => &*eos.0,
         };
@@ -1443,11 +1496,16 @@ pub fn viscous_system<M: StructuredMesh>(
             st,
             tt.normal_stress,
             &cells,
+            walls.as_deref(),
         );
-    } else if let Some(gas) = gas.as_deref() {
-        assemble_viscous_soa(&*mesh, &mut state, mask.as_deref(), gas, model, st, sc);
+    } else if let Some(gas) = gas.as_ref() {
+        viscous_soa::assemble_viscous_soa_with_walls(
+            &*mesh, &mut state, mask.as_deref(), gas, model, st, sc, walls.as_deref(),
+        );
     } else {
-        assemble_viscous_soa_eos(&*mesh, &mut state, mask.as_deref(), &*eos.0, model, st, sc);
+        viscous_soa::assemble_viscous_soa_eos_with_walls(
+            &*mesh, &mut state, mask.as_deref(), &*eos.0, model, st, sc, walls.as_deref(),
+        );
     }
 }
 
@@ -2367,6 +2425,7 @@ impl<M: StructuredMesh> Plugin for SolverPlugin<M> {
         // or `FastFluxPlugin`); SolverPlugin only requires `riemann_flux`.
         if self.config.viscous {
             app.add_resource(ViscousScratch::default());
+            app.add_update_system(viscous_gas_system, MeshScheduleSet::PreFlux);
             app.add_update_system(seam_gradient_system::<M>, MeshScheduleSet::Flux);
             app.add_update_system(viscous_system::<M>, MeshScheduleSet::Flux);
         }
