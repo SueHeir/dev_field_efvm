@@ -435,7 +435,7 @@ fn accumulate_viscous_from_scratch<M: StructuredMesh>(
                             s_lo.kappa = kappa_w;
                         }
                     } else if interior[axis] == 0 {
-                        if let Some(tw) = walls.and_then(|w| w.get(c, c_lo)) {
+                        if let Some(tw) = walls.and_then(|w| w.get(c, c_lo, &state.u[c_lo])) {
                             let pair = transport.eval(tw, eval_cp(tw));
                             apply_wall_temperature(&mut s_lo, sc.t, tw, h_lo, w_axis, pair);
                         }
@@ -446,7 +446,7 @@ fn accumulate_viscous_from_scratch<M: StructuredMesh>(
                             s_hi.kappa = kappa_w;
                         }
                     } else if interior[axis] + 1 == [ni, nj, nk][axis] {
-                        if let Some(tw) = walls.and_then(|w| w.get(c, c_hi)) {
+                        if let Some(tw) = walls.and_then(|w| w.get(c, c_hi, &state.u[c_hi])) {
                             let pair = transport.eval(tw, eval_cp(tw));
                             apply_wall_temperature(&mut s_hi, sc.t, tw, h_hi, w_axis, pair);
                         }

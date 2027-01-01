@@ -253,25 +253,56 @@ impl CfdState {
 }
 
 /// Rank-local wall temperatures (K) keyed by the boundary face's owner and ghost cells.
+///
+/// The boundary step stores every temperature with the ghost state that it wrote. When the
+/// viscous flux is evaluated, [`Self::apply`] keeps a temperature only if the ghost cell still
+/// holds exactly that state. A system that overwrites the ghost in between, for example to
+/// replace part of a wall by a symmetry plane, therefore drops the wall temperature without
+/// having to know about this resource. The overwritten ghost then decides the flux, as on any
+/// other face.
 #[derive(Debug, Default)]
 pub struct WallFaceTemperatures {
-    values: std::collections::HashMap<(usize, usize), f64>,
+    values: std::collections::HashMap<(usize, usize), (ConsVar, f64)>,
+    applied: bool,
 }
 
 impl WallFaceTemperatures {
-    /// Return the prescribed or solved temperature, or None for all other faces.
-    pub fn get(&self, owner: usize, other: usize) -> Option<f64> {
-        self.values.get(&(owner, other)).copied()
+    /// Return the prescribed or solved temperature of the face between `owner` and
+    /// `other`. `ghost` is the present state of cell `other`.
+    ///
+    /// `None` for a face without a wall temperature, and for a ghost that was changed after
+    /// [`Self::insert`]. A Runge-Kutta stage also changes the ghosts, so read the temperatures
+    /// of a finished step from [`Self::applied`].
+    pub fn get(&self, owner: usize, other: usize, ghost: &ConsVar) -> Option<f64> {
+        let (written, temperature) = self.values.get(&(owner, other))?;
+        (written == ghost).then_some(*temperature)
+    }
+
+    /// Called by the viscous operator with the state `u` of its fluxes: drop every temperature
+    /// whose ghost was overwritten, and mark the others as applied.
+    pub fn apply(&mut self, u: &[ConsVar]) {
+        self.values.retain(|&(_, other), (written, _)| u.get(other) == Some(written));
+        self.applied = true;
+    }
+
+    /// All `((owner, other), temperature)` that the last viscous flux used, in no particular
+    /// order. Empty if no viscous operator has used them since the last boundary step; the
+    /// ghosts alone then decide the flux.
+    pub fn applied(&self) -> impl Iterator<Item = ((usize, usize), f64)> + '_ {
+        let used = self.applied.then_some(&self.values);
+        used.into_iter().flatten().map(|(&face, &(_, temperature))| (face, temperature))
     }
 
     /// Discard the previous fill, including faces removed by mesh changes.
     pub fn clear(&mut self) {
         self.values.clear();
+        self.applied = false;
     }
 
-    /// Record a wall temperature before ghost reflection and clamping.
-    pub fn insert(&mut self, owner: usize, other: usize, temperature: f64) {
-        self.values.insert((owner, other), temperature);
+    /// Record a wall temperature before ghost reflection and clamping, together with the
+    /// state `ghost` that the boundary step writes into cell `other`.
+    pub fn insert(&mut self, owner: usize, other: usize, ghost: ConsVar, temperature: f64) {
+        self.values.insert((owner, other), (ghost, temperature));
     }
 }
 
@@ -464,6 +495,27 @@ impl Default for TurbulentTransport {
 mod tests {
     use super::*;
     use field_core::{Component, FieldRegistry};
+
+    #[test]
+    fn wall_temperature_belongs_to_the_ghost_it_was_stored_with() {
+        let ghost = ConsVar::new(1.0, 2.0, 3.0, 4.0, 5.0);
+        let changed = ConsVar { rho_e: f64::from_bits(5.0f64.to_bits() + 1), ..ghost };
+        let mut walls = WallFaceTemperatures::default();
+        walls.insert(0, 1, ghost, 300.0);
+        walls.insert(0, 2, ghost, 400.0);
+        // Beyond the state, as after a change of the mesh.
+        walls.insert(0, 3, ghost, 500.0);
+        assert_eq!(walls.get(0, 1, &ghost), Some(300.0));
+        assert_eq!(walls.get(0, 1, &changed), None);
+        assert_eq!(walls.get(1, 0, &ghost), None);
+        assert_eq!(walls.applied().count(), 0, "no flux has used them yet");
+        // Cell 2 was overwritten after the boundary step, by the smallest possible change.
+        walls.apply(&[ConsVar::ZERO, ghost, changed]);
+        assert_eq!(walls.applied().collect::<Vec<_>>(), [((0, 1), 300.0)]);
+        walls.clear();
+        walls.insert(0, 1, ghost, 300.0);
+        assert_eq!(walls.applied().count(), 0, "a new boundary step starts again");
+    }
 
     #[test]
     fn cons_var_arithmetic() {

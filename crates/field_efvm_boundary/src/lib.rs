@@ -886,7 +886,7 @@ pub fn boundary_system<M: FvMesh>(
             let (ghost, temperature) = bc.ghost_and_wall_temperature(&interior, side, eos, ctx.as_ref());
             state.u[f.other] = ghost;
             if let (Some(field), Some(t)) = (walls.as_deref_mut(), temperature) {
-                field.insert(f.owner, f.other, t);
+                field.insert(f.owner, f.other, ghost, t);
             }
         }
     });
@@ -942,10 +942,12 @@ mod tests {
         // A face that becomes outflow must lose its previous wall temperature.
         {
             let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+            let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+            let st = reg.expect::<CfdState>("CfdState");
             let walls = app.get_resource_ref::<WallFaceTemperatures>().unwrap();
             mesh.for_each_face(&mut |f| {
                 if f.patch == Some(BoundarySide::XLo as u32) {
-                    assert_eq!(walls.get(f.owner, f.other), Some(300.0));
+                    assert_eq!(walls.get(f.owner, f.other, &st.u[f.other]), Some(300.0));
                 }
             });
         }
@@ -976,7 +978,7 @@ mod tests {
                 }
                 _ => (None, interior),
             };
-            assert_eq!(walls.get(f.owner, f.other), expected);
+            assert_eq!(walls.get(f.owner, f.other, &st.u[f.other]), expected);
             if f.patch.is_some() {
                 let bits = |u: ConsVar| [u.rho, u.rho_u, u.rho_v, u.rho_w, u.rho_e].map(f64::to_bits);
                 assert_eq!(bits(st.u[f.other]), bits(ghost));

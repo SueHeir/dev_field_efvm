@@ -19,12 +19,13 @@ use std::env;
 use std::time::Instant;
 
 use field_efvm_boundary::{BoundaryRegistry, IsothermalWall, Periodic, SlipWall, StructuredBoundaryPlugin};
+use field_efvm_diag::wall_flux::WallFluxCache;
 use field_efvm_eos::{Eos, IdealGas, Prandtl, SutherlandParams, TransportModel};
 use field_efvm_solver::{
-    viscous_face_flux, CfdStatePlugin, FastFluxPlugin, IdealGasPlugin, IntegratorPlugin,
+    CfdStatePlugin, FastFluxPlugin, IdealGasPlugin, IntegratorPlugin,
     SolverConfig, SolverPlugin, SolverState, ViscousScratch,
 };
-use field_efvm_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, PrimVar, WallFaceTemperatures};
 use field_efvm_steady::{
     steady_reached, ResidualMonitorConfig, ResidualMonitorPlugin, SteadyCriterion,
     SteadyStopPlugin,
@@ -284,32 +285,22 @@ fn run_to_steady(app: &mut App, max_secs: f64, t0: Instant) -> &'static str {
     }
 }
 
-/// Extract wall shear stress and heat flux at both walls using the solver's own
-/// SoA `ViscousScratch` + `viscous_face_flux`.
+/// Wall shear stress and heat flux at both walls as the solver applies them, and the
+/// solver's `ViscousScratch` for the profiles.
 fn extract_wall_fluxes(
     mesh: &UniformMesh,
     state: &CfdState,
     gas: &IdealGas,
     model: TransportModel,
+    walls: Option<&WallFaceTemperatures>,
 ) -> (f64, f64, f64, f64, ViscousScratch) {
     let mut scratch = ViscousScratch::default();
     scratch.populate(mesh, &state.u, None, gas, model);
-    let [_ni, nj, _nk] = mesh.dims();
-    let ng = mesh.n_ghost();
-    let i_mid = 0usize;
-    let k_mid = 0usize;
+    let cache = WallFluxCache::with_transport(mesh, &state.u, None, gas, model, walls);
+    let lo = cache.boundary_face(mesh, BoundarySide::YLo, 0, 0).flux;
+    let hi = cache.boundary_face(mesh, BoundarySide::YHi, 0, 0).flux;
 
-    let c_lo_ghost = mesh.idx_raw(i_mid + ng, ng - 1, k_mid + ng);
-    let c_lo_fluid = mesh.idx_raw(i_mid + ng, ng, k_mid + ng);
-    let h_lo = scratch.coord[1][ng] - scratch.coord[1][ng - 1];
-    let f_lo = viscous_face_flux(1, &scratch.cell_state(c_lo_ghost), &scratch.cell_state(c_lo_fluid), h_lo);
-
-    let c_hi_fluid = mesh.idx_raw(i_mid + ng, ng + nj - 1, k_mid + ng);
-    let c_hi_ghost = mesh.idx_raw(i_mid + ng, ng + nj, k_mid + ng);
-    let h_hi = scratch.coord[1][ng + nj] - scratch.coord[1][ng + nj - 1];
-    let f_hi = viscous_face_flux(1, &scratch.cell_state(c_hi_fluid), &scratch.cell_state(c_hi_ghost), h_hi);
-
-    (f_lo.stress[0], f_hi.stress[0], f_lo.heat, f_hi.heat, scratch)
+    (lo.stress[0], hi.stress[0], lo.heat, hi.heat, scratch)
 }
 
 // ── Case runners ─────────────────────────────────────────────────────────────
@@ -329,7 +320,9 @@ fn run_suth_conduction(ny: usize, max_secs: f64, out_path: &str) {
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
 
-    let (_tau_lo, _tau_hi, q_lo, q_hi, scratch) = extract_wall_fluxes(&mesh, &state, &gas, model);
+    let walls = app.get_resource_ref::<WallFaceTemperatures>();
+    let (_tau_lo, _tau_hi, q_lo, q_hi, scratch) =
+        extract_wall_fluxes(&mesh, &state, &gas, model, walls.as_deref());
 
     let mut ys = Vec::with_capacity(ny);
     let mut ts = Vec::with_capacity(ny);
@@ -423,7 +416,9 @@ fn run_couette_case(
     let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
     let state = reg.expect::<CfdState>("CfdState");
 
-    let (tau_lo, tau_hi, q_lo, q_hi, scratch) = extract_wall_fluxes(&mesh, &state, &gas, model_run);
+    let walls = app.get_resource_ref::<WallFaceTemperatures>();
+    let (tau_lo, tau_hi, q_lo, q_hi, scratch) =
+        extract_wall_fluxes(&mesh, &state, &gas, model_run, walls.as_deref());
 
     let mut ys = Vec::with_capacity(ny);
     let mut us = Vec::with_capacity(ny);

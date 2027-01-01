@@ -901,9 +901,18 @@ pub fn viscous_neighbour_thermal_at_stretched(
     s
 }
 
-/// Set the thermal part of a physical wall neighbour without altering the stored ghost.
+/// Replace the thermal part of `neighbour`, the ghost behind a physical wall, by the values
+/// that belong to the wall temperature `t_wall`.
+///
+/// `t_cell` is the temperature of the first cell, `width` its thickness, `h` the distance
+/// between the two cell centres and `transport` the pair `(mu, kappa)` at the wall. The
+/// two-point gradient over `h` then equals `(t_cell - t_wall) / (width / 2)`. The stored
+/// ghost is not used, because its temperature is limited to stay positive.
+///
+/// [`viscous_system`] and `field_efvm_diag::wall_flux` both call this function, so that the
+/// reported wall flux is the applied one.
 #[inline]
-fn apply_wall_temperature(
+pub fn apply_wall_temperature(
     neighbour: &mut ViscousCellState,
     t_cell: f64,
     t_wall: f64,
@@ -1308,7 +1317,7 @@ fn accumulate_viscous_turb<M: StructuredMesh, E: Eos + ?Sized>(
                             s_lo.kappa = kappa_w;
                         }
                     } else if interior[axis] == 0 {
-                        if let Some(tw) = walls.and_then(|w| w.get(c, c_lo)) {
+                        if let Some(tw) = walls.and_then(|w| w.get(c, c_lo, &state.u[c_lo])) {
                             let pair = physical_transport(c_lo, tw);
                             apply_wall_temperature(&mut s_lo, sc.t, tw, h_lo, w_axis, pair);
                         }
@@ -1319,7 +1328,7 @@ fn accumulate_viscous_turb<M: StructuredMesh, E: Eos + ?Sized>(
                             s_hi.kappa = kappa_w;
                         }
                     } else if interior[axis] + 1 == [ni, nj, nk][axis] {
-                        if let Some(tw) = walls.and_then(|w| w.get(c, c_hi)) {
+                        if let Some(tw) = walls.and_then(|w| w.get(c, c_hi, &state.u[c_hi])) {
                             let pair = physical_transport(c_hi, tw);
                             apply_wall_temperature(&mut s_hi, sc.t, tw, h_hi, w_axis, pair);
                         }
@@ -1443,7 +1452,7 @@ pub fn viscous_system<M: StructuredMesh>(
     prandtl: Option<Res<Prandtl>>,
     transport: Option<Res<TransportModel>>,
     solid_thermal: Option<Res<SolidWallThermal>>,
-    walls: Option<Res<WallFaceTemperatures>>,
+    mut walls: Option<ResMut<WallFaceTemperatures>>,
     scratch: Option<ResMut<ViscousScratch>>,
     turb_transport: Option<Res<TurbulentTransport>>,
 ) {
@@ -1459,6 +1468,9 @@ pub fn viscous_system<M: StructuredMesh>(
     let mask = reg.get::<SolidMask>(); // None when no IBM is registered
     let eddy = reg.get::<EddyViscosity>(); // None when no RANS model is registered
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
+    if let Some(walls) = walls.as_deref_mut() {
+        walls.apply(&state.u);
+    }
     let mut local = ViscousScratch::default();
     let mut registered = scratch;
     let sc: &mut ViscousScratch = registered.as_deref_mut().unwrap_or(&mut local);

@@ -68,10 +68,12 @@ fn check_strip(single: bool) {
     }
     app.run();
     let mesh = app.get_resource_ref::<ForestMesh>().unwrap();
+    let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
+    let state = reg.expect::<CfdState>("CfdState");
     let walls = app.get_resource_ref::<WallFaceTemperatures>().unwrap();
     let mut seams = 0;
     mesh.for_each_face(&mut |f| {
-        let t = walls.get(f.owner, f.other);
+        let t = walls.get(f.owner, f.other, &state.u[f.other]);
         match f.patch.map(|p| BoundarySide::from_index(p).unwrap()) {
             Some(BoundarySide::XLo) => assert_eq!(t, Some(300.0)),
             Some(BoundarySide::XHi) => assert!(t.unwrap() > 0.0),
