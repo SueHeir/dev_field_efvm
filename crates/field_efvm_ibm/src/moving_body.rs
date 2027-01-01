@@ -56,7 +56,8 @@ use crate::moving_nozzle::{MovingNozzle, MovingNozzleCells, MovingNozzles, Nozzl
 use crate::force_sum::{at_domain_edge, Span};
 use crate::seam_fill::SeamFill;
 use crate::{
-    exchange_wall_temperature, fill_seam_ghosts, refuse_unreachable_samples, sample_trilinear,
+    exchange_wall_temperature, fill_seam_ghosts, mark_solid, refuse_unreachable_samples,
+    sample_trilinear,
     update_marker_force, wall_force_system, wrapped_axes, IbmGhostCells, IbmGhostInfo, IbmMarker, IbmMarkers, MarkerForce,
     SealedBodyWalls, SolidWallVelocity, TractionSample, WallForce,
 };
@@ -80,7 +81,7 @@ use field_core::{
 };
 use grass_app::prelude::*;
 use grass_mpi::{CommBackend, CommResource};
-use grass_scheduler::{Local, Res, ResMut};
+use grass_scheduler::{Local, Res, ResMut, ScheduleSet};
 use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -1352,7 +1353,32 @@ fn read_gas(
     );
 }
 
-/// `PostSetup` (one-shot, phase 1): advance bodies to `t = 0`, initialize
+/// The setup set after [`ScheduleSetupSet::PostSetup`]. An initial condition is written in
+/// `PostSetup` and would overwrite the cells in the bodies if its plugin came later.
+#[derive(Clone, Copy, Debug)]
+struct AfterInitialState;
+
+impl ScheduleSet for AfterInitialState {
+    fn to_index(&self) -> u32 {
+        ScheduleSetupSet::PostSetup.to_index() + 1
+    }
+    fn name(&self) -> &'static str {
+        "AfterInitialState"
+    }
+}
+
+/// `PostSetup`: marks the cells in the bodies at `t = 0`, for initial conditions that ask.
+fn mark_moving_bodies<M: StructuredMesh>(
+    mesh: Res<M>,
+    reg: Res<FieldRegistry>,
+    comm: Res<CommResource>,
+    mut bodies: ResMut<MovingBodies>,
+) {
+    bodies.0.iter_mut().for_each(|b| b.update(0.0));
+    mark_solid(&*mesh, &reg, &comm, false, |x| bodies.0.iter().any(|b| b.signed_distance(x) < 0.0));
+}
+
+/// [`AfterInitialState`] (one-shot, phase 1): advance bodies to `t = 0`, initialize
 /// `SolidMask`, and halo-exchange the initial mask and state across ranks.
 fn init_moving_mask_system<M: StructuredMesh>(
     mesh: Res<M>,
@@ -1389,7 +1415,7 @@ fn init_moving_mask_system<M: StructuredMesh>(
     mstate.initialized = true;
 }
 
-/// `PostSetup` (one-shot, phase 2): build initial ghosts and nozzle-cell lists,
+/// [`AfterInitialState`] (one-shot, phase 2): build initial ghosts and nozzle-cell lists,
 /// and record `IbmBudget::initial_fluid`.
 #[allow(clippy::too_many_arguments)]
 fn init_moving_ghosts_budget_system<M: StructuredMesh>(
@@ -1422,7 +1448,7 @@ fn init_moving_ghosts_budget_system<M: StructuredMesh>(
     budget.current_fluid = q0;
 }
 
-/// Rebuild analytic surface markers for all moving bodies (called in `PostSetup`
+/// Rebuild analytic surface markers for all moving bodies (called in [`AfterInitialState`]
 /// and on `RkStage::First` in `PreFlux`).
 fn rebuild_moving_markers_system<M: StructuredMesh>(
     mesh: Res<M>,
@@ -1472,7 +1498,7 @@ fn rebuild_moving_markers_system<M: StructuredMesh>(
     }
 }
 
-/// `Setup`: once per full step (`RkStage::First`, `step > 0`), advance rigid-body
+/// `PreHalo`, after the time step: once per full step (`RkStage::First`, `step > 0`), advance rigid-body
 /// poses to `sstate.time`, update `SolidMask` on owned cells, and record freshly
 /// covered / freshly cleared transitions. Fresh-cell reconstruction runs in
 /// `PreFlux` after `Halo` + `Boundary` so cross-rank neighbors are up to date.
@@ -1543,7 +1569,7 @@ fn advance_moving_bodies_setup<M: StructuredMesh>(
     }
 }
 
-/// `Setup`: gives every halo cell its owner's solid flag, after the bodies have moved.
+/// `PreHalo`: gives every halo cell its owner's solid flag, after the bodies have moved.
 fn fill_seam_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -1711,7 +1737,7 @@ fn rebuild_moving_ghosts_system<M: StructuredMesh>(
     );
 }
 
-/// `PreFlux` (phase 2a) / `PostSetup`: write mirrored wall states every substage.
+/// `PreFlux` (phase 2a) / [`AfterInitialState`]: write mirrored wall states every substage.
 #[allow(clippy::too_many_arguments)]
 fn apply_moving_wall_ghosts_system<M: StructuredMesh>(
     mesh: Res<M>,
@@ -1741,7 +1767,7 @@ fn apply_moving_wall_ghosts_system<M: StructuredMesh>(
     );
 }
 
-/// `PreFlux` (phase 2b) / `PostSetup`: write moving-nozzle exit states every
+/// `PreFlux` (phase 2b) / [`AfterInitialState`]: write moving-nozzle exit states every
 /// substage, then run `halo_exchange_forward_all` for exact MPI invariance.
 #[allow(clippy::too_many_arguments)]
 fn apply_moving_nozzles_and_halo_system<M: StructuredMesh>(
@@ -2425,27 +2451,28 @@ impl<M: StructuredMesh + 'static> Plugin for MovingBodyIbmPlugin<M> {
         });
 
         app.add_setup_system(read_gas, ScheduleSetupSet::PostSetup);
-        app.add_setup_system(init_moving_mask_system::<M>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(mark_moving_bodies::<M>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(init_moving_mask_system::<M>, AfterInitialState);
         app.add_setup_system(
             init_moving_ghosts_budget_system::<M>,
-            ScheduleSetupSet::PostSetup,
+            AfterInitialState,
         );
-        app.add_setup_system(refuse_unreachable_samples::<M>, ScheduleSetupSet::PostSetup);
+        app.add_setup_system(refuse_unreachable_samples::<M>, AfterInitialState);
         app.add_setup_system(
             apply_moving_wall_ghosts_system::<M>,
-            ScheduleSetupSet::PostSetup,
+            AfterInitialState,
         );
         app.add_setup_system(
             apply_moving_nozzles_and_halo_system::<M>,
-            ScheduleSetupSet::PostSetup,
+            AfterInitialState,
         );
         app.add_setup_system(
             rebuild_moving_markers_system::<M>,
-            ScheduleSetupSet::PostSetup,
+            AfterInitialState,
         );
         app.add_update_system(read_gas, MeshScheduleSet::Setup);
-        app.add_update_system(advance_moving_bodies_setup::<M>, MeshScheduleSet::Setup);
-        app.add_update_system(fill_seam_mask::<M>, MeshScheduleSet::Setup);
+        app.add_update_system(advance_moving_bodies_setup::<M>, MeshScheduleSet::PreHalo);
+        app.add_update_system(fill_seam_mask::<M>, MeshScheduleSet::PreHalo);
         // Once for the fresh-cell reconstruction, and again so that the mirror samples
         // the reconstructed cells of the neighbouring ranks.
         app.add_update_system(fill_seam_ghosts::<M>, MeshScheduleSet::PreFlux);

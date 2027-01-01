@@ -246,6 +246,7 @@ dependencies = [
  "field_efvm_riemann",
  "field_efvm_solver",
  "field_efvm_state",
+ "field_efvm_steady",
  "field_geom",
  "grass_app",
  "grass_io",

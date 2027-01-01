@@ -230,8 +230,8 @@ impl<M: StructuredMesh> Plugin for MeshIbmPlugin<M> {
         app.add_setup_system(mark_meshes::<M>, ScheduleSetupSet::PostSetup);
         app.add_setup_system(compute_mesh_ghosts::<M>, ScheduleSetupSet::PostSetup);
         app.add_setup_system(refuse_unreachable_samples::<M>, ScheduleSetupSet::PostSetup);
-        app.add_update_system(refresh_mesh_mask::<M>, MeshScheduleSet::Setup);
-        app.add_update_system(compute_mesh_ghosts::<M>, MeshScheduleSet::Setup);
+        app.add_update_system(refresh_mesh_mask::<M>, MeshScheduleSet::PreHalo);
+        app.add_update_system(compute_mesh_ghosts::<M>, MeshScheduleSet::PreHalo);
     }
     fn provides(&self) -> Vec<&str> {
         vec!["mesh_ibm"]

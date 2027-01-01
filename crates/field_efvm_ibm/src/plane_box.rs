@@ -262,7 +262,7 @@ fn mark_planes<M: StructuredMesh>(
     mark_solid(&*mesh, &reg, &comm, false, |x| inside_any(&planes.0, x));
 }
 
-/// `Setup`: [`refresh_mask`] for owned cells only. Physical-boundary ghosts stay
+/// `PreHalo`: [`refresh_mask`] for owned cells only. Physical-boundary ghosts stay
 /// fluid, so on a one-cell-thick mesh every solid cell is a ghost cell.
 fn refresh_plane_mask<M: StructuredMesh>(
     mesh: Res<M>,
@@ -293,7 +293,7 @@ fn mark_boxes<M: StructuredMesh>(
     mark_solid(&*mesh, &reg, &comm, false, |x| inside_any(&boxes.0, x));
 }
 
-/// `Setup`: [`refresh_mask`] for owned cells only. Physical-boundary ghosts stay
+/// `PreHalo`: [`refresh_mask`] for owned cells only. Physical-boundary ghosts stay
 /// fluid, so on a one-cell-thick mesh every solid cell is a ghost cell.
 fn refresh_box_mask<M: StructuredMesh>(
     mesh: Res<M>,
@@ -362,8 +362,8 @@ impl<M: StructuredMesh> Plugin for PlaneIbmPlugin<M> {
         app.add_setup_system(mark_planes::<M>, ScheduleSetupSet::PostSetup);
         app.add_setup_system(compute_plane_ghosts::<M>, ScheduleSetupSet::PostSetup);
         app.add_setup_system(refuse_unreachable_samples::<M>, ScheduleSetupSet::PostSetup);
-        app.add_update_system(refresh_plane_mask::<M>, MeshScheduleSet::Setup);
-        app.add_update_system(compute_plane_ghosts::<M>, MeshScheduleSet::Setup);
+        app.add_update_system(refresh_plane_mask::<M>, MeshScheduleSet::PreHalo);
+        app.add_update_system(compute_plane_ghosts::<M>, MeshScheduleSet::PreHalo);
     }
     fn provides(&self) -> Vec<&str> {
         vec!["plane_ibm"]
@@ -414,8 +414,8 @@ impl<M: StructuredMesh> Plugin for BoxIbmPlugin<M> {
         app.add_setup_system(mark_boxes::<M>, ScheduleSetupSet::PostSetup);
         app.add_setup_system(compute_box_ghosts::<M>, ScheduleSetupSet::PostSetup);
         app.add_setup_system(refuse_unreachable_samples::<M>, ScheduleSetupSet::PostSetup);
-        app.add_update_system(refresh_box_mask::<M>, MeshScheduleSet::Setup);
-        app.add_update_system(compute_box_ghosts::<M>, MeshScheduleSet::Setup);
+        app.add_update_system(refresh_box_mask::<M>, MeshScheduleSet::PreHalo);
+        app.add_update_system(compute_box_ghosts::<M>, MeshScheduleSet::PreHalo);
     }
     fn provides(&self) -> Vec<&str> {
         vec!["box_ibm"]

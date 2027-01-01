@@ -415,8 +415,11 @@ pub(crate) struct MaskMemory {
     fill: SeamFill,
 }
 
-/// `Setup`: updates the mask and gives each cell that flips the stagnant or ambient
+/// `PreHalo`: updates the mask and gives each cell that flips the stagnant or ambient
 /// state. The first call gives every solid cell the stagnant state.
+///
+/// Not in `Setup`: the time step computed there needs the mask that the state belongs to, and
+/// would depend on the order of the plugins.
 ///
 /// Ends with the owners' flags in the halo cells, because the ghost-cell systems
 /// that follow treat a solid cell with a fluid neighbour as a wall cell.
@@ -456,7 +459,7 @@ fn mark_cylinders<M: StructuredMesh>(
     mark_solid(&*mesh, &reg, &comm, true, |x| cyls.0.iter().any(|cy| cy.signed_distance(x) < 0.0));
 }
 
-/// `Setup`: [`refresh_mask`] for the cylinders.
+/// `PreHalo`: [`refresh_mask`] for the cylinders.
 ///
 /// Sweeps the whole padded box (including physical-boundary ghost bands such
 /// as the `±z` slabs of a 2-D `nk == 1` mesh or an outflow plane intersecting a
@@ -475,7 +478,7 @@ fn refresh_cylinder_mask<M: StructuredMesh>(
     });
 }
 
-/// `Setup`: (re)build the ghost-cell list — solid cells with ≥1 fluid neighbor,
+/// `PreHalo`: (re)build the ghost-cell list — solid cells with ≥1 fluid neighbor,
 /// with the image point reflected across the nearest cylinder surface.
 fn compute_cylinder_ghosts<M: StructuredMesh>(
     mesh: Res<M>,
@@ -1020,7 +1023,7 @@ pub fn compute_marker_loadings_per_body<M: StructuredMesh>(
     out
 }
 
-/// `Setup`: place markers uniformly around each cylinder (`n_theta × n_z`) over the
+/// `PreHalo`: place markers uniformly around each cylinder (`n_theta × n_z`) over the
 /// whole mesh, with analytic per-marker area `2π r L_z / (n_theta n_z)`.
 fn compute_cylinder_markers<M: StructuredMesh>(
     mesh: Res<M>,
@@ -1569,9 +1572,9 @@ impl Plugin for CylinderIbmPlugin {
             refuse_unreachable_samples::<UniformMesh>,
             ScheduleSetupSet::PostSetup,
         );
-        app.add_update_system(refresh_cylinder_mask::<UniformMesh>, MeshScheduleSet::Setup);
-        app.add_update_system(compute_cylinder_ghosts::<UniformMesh>, MeshScheduleSet::Setup);
-        app.add_update_system(compute_cylinder_markers::<UniformMesh>, MeshScheduleSet::Setup);
+        app.add_update_system(refresh_cylinder_mask::<UniformMesh>, MeshScheduleSet::PreHalo);
+        app.add_update_system(compute_cylinder_ghosts::<UniformMesh>, MeshScheduleSet::PreHalo);
+        app.add_update_system(compute_cylinder_markers::<UniformMesh>, MeshScheduleSet::PreHalo);
     }
     fn provides(&self) -> Vec<&str> {
         vec!["cylinder_ibm"]
