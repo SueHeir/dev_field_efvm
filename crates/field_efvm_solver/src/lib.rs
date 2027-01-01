@@ -15,8 +15,8 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use field_efvm_eos::{
-    thermal_conductivity_cp, Eos, EosResource, EquilibriumAir, IdealGas, Prandtl,
-    ThermallyPerfectGas, TransportModel, Viscosity,
+    gas_difference, thermal_conductivity_cp, Eos, EosResource, EquilibriumAir, IdealGas,
+    Prandtl, ThermallyPerfectGas, TransportModel, Viscosity,
 };
 use field_efvm_riemann::{FluxScheme, RiemannFlux};
 use field_efvm_state::{
@@ -29,7 +29,7 @@ use field_core::{
 };
 use grass_app::prelude::*;
 use grass_mpi::CommResource;
-use grass_scheduler::{Res, ResMut};
+use grass_scheduler::{Local, Res, ResMut};
 
 mod integrate;
 pub use integrate::{
@@ -1426,6 +1426,44 @@ pub fn viscous_cell_states_pr_turb<M: StructuredMesh, E: Eos + ?Sized>(
     cells
 }
 
+/// `Setup`: refuse a run whose [`IdealGas`] resource is another gas than its [`EosResource`].
+///
+/// The inviscid flux, the boundary conditions and the time step use the [`EosResource`]. The
+/// viscous operators and the turbulence model use an [`IdealGas`] resource where there is one,
+/// for temperature and specific heat. With two different gases they would conduct heat at
+/// another temperature than the one that the flow has.
+///
+/// [`SolverPlugin`], [`CfdCorePlugin`] and the axisymmetric solver plugin register this
+/// system first. It compares whenever one of the two resources was replaced, also during a
+/// run. An app that registers the solver systems by hand can add it in the same way.
+///
+/// # Panics
+/// On every rank that has two different gases, before the flow is advanced.
+pub fn refuse_two_gases(
+    gas: Option<Res<IdealGas>>,
+    eos: Res<EosResource>,
+    // The pair found equal. It keeps the equation of state alive, so that a new one cannot
+    // have the same address.
+    mut same: Local<Option<(IdealGas, Arc<dyn Eos>)>>,
+) {
+    let Some(gas) = gas.as_deref() else { return };
+    let known = same.as_ref().is_some_and(|(g, e)| {
+        (g.gamma, g.r_gas) == (gas.gamma, gas.r_gas) && Arc::ptr_eq(e, &eos.0)
+    });
+    if known {
+        return;
+    }
+    if let Some(difference) = gas_difference(gas, &*eos.0) {
+        panic!(
+            "this run has two different gases: {difference}. The viscous operators would use \
+             the IdealGas resource and the other operators the EosResource. Add only one gas \
+             plugin; for an ideal gas of your own, replace both resources with the same gas: \
+             add_resource(gas) and add_resource(EosResource(Arc::new(gas)))"
+        );
+    }
+    *same = Some((*gas, eos.0.clone()));
+}
+
 // Keep the concrete fast path without exceeding the scheduler's ten-parameter limit.
 fn viscous_gas_system(gas: Option<Res<IdealGas>>, mut scratch: ResMut<ViscousScratch>) {
     scratch.ideal_gas = gas.as_deref().copied();
@@ -2418,6 +2456,7 @@ impl<M: StructuredMesh> SolverPlugin<M> {
 impl<M: StructuredMesh> Plugin for SolverPlugin<M> {
     fn build(&self, app: &mut App) {
         app.add_resource(self.config);
+        app.add_update_system(refuse_two_gases, MeshScheduleSet::Setup);
         app.add_update_system(cfl_system::<M>, MeshScheduleSet::Setup);
         app.add_update_system(halo_system::<M>, MeshScheduleSet::Halo);
         app.add_update_system(zero_rhs_system::<M>, MeshScheduleSet::PreFlux);
@@ -2474,6 +2513,7 @@ impl<M: FvMesh> Plugin for CfdCorePlugin<M> {
         // Size fields to the mesh, then fill the IC, then the per-step systems.
         app.add_setup_system(field_core::resize_fields::<M>, ScheduleSetupSet::Setup);
         app.add_setup_system(init_state_system::<M>, ScheduleSetupSet::PostSetup);
+        app.add_update_system(refuse_two_gases, MeshScheduleSet::Setup);
         app.add_update_system(cfl_generic_system::<M>, MeshScheduleSet::Setup);
         app.add_update_system(halo_system::<M>, MeshScheduleSet::Halo);
         app.add_update_system(zero_rhs_system::<M>, MeshScheduleSet::PreFlux);

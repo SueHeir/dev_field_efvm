@@ -204,6 +204,40 @@ impl Eos for IdealGas {
     }
 }
 
+/// The first property in which `eos` is another gas than `gas`, as a text with both values,
+/// or `None` if they are the same gas.
+///
+/// An equation of state behind `dyn Eos` has no identity to compare, so this compares what
+/// it gives: the gas constant, and temperature, pressure, specific heat, sound speed and
+/// total energy for moving gas at 300, 1000 and 3000 K and two densities. Two objects are the
+/// same gas if all of them agree to `1e-9`, whatever their type. A gas that behaves
+/// differently only outside these temperatures is not found.
+pub fn gas_difference(gas: &IdealGas, eos: &dyn Eos) -> Option<String> {
+    let differ = |name: &str, ideal: f64, other: f64| {
+        // Written so that a value that is not a number counts as a difference.
+        let same = (ideal - other).abs() <= 1e-9 * ideal.abs();
+        (!same).then(|| format!("{name} is {ideal} for the ideal gas and {other} for the other"))
+    };
+    differ("the gas constant", gas.r_gas, eos.r_gas()).or_else(|| {
+        [300.0, 1000.0, 3000.0].into_iter().find_map(|t| {
+            [1e-3, 1.0].into_iter().find_map(|rho| {
+                let v = 0.5 * (gas.r_gas * t).sqrt();
+                let p = PrimVar::new(rho, v, -v, 0.5 * v, rho * gas.r_gas * t, t);
+                let u = gas.prim_to_cons(&p);
+                let q = eos.cons_to_prim(&u);
+                let at = |name: &str| format!("the {name} at {t} K and {rho} kg/m^3");
+                differ(&at("temperature"), p.t, q.t)
+                    .or_else(|| differ(&at("pressure"), p.p, q.p))
+                    .or_else(|| differ(&at("pressure"), p.p, eos.pressure(&u)))
+                    .or_else(|| differ(&at("specific heat"), gas.cp(t), eos.cp(t)))
+                    .or_else(|| differ(&at("specific heat"), gas.cp_state(&u), eos.cp_state(&u)))
+                    .or_else(|| differ(&at("sound speed"), gas.sound_speed(&u), eos.sound_speed(&u)))
+                    .or_else(|| differ(&at("total energy"), u.rho_e, eos.prim_to_cons(&p).rho_e))
+            })
+        })
+    })
+}
+
 /// Sutherland's law for dynamic viscosity of air.
 ///
 /// `mu(T) = mu_ref * (T / T_ref)^(3/2) * (T_ref + S) / (T + S)`,
@@ -500,6 +534,34 @@ pub fn solve_radiative_equilibrium_temperature(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gas_difference_sees_every_other_gas_and_no_rounding() {
+        let air = IdealGas::air();
+        assert_eq!(gas_difference(&air, &air), None);
+        // Equal up to rounding, as from another way to write the constants.
+        let rounded = IdealGas { gamma: 1.4 * (1.0 + 4e-16), r_gas: 287.058 * (1.0 - 4e-16) };
+        assert_eq!(gas_difference(&air, &rounded), None);
+        let unit = IdealGas { gamma: 1.4, r_gas: 1.0 };
+        assert_eq!(gas_difference(&unit, &unit), None);
+        for (name, other) in [
+            ("constant", &IdealGas { r_gas: 287.06, ..air } as &dyn Eos),
+            ("temperature", &IdealGas { gamma: 1.4001, ..air }),
+            ("constant", &ThermallyPerfectGas::air()),
+            ("constant", &EquilibriumAir::air()),
+            ("constant", &IdealGas { r_gas: f64::NAN, ..air }),
+            ("temperature", &IdealGas { gamma: f64::NAN, ..air }),
+        ] {
+            let text = gas_difference(&air, other).expect(name);
+            println!("{text}");
+            assert!(text.contains(name), "{text}");
+        }
+        // The gas constant of the fitted air is not what gives the other two away.
+        let same_constant = IdealGas { gamma: 1.4, r_gas: ThermallyPerfectGas::air().r_gas() };
+        assert!(gas_difference(&same_constant, &ThermallyPerfectGas::air()).is_some());
+        let same_constant = IdealGas { gamma: 1.4, r_gas: EquilibriumAir::air().r_gas() };
+        assert!(gas_difference(&same_constant, &EquilibriumAir::air()).is_some());
+    }
 
     #[test]
     fn cons_prim_roundtrip() {

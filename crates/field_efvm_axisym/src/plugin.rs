@@ -3,7 +3,7 @@
 
 use field_efvm_riemann::{Hllc, RiemannFlux, Rusanov};
 use field_efvm_solver::{
-    add_muscl_systems, flux_system, halo_system, update_system, zero_rhs_system, ReconstructionConfig,
+    refuse_two_gases, add_muscl_systems, flux_system, halo_system, update_system, zero_rhs_system, ReconstructionConfig,
     RiemannFluxResource, SlopeLimiter, SolverConfig,
 };
 use field_efvm_state::{CfdState, ConsVar};
@@ -118,6 +118,7 @@ impl<M: AxisymmetricMetrics> Plugin for AxisymmetricSolverPlugin<M> {
     fn build(&self, app: &mut App) {
         app.add_resource(self.config);
         app.add_resource(HoopSourceEnabled(self.hoop));
+        app.add_update_system(refuse_two_gases, MeshScheduleSet::Setup);
         app.add_update_system(cfl_axisym_system::<M>, MeshScheduleSet::Setup);
         app.add_update_system(halo_system::<M>, MeshScheduleSet::Halo);
         app.add_update_system(zero_rhs_system::<M>, MeshScheduleSet::PreFlux);
