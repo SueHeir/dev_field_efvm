@@ -33,6 +33,7 @@ mpi_backend = [
 # examples are all resolved-IBM / rigid-body CFD cases.
 [dev-dependencies]
 field_efvm_axisym.workspace = true
+field_efvm_steady.workspace = true
 cfd_test_harness.workspace = true
 grass_io.workspace = true
 serde.workspace = true

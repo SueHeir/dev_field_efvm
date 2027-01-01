@@ -12,7 +12,7 @@
 //!
 //! Everything here is geometry-only physics over the FIELD mesh — the sphere is
 //! *immersed* (`signed_distance`), never a cell owner. Bodies may **move**: each
-//! `Setup` phase the mask, ghost list, and markers are rebuilt from the current
+//! `PreHalo` phase the mask, ghost list, and markers are rebuilt from the current
 //! [`SphereBodies`] state (position + velocity), and the ghost/marker
 //! `wall_velocity` carries the rigid-body surface velocity `u + ω×r` so the
 //! no-slip mirror and the viscous traction see the moving wall. A fixed sphere is
@@ -76,7 +76,7 @@ impl SphereBody {
 }
 
 /// All immersed spheres in the domain. Mutated in place by the FSI driver (the
-/// example) between steps; the `Setup` systems below re-read it every step so a
+/// example) between steps; the `PreHalo` systems below re-read it every step so a
 /// moving body's mask/ghosts/markers follow.
 #[derive(Clone, Default, Debug)]
 pub struct SphereBodies(pub Vec<SphereBody>);
@@ -90,7 +90,7 @@ fn mark_spheres<M: StructuredMesh>(
     mark_solid(&*mesh, &reg, &comm, false, |x| bodies.0.iter().any(|b| b.signed_distance(x) < 0.0));
 }
 
-/// `Setup`: [`refresh_mask`] for the spheres, which may have moved since the last step.
+/// `PreHalo`: [`refresh_mask`] for the spheres, which may have moved since the last step.
 fn refresh_sphere_mask<M: StructuredMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -104,7 +104,7 @@ fn refresh_sphere_mask<M: StructuredMesh>(
     });
 }
 
-/// `Setup`: (re)build the ghost-cell list — solid cells with ≥1 fluid neighbor,
+/// `PreHalo`: (re)build the ghost-cell list — solid cells with ≥1 fluid neighbor,
 /// image point reflected across the nearest sphere surface, `wall_velocity` set to
 /// that body's rigid surface velocity at the cell center.
 fn compute_sphere_ghosts<M: StructuredMesh>(
@@ -184,7 +184,7 @@ fn compute_sphere_ghosts<M: StructuredMesh>(
     }
 }
 
-/// `Setup`: place `n_markers` equal-area markers on each sphere via the spherical
+/// `PreHalo`: place `n_markers` equal-area markers on each sphere via the spherical
 /// Fibonacci lattice (analytic per-marker area `4πR²/N`, radial normal), tagged
 /// with the body's rigid surface velocity so the moving-wall viscous traction sees
 /// the correct slip.
@@ -281,9 +281,9 @@ impl Plugin for SphereIbmPlugin {
             refuse_unreachable_samples::<UniformMesh>,
             ScheduleSetupSet::PostSetup,
         );
-        app.add_update_system(refresh_sphere_mask::<UniformMesh>, MeshScheduleSet::Setup);
-        app.add_update_system(compute_sphere_ghosts::<UniformMesh>, MeshScheduleSet::Setup);
-        app.add_update_system(compute_sphere_markers::<UniformMesh>, MeshScheduleSet::Setup);
+        app.add_update_system(refresh_sphere_mask::<UniformMesh>, MeshScheduleSet::PreHalo);
+        app.add_update_system(compute_sphere_ghosts::<UniformMesh>, MeshScheduleSet::PreHalo);
+        app.add_update_system(compute_sphere_markers::<UniformMesh>, MeshScheduleSet::PreHalo);
     }
     fn provides(&self) -> Vec<&str> {
         vec!["sphere_ibm"]

@@ -139,9 +139,9 @@ struct DktTrace {
     started: bool,
 }
 
-// ─── Moving-disc IBM geometry (example-local Setup systems) ───────────────────
+// ─── Moving-disc IBM geometry (example-local PreHalo systems) ──────────────────
 
-/// `Setup`: mark cells inside any disc solid (flip back the ones the moving discs
+/// `PreHalo`: mark cells inside any disc solid (flip back the ones the moving discs
 /// uncovered), seeding flips with the stagnant/ambient state. Ends with the owners'
 /// flags in the halo cells, which decide the wall cells at a rank seam.
 fn refresh_disc_mask(
@@ -177,7 +177,7 @@ fn refresh_disc_mask(
     fill.fill(&*mesh, &mut *mask, &*comm.0);
 }
 
-/// `Setup`: rebuild the ghost-cell list, image points reflected across the nearest
+/// `PreHalo`: rebuild the ghost-cell list, image points reflected across the nearest
 /// disc surface, `wall_velocity` = that disc's moving surface velocity.
 fn compute_disc_ghosts(
     mesh: Res<UniformMesh>,
@@ -253,7 +253,7 @@ fn compute_disc_ghosts(
     }
 }
 
-/// `Setup`: `n_theta` equal-arc markers on each disc's mid-plane circle, analytic
+/// `PreHalo`: `n_theta` equal-arc markers on each disc's mid-plane circle, analytic
 /// area `2π r L_z / n_theta`, tagged with the moving-wall velocity.
 fn compute_disc_markers(
     mesh: Res<UniformMesh>,
@@ -587,10 +587,10 @@ fn main() {
         .add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(solver_cfg))
         .add_plugins(GhostCellIbmPlugin)
-        // Moving-disc geometry refresh (Setup, before the ghost mirror in PreFlux).
-        .add_update_system(refresh_disc_mask, MeshScheduleSet::Setup)
-        .add_update_system(compute_disc_ghosts, MeshScheduleSet::Setup)
-        .add_update_system(compute_disc_markers, MeshScheduleSet::Setup)
+        // Moving-disc geometry refresh: after the time step, before the ghost mirror in PreFlux.
+        .add_update_system(refresh_disc_mask, MeshScheduleSet::PreHalo)
+        .add_update_system(compute_disc_ghosts, MeshScheduleSet::PreHalo)
+        .add_update_system(compute_disc_markers, MeshScheduleSet::PreHalo)
         // Resolved-FSI hand-back (Output, once per completed step).
         .add_update_system(fsi_step_system, MeshScheduleSet::Output);
     app.prepare();

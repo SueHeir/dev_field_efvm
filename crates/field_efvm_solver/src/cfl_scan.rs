@@ -129,6 +129,10 @@ impl CflScan {
     /// A fluid cell is unusable unless its density and sound speed are positive
     /// and its rate is finite; the sound speed is real and positive only for a
     /// positive pressure. A solid cell holds a mirror state and is never unusable.
+    ///
+    /// Solid cells count: the state of a wall or nozzle cell enters the fluxes of the gas beside
+    /// it, and the exhaust of a nozzle is often the fastest state of all. Bodies move after the
+    /// time step, in `PreHalo`, so state and mask are those of the last completed step.
     #[inline]
     pub fn add(
         &mut self,
