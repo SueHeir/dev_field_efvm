@@ -27,13 +27,26 @@ uv run --with matplotlib python3 examples/bench_wall_heatflux/sweep.py --plot  #
 
 All pass bands below were declared in `sweep.py` **before** running the solver and were not widened.
 
+> **Case 1b diag (`conduction_ibm_offset`): the four recorded results are from before commit `fccd87d9` (7 December 2026).** That commit repaired
+> the heat flux of cold immersed walls. Since then an immersed wall that does not lie on a cell face is only first-order accurate:
+>
+> | cells | heat-flux error before | today |
+> |---:|---:|---:|
+> | 16 | 0.016 % | **1.6 %** |
+> | 32 | 0.004 % | **0.8 %** |
+> | 64, 128 | 0.001 %, 0.0003 % | not repeated |
+>
+> The heat flux is now computed as if the wall lay on the cell face. Only the runs with 16 and 32 cells were repeated, on 1 January 2027;
+> their output is not committed, and the files in `out/json/` are the old ones. The case is a diagnostic without a gate, so the tally
+> does not change. Curved walls: not measured.
+
 ### Summary by case
 
 | Case | Description | Levels | Host(s) (`aarch64-macos`) | Gate tally | Headline result |
 |---|---|---|---|---|---|
 | **Case 1a** (`conduction`) | Steady 1-D quiescent channel conduction, `IsothermalWall` ($T_0=300\text{ K}, T_1=400\text{ K}$) | $N_y \in \{16, 32, 64, 128\}$ | `macos-arm64-a`, `macos-arm64-b` | **12 PASS, 0 FAIL** | $|q_w/q_{\text{ex}}-1| = 1.43\times 10^{-9} \dots 1.54\times 10^{-8}$ (band $\le 10^{-5}$) |
 | **Case 1b** (`conduction_ibm`) | Same conduction with isothermal `cfd_ibm` lower wall (face-aligned) | $N_y \in \{16, 32, 64, 128\}$ | `macos-arm64-a`, `macos-arm64-b` | **12 PASS, 0 FAIL** | Matches body-fitted `IsothermalWall` bit-for-bit; `compute_wall_heat_flux` vs solver $= 0.000$ |
-| **Case 1b diag** (`conduction_ibm_offset`) | Non-body-fitted offset IBM wall ($y_w = 0.25\,\Delta y$, diagnostic) | $N_y \in \{16, 32, 64, 128\}$ | `macos-arm64-a`, `macos-arm64-b` | *diagnostic (4/4 complete)* | $|q_{\text{ibm}}/q_{\text{ex}}-1| = 1.60\times 10^{-4} \to 2.55\times 10^{-6}$ ($O(h^2)$, 2–5 orders worse than body-fitted) |
+| **Case 1b diag** (`conduction_ibm_offset`) | Non-body-fitted offset IBM wall ($y_w = 0.25\,\Delta y$, diagnostic) | $N_y \in \{16, 32, 64, 128\}$ | `macos-arm64-a`, `macos-arm64-b` | *diagnostic (4/4 complete)* | Today first order: $1.6\,\%$ on 16 cells, $0.8\,\%$ on 32. Before `fccd87d9`: $|q_{\text{ibm}}/q_{\text{ex}}-1| = 1.60\times 10^{-4} \to 2.55\times 10^{-6}$ ($O(h^2)$, 2–5 orders worse than body-fitted) |
 | **Case 2** (`couette`) | Compressible Couette with viscous heating ($U=400\text{ m/s}, M_1\approx 1.07, \mathrm{Br}=2.261>2$) | $N_y \in \{16, 32, 64, 128\}$ | `macos-arm64-a`, `macos-arm64-b` | **18 PASS, 0 FAIL** | $T$ spatial order **2.000** (band $\ge 1.8$), $q_w$ err $4.05\times 10^{-8} \dots 3.16\times 10^{-7}$, exact sign reversal ($q_{\text{lo}}<0, q_{\text{hi}}>0$), energy balance $6.40\times 10^{-10}$ |
 | **Case 3** (`flat_plate`) | Laminar flat plate with $0.25\,L$ upstream symmetry buffer ($\mathrm{Pr}=0.71, M_\infty=0.15, \mathrm{Re}_L=5\times 10^4$, decade $\mathrm{Re}_x \in [4000, 40000]$) | $40\times 20 \to 320\times 160$ ($32\times 20 \to 256\times 160$ plate + $8\times 20 \to 64\times 160$ buffer) | `macos-arm64-a`, `macos-arm64-b` | **4 PASS, 0 FAIL** (`L1`–`L4` complete) | $\mathrm{L2}(C_f) = 2.28\% \to 2.15\% \to 2.29\% \to 2.16\%$ (bias removed; was $3.78\% \to 3.07\% \to 3.91\% \to 5.35\%$), $\mathrm{L2}(\mathrm{Nu}_x) = 3.05\% \to 0.86\% \to 1.18\% \to 1.44\%$ (band $\le 6\%$), $\overline{\theta'(0)} = 0.28996$ vs exact $0.29416$, $\mathrm{GCI}(L3\to L4) = 0.31\%$ (band $\le 3\%$) |
 
@@ -49,10 +62,10 @@ All pass bands below were declared in `sweep.py` **before** running the solver a
 | `conduction_ibm_ny32` | $3\times 34$ | `complete` | 123,800 | 12.5 | macos-arm64-a | $q_{\text{ibm,err}} = 3.948\times 10^{-9}$, $T_{\text{err}} = 1.330\times 10^{-9}$ |
 | `conduction_ibm_ny64` | $3\times 66$ | `complete` | 302,600 | 54.4 | macos-arm64-a | $q_{\text{ibm,err}} = 6.967\times 10^{-9}$, $T_{\text{err}} = 2.350\times 10^{-9}$ |
 | `conduction_ibm_ny128` | $3\times 130$ | `complete` | 817,200 | 286.7 | macos-arm64-a | $q_{\text{ibm,err}} = 1.536\times 10^{-8}$, $T_{\text{err}} = 5.180\times 10^{-9}$ |
-| `conduction_ibm_offset_ny16` | $3\times 18$ | `complete` | 55,600 | 2.8 | macos-arm64-a | $q_{\text{ibm,err}} = 1.603\times 10^{-4}$, $T_{\text{err}} = 1.577\times 10^{-4}$ |
-| `conduction_ibm_offset_ny32` | $3\times 34$ | `complete` | 122,600 | 11.1 | macos-arm64-a | $q_{\text{ibm,err}} = 4.038\times 10^{-5}$, $T_{\text{err}} = 4.006\times 10^{-5}$ |
-| `conduction_ibm_offset_ny64` | $3\times 66$ | `complete` | 300,600 | 53.6 | macos-arm64-a | $q_{\text{ibm,err}} = 1.014\times 10^{-5}$, $T_{\text{err}} = 1.009\times 10^{-5}$ |
-| `conduction_ibm_offset_ny128` | $3\times 130$ | `complete` | 814,400 | 334.6 | macos-arm64-a | $q_{\text{ibm,err}} = 2.553\times 10^{-6}$, $T_{\text{err}} = 2.533\times 10^{-6}$ |
+| `conduction_ibm_offset_ny16` | $3\times 18$ | `complete` | 55,600 | 2.8 | macos-arm64-a | Before `fccd87d9`: $q_{\text{ibm,err}} = 1.603\times 10^{-4}$, $T_{\text{err}} = 1.577\times 10^{-4}$. Today: $q_{\text{ibm,err}} = 1.6\,\%$ |
+| `conduction_ibm_offset_ny32` | $3\times 34$ | `complete` | 122,600 | 11.1 | macos-arm64-a | Before `fccd87d9`: $q_{\text{ibm,err}} = 4.038\times 10^{-5}$, $T_{\text{err}} = 4.006\times 10^{-5}$. Today: $q_{\text{ibm,err}} = 0.8\,\%$ |
+| `conduction_ibm_offset_ny64` | $3\times 66$ | `complete` | 300,600 | 53.6 | macos-arm64-a | Before `fccd87d9`: $q_{\text{ibm,err}} = 1.014\times 10^{-5}$, $T_{\text{err}} = 1.009\times 10^{-5}$. Not repeated |
+| `conduction_ibm_offset_ny128` | $3\times 130$ | `complete` | 814,400 | 334.6 | macos-arm64-a | Before `fccd87d9`: $q_{\text{ibm,err}} = 2.553\times 10^{-6}$, $T_{\text{err}} = 2.533\times 10^{-6}$. Not repeated |
 | `couette_ny16` | $3\times 16$ | `complete` | 170,000 | 7.2 | macos-arm64-a | $q_{\text{err}} = 4.054\times 10^{-8}$, $T_{\text{err}} = 1.104\times 10^{-3}$, $E_{\text{bal}} = 8.56\times 10^{-11}$ |
 | `couette_ny32` | $3\times 32$ | `complete` | 372,500 | 35.5 | macos-arm64-b | $q_{\text{err}} = 5.162\times 10^{-8}$, $T_{\text{err}} = 2.760\times 10^{-4}$, $E_{\text{bal}} = 1.08\times 10^{-10}$ |
 | `couette_ny64` | $3\times 64$ | `complete` | 840,000 | 149.9 | macos-arm64-a | $q_{\text{err}} = 1.559\times 10^{-7}$, $T_{\text{err}} = 6.901\times 10^{-5}$, $E_{\text{bal}} = 3.17\times 10^{-10}$ |
@@ -88,7 +101,7 @@ All reference values and the Blasius–Pohlhausen similarity table are generated
 ## 4. Honest Weaknesses
 
 1. **Constant-property gas:** All three gates use calorically perfect air ($\gamma = 1.4, R = 287.058\text{ J/(kg}\cdot\text{K)}$) with constant $\mu$ and constant $\mathrm{Pr} = 0.71$ ($k = \mu c_p / \mathrm{Pr}$). Sutherland $\mu(T)$, temperature-dependent $c_p(T)$, vibrational excitation, and dissociation are not exercised here.
-2. **Staircase IB wall heat flux on a non-body-fitted grid (known weak point):** While the face-aligned `conduction_ibm` ladder matches body-fitted `IsothermalWall` to $10^{-8}$, shifting the immersed wall off the cell face by $0.25\,\Delta y$ (`conduction_ibm_offset`) immediately degrades accuracy by 2–5 orders of magnitude ($1.6\times 10^{-4}$ at $N_y=16$ down to $2.55\times 10^{-6}$ at $N_y=128$). On curved hypersonic bodies (cylinders, spheres) where wall normals are oblique to Cartesian faces, staircase heat-flux error is substantially harder to control and requires explicit grid-convergence proof (Gnoffo & White 2004).
+2. **Staircase IB wall heat flux on a non-body-fitted grid (known weak point):** While the face-aligned `conduction_ibm` ladder matches body-fitted `IsothermalWall` to $10^{-8}$, shifting the immersed wall off the cell face by $0.25\,\Delta y$ (`conduction_ibm_offset`) makes the heat flux only first-order accurate: $1.6\,\%$ error at $N_y=16$ and $0.8\,\%$ at $N_y=32$ today. Before `fccd87d9`, which repaired the heat flux of cold walls, it was second order ($1.6\times 10^{-4}$ at $N_y=16$ down to $2.55\times 10^{-6}$ at $N_y=128$). $N_y=64$ and $128$ were not repeated, and curved walls were not measured. On curved hypersonic bodies (cylinders, spheres) where wall normals are oblique to Cartesian faces, staircase heat-flux error is substantially harder to control and requires explicit grid-convergence proof (Gnoffo & White 2004).
 3. **Leading-edge singularity & residual finite-domain/first-order offset:** On the flat plate ($x \in [0, L]$), $q_w \propto x^{-1/2}$ is singular at $(0, 0)$. Adding the $0.25\,L$ upstream symmetry buffer ($x \in [-0.25, 0]$, `Symmetry` on `YLo` and `SubsonicInflow` on `XLo`) removed the positive leading-edge pressure-gradient bias that previously pushed $\mathrm{L2}(C_f)$ up to $5.35\%$ (signed mean $+5.11\%$), bringing $\mathrm{L2}(C_f)$ down to $2.15\%$–$2.29\%$ across `L1`–`L4` (signed mean $-2.14\%$ on converged `L4`). A residual $\sim -2.1\%$ signed offset in $C_f$ and $\sim -1.4\%$ in $\mathrm{Nu}_x$ remains on `L3`/`L4` from first-order HLLC inviscid dissipation and finite domain height ($H_y = 0.16$).
 4. **No radiative equilibrium:** Walls are fixed-temperature Dirichlet boundaries ($T_w = \text{const}$), with no surface radiation balance ($q_{\text{conv}} = \varepsilon \sigma T_w^4$) and no conjugate solid conduction.
 
