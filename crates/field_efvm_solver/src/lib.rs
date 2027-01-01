@@ -78,6 +78,7 @@ pub use axisym_viscous::{
     assemble_axisym_viscous, assemble_axisym_viscous_with_workspace,
     assemble_axisym_viscous_with_workspace_turb, axisym_axial_face_flux, axisym_cell_contribution,
     axisym_hoop_source, axisym_neighbour_thermal, axisym_radial_face_flux, axisym_viscous_system,
+    axisym_viscous_transport_system,
     populate_axisym_workspace, populate_axisym_workspace_turb, AxisymAxes, AxisymCellContribution,
     AxisymCellSample, AxisymFaceFlux, AxisymViscousPlugin, AxisymViscousWorkspace,
 };
