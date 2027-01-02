@@ -2,18 +2,20 @@
 //! nothing elsewhere.
 
 use field_core::{
-    BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, StructuredMesh, UniformMesh, UniformMeshConfig,
-    Vec3,
+    BoundarySide, FieldDefaultPlugins, FieldRegistry, FvMesh, MeshScheduleSet, StructuredMesh, UniformMesh,
+    UniformMeshConfig, Vec3,
 };
-use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, SlipWall, SupersonicInflow, SupersonicOutflow};
-use field_efvm_eos::{gasdynamics::MovingShock, Eos, IdealGas};
+use field_efvm_boundary::{BoundaryPlugin, BoundaryRegistry, IsothermalWall, SlipWall, SupersonicInflow, SupersonicOutflow};
+use field_efvm_eos::{gasdynamics::MovingShock, Eos, EquilibriumAir, IdealGas, Viscosity};
 use field_efvm_riemann::Hllc;
 use field_efvm_solver::{
-    CfdStatePlugin, FastFluxPlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, ReconstructVars,
+    CfdStatePlugin, EquilibriumAirPlugin, FastFluxPlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, ReconstructVars,
     ReconstructionConfig, ShockAlignedDissipation, ShockAlignedDissipationPlugin, SolverConfig, SolverPlugin,
+    SolverState,
 };
 use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use grass_app::prelude::*;
+use grass_scheduler::Res;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Scheme {
@@ -24,6 +26,33 @@ enum Scheme {
     Primitive,
 }
 
+/// Cubic cells of size 1.
+fn unit_cells([nx, ny, nz]: [usize; 3]) -> UniformMeshConfig {
+    UniformMeshConfig {
+        nx,
+        ny,
+        nz,
+        ng: 2,
+        bounds_lo: [0.0; 3],
+        bounds_hi: [nx as f64, ny as f64, nz as f64],
+        x_edges: None,
+        y_edges: None,
+        z_edges: None,
+    }
+}
+
+fn finish(app: &mut App, damped: bool, viscous: bool) {
+    if damped {
+        app.add_plugins(ShockAlignedDissipationPlugin::<UniformMesh>::default());
+    }
+    app.add_plugins(IntegratorPlugin::rk3()).add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
+        cfl: 0.4,
+        fixed_dt: None,
+        viscous,
+    }));
+    app.prepare();
+}
+
 fn app(
     cells: [usize; 3],
     bcs: BoundaryRegistry,
@@ -31,21 +60,8 @@ fn app(
     damped: bool,
     init: impl Fn(Vec3) -> ConsVar + Send + Sync + 'static,
 ) -> App {
-    let [nx, ny, nz] = cells;
     let mut app = App::new();
-    app.add_plugins(FieldDefaultPlugins {
-        mesh: UniformMeshConfig {
-            nx,
-            ny,
-            nz,
-            ng: 2,
-            bounds_lo: [0.0; 3],
-            bounds_hi: cells.map(|n| n as f64),
-            x_edges: None,
-            y_edges: None,
-            z_edges: None,
-        },
-    })
+    app.add_plugins(FieldDefaultPlugins { mesh: unit_cells(cells) })
     .add_plugins(CfdStatePlugin::new(init))
     .add_plugins(IdealGasPlugin)
     .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs));
@@ -59,15 +75,7 @@ fn app(
             muscl().with_reconstruction(ReconstructionConfig { vars: ReconstructVars::Primitive, ..Default::default() }),
         ),
     };
-    if damped {
-        app.add_plugins(ShockAlignedDissipationPlugin::<UniformMesh>::default());
-    }
-    app.add_plugins(IntegratorPlugin::rk3()).add_plugins(SolverPlugin::<UniformMesh>::new(SolverConfig {
-        cfl: 0.4,
-        fixed_dt: None,
-        viscous: false,
-    }));
-    app.prepare();
+    finish(&mut app, damped, false);
     app
 }
 
@@ -254,4 +262,141 @@ fn a_blast_in_a_box_conserves_mass_and_energy() {
     }
     let difference = ends[0].iter().zip(&ends[1]).map(|(a, b)| (a.rho / b.rho - 1.0).abs()).fold(0.0, f64::max);
     assert!(difference < 1e-12, "fast path: {difference:e}");
+}
+
+/// Air in chemical equilibrium at 4 km/s runs into a wall. The shock that stands off from it stays flat with
+/// the dissipation only.
+#[test]
+fn a_shock_in_equilibrium_air_stays_flat() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    const CELLS: [usize; 3] = [120, 12, 1];
+    let air = EquilibriumAir::air();
+    let (p, t, u) = (1e3, 300.0, 4000.0);
+    let rho = air.density_from_p_t_eq(p, t);
+    let [rough, flat] = [false, true].map(|damped| {
+        let gas = EquilibriumAir::air();
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: unit_cells(CELLS) })
+            .add_plugins(CfdStatePlugin::new(move |x| {
+                gas.prim_to_cons(&PrimVar::new(rho * (1.0 + 1e-3 * noise(x)), u, 0.0, 0.0, p, t))
+            }))
+            .add_plugins(EquilibriumAirPlugin::air())
+            .add_plugins(BoundaryPlugin::<UniformMesh>::new(
+                (0..3)
+                    .fold(BoundaryRegistry::default(), |b, axis| b.with_axis(axis, SlipWall))
+                    .with(BoundarySide::XLo, SupersonicInflow { rho, u, v: 0.0, w: 0.0, p }),
+            ))
+            .add_plugins(FluxPlugin::<UniformMesh>::ausm_plus_up(1.0));
+        finish(&mut app, damped, false);
+        run(&mut app, 1500);
+        let cells = field(&app);
+        let pressure = |i: usize, j: usize| air.pressure(&cells[j * CELLS[0] + i]);
+        let behind = pressure(CELLS[0] - 1, 0);
+        assert!(behind > 50.0 * p && pressure(20, 0) < 2.0 * p, "no shock in the middle: {behind}");
+        (0..CELLS[0])
+            .map(|i| {
+                let row = (0..CELLS[1]).map(|j| pressure(i, j));
+                (row.clone().fold(0.0, f64::max) - row.fold(f64::INFINITY, f64::min)) / behind
+            })
+            .fold(0.0, f64::max)
+    });
+    println!("equilibrium air: {rough:.1e} without, {flat:.1e} with");
+    assert!(rough > 0.02 && flat < 0.01, "{rough:e} {flat:e}");
+}
+
+/// Gas fills a porous body, where drag holds a steep fall of the pressure. That is no shock.
+#[test]
+fn gas_that_fills_pores_is_left_alone() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let air = IdealGas::air();
+    /// Rate at which drag slows the gas, and where the body begins.
+    const DRAG: f64 = 1e4;
+    const FACE: f64 = 16.0;
+    fn drag(mesh: Res<UniformMesh>, reg: Res<FieldRegistry>, step: Res<SolverState>) {
+        let mut state = reg.expect_mut::<CfdState>("CfdState");
+        for c in (0..mesh.n_cells_total()).filter(|&c| mesh.is_local_cell(c) && mesh.cell_centroid(c)[0] > FACE) {
+            let u = &mut state.u[c];
+            let before = u.kinetic_energy();
+            u.rho_u /= 1.0 + DRAG * step.dt;
+            u.rho_v /= 1.0 + DRAG * step.dt;
+            u.rho_e -= before - u.kinetic_energy();
+        }
+    }
+    let closed = (0..3)
+        .fold(BoundaryRegistry::default(), |b, axis| b.with_axis(axis, SlipWall))
+        .with(BoundarySide::XLo, SupersonicOutflow);
+    let mut app = App::new();
+    app.add_plugins(FieldDefaultPlugins { mesh: unit_cells([64, 4, 1]) })
+        .add_plugins(CfdStatePlugin::new(move |x| {
+            let p = if x[0] < FACE { 1e4 } else { 1e2 + 9.9e3 * (-(x[0] - FACE) / 1.5).exp() };
+            air.prim_to_cons(&PrimVar::new(p / (air.r_gas * 300.0), 0.0, 0.0, 0.0, p, 300.0))
+        }))
+        .add_plugins(IdealGasPlugin)
+        .add_plugins(BoundaryPlugin::<UniformMesh>::new(closed))
+        .add_plugins(FluxPlugin::<UniformMesh>::hllc());
+    app.add_update_system(drag, MeshScheduleSet::PostUpdate);
+    finish(&mut app, true, false);
+    let (mut most, mut steepest, mut fastest): (f64, f64, f64) = (0.0, 0.0, 0.0);
+    for _ in 0..400 {
+        run(&mut app, 1);
+        most = most.max(largest_weight(&app, 0.0));
+        let cells = field(&app);
+        for i in 16..62 {
+            let [a, b] = [0, 2].map(|k| air.cons_to_prim(&cells[i + k]));
+            if b.u < a.u {
+                steepest = steepest.max(a.p / b.p);
+                fastest = fastest.max(a.u);
+            }
+        }
+    }
+    println!("pores: pressure ratio up to {steepest:.1} where the gas slows down, speed up to {fastest:.0} m/s, weight {most:.3}");
+    assert!(steepest > 3.0, "{steepest}: this fall is not steep");
+    assert_eq!(most, 0.0);
+}
+
+/// A shock of Mach 3 runs along a cold wall with friction. Speed and temperature next to the wall change little
+/// with the dissipation, and less with the distance behind the shock.
+#[test]
+fn the_boundary_layer_behind_a_shock_keeps_its_friction_and_heat() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    const CELLS: [usize; 3] = [200, 40, 1];
+    let air = IdealGas::air();
+    let s = MovingShock::into_still_gas(3.0, 1.4, 1.4, 1.0);
+    let cold = s.p1 / (s.rho1 * air.r_gas);
+    let [plain, damped] = [false, true].map(|damped| {
+        let bcs = BoundaryRegistry::default()
+            .with(BoundarySide::XLo, SupersonicInflow { rho: s.rho2, u: s.u2, v: 0.0, w: 0.0, p: s.p2 })
+            .with(BoundarySide::XHi, SupersonicOutflow)
+            .with(BoundarySide::YLo, IsothermalWall::stationary(cold))
+            .with(BoundarySide::YHi, SlipWall)
+            .with_axis(2, SlipWall);
+        let mut app = App::new();
+        app.add_plugins(FieldDefaultPlugins { mesh: unit_cells(CELLS) })
+            .add_plugins(CfdStatePlugin::new(move |x| {
+                let (rho, u, p) = if x[0] < 10.0 { (s.rho2, s.u2, s.p2) } else { (s.rho1, 0.0, s.p1) };
+                air.prim_to_cons(&PrimVar::new(rho, u, 0.0, 0.0, p, p / (rho * air.r_gas)))
+            }))
+            .add_plugins(IdealGasPlugin)
+            .add_plugins(BoundaryPlugin::<UniformMesh>::new(bcs))
+            .add_plugins(FluxPlugin::<UniformMesh>::hllc());
+        app.add_resource(Viscosity::Constant(2.0));
+        finish(&mut app, damped, true);
+        while app.get_resource_ref::<SolverState>().unwrap().time < 50.0 {
+            run(&mut app, 1);
+        }
+        field(&app)
+    });
+    let wall = |cells: &[ConsVar], i: usize| air.cons_to_prim(&cells[i]);
+    let front = (0..CELLS[0]).rposition(|i| wall(&plain, i).p > 2.0 * s.p1).unwrap();
+    assert!(front > 120 && front < 190, "{front}");
+    let change = |behind: std::ops::Range<usize>| {
+        behind.fold([0.0f64; 2], |most, d| {
+            let (a, b) = (wall(&plain, front - d), wall(&damped, front - d));
+            [most[0].max((b.u / a.u - 1.0).abs()), most[1].max(((b.t - cold) / (a.t - cold) - 1.0).abs())]
+        })
+    };
+    let [near, middle, far] = [1..10, 10..60, 90..110].map(change);
+    println!("friction and heat change by {near:.4?}, {middle:.4?} and {far:.4?}");
+    assert!(near[0] > 1e-3, "{near:?}: nothing was damped");
+    assert!(middle.iter().all(|&c| c < 0.03) && far.iter().all(|&c| c < 0.006), "{middle:?} {far:?}");
 }

@@ -7,9 +7,10 @@
 //! # Which faces
 //!
 //! - **The shock.** Each cell measures the pressure ratio of its two neighbours on each axis, and uses it
-//!   where the velocity along that axis falls, so that an expansion is none. This is the interface test
-//!   of Quirk (Int. J. Numer. Methods Fluids 18:555, 1994, Eq. 6), taken per cell. The next cell on both
-//!   sides of the shock counts too; second-order runs need it.
+//!   where the gas slows down along that axis as the jump conditions of a shock ask for. So an expansion is none,
+//!   nor is gas that seeps into a porous body, where drag holds the pressure. The ratio is the interface test of Quirk (Int.
+//!   J. Numer. Methods Fluids 18:555, 1994, Eq. 6), taken per cell. The next cell on both sides of the shock
+//!   counts too; second-order runs need it.
 //! - **The faces along it.** A face is damped for a jump across an axis other than its own. The more the
 //!   pressure also jumps along its own axis, the less it is damped: a shock that is turned by more than
 //!   about 27° from the grid gets hardly anything. The rotated schemes (Ren, Comput. Fluids 32:1379, 2003; Nishikawa and Kitamura, J. Comput.
@@ -21,7 +22,11 @@
 //! # Limits
 //!
 //! - Faces at a domain boundary and between gas and an immersed body keep the chosen flux.
-//! - Where a strong shock meets a boundary layer, the faces along the wall inside the shock are damped.
+//! - Where a strong shock meets a boundary layer, the faces along the wall inside the shock are damped. Behind a
+//!   shock of Mach 3, with a layer of a few cells, friction and heat changed by up to 7 % within 10 cells, by
+//!   1.5 % up to 60 cells and by 0.3 % at 100.
+//! - Gas that is stopped by a porous body can trigger it a little if it arrives faster than about a sixth of its
+//!   speed of sound.
 //! - Smooth flow that is too coarsely resolved can trigger it a little: the core of a strong vortex did at
 //!   4 cells per core radius, and not at 8.
 //! - The instability can also show on shocks at other angles, which stay as they are.
@@ -40,12 +45,23 @@ use grass_mpi::{CommBackend, CommResource};
 use grass_scheduler::{Res, ResMut};
 
 use crate::seam::{exchange, SeamValues};
+use crate::{RkStage, SolverState};
 
 /// The pressure ratios over two cells between which the damping grows from nothing to full.
 const RATIO: [f64; 2] = [1.5, 2.0];
 /// The jump along the face's own axis over that across it, as logarithms of the pressure ratio, between
 /// which the damping falls from full to nothing.
 const SLANT: [f64; 2] = [0.25, 0.5];
+/// The jump of the pressure times that of the volume per mass, over the square of the loss of speed. It is 1 for
+/// every shock, at rest or moving, and about that in the cells inside a captured one. The damping falls from full
+/// to nothing between the two values.
+const PUSH: [f64; 2] = [2.0, 4.0];
+
+/// 0 up to the first of `limits`, 1 from the second, and a line in between.
+#[inline]
+fn rise(x: f64, limits: [f64; 2]) -> f64 {
+    ((x - limits[0]) / (limits[1] - limits[0])).clamp(0.0, 1.0)
+}
 
 /// Marks wall cells and the ghosts of domain boundaries.
 const NO_SENSOR: [f64; 3] = [-1.0; 3];
@@ -53,8 +69,8 @@ const NO_SENSOR: [f64; 3] = [-1.0; 3];
 /// Shock sensor of every cell. Exists only if [`ShockAlignedDissipationPlugin`] was added.
 #[derive(Default)]
 pub struct ShockAlignedDissipation {
-    /// Logarithm of the pressure ratio across each axis, 0 without compression, and [`NO_SENSOR`]. It is the
-    /// largest of the cell and its neighbours.
+    /// Logarithm of the pressure ratio across each axis, falling to 0 where it is no shock, or [`NO_SENSOR`].
+    /// It is the largest of the cell and its neighbours.
     jump: Vec<[f64; 3]>,
     /// Whether any jump of the cell is above 0.
     marked: Vec<bool>,
@@ -131,9 +147,14 @@ impl ShockAlignedDissipation {
                 });
                 let (least, most) = (lo.min(hi), lo.max(hi));
                 if least > 0.0 && most > RATIO[0] * least {
-                    let [lo, hi] = sides.map(|near| mean(near, c, |n| u[n].velocity()[axis]));
-                    if hi < lo {
-                        return (most / least).ln();
+                    let slowed = mean(sides[0], c, |n| u[n].velocity()[axis])
+                        - mean(sides[1], c, |n| u[n].velocity()[axis]);
+                    let volume = sides.map(|near| mean(near, c, |n| 1.0 / u[n].rho));
+                    let squeezed = if hi > lo { volume[0] - volume[1] } else { volume[1] - volume[0] };
+                    let ratio = most / least;
+                    let push = (most - least) * squeezed / (slowed * slowed);
+                    if slowed > 0.0 && squeezed > 0.0 && push < PUSH[1] {
+                        return ratio.ln() * rise(ratio, RATIO) * (1.0 - rise(push, PUSH));
                     }
                 }
                 0.0
@@ -174,13 +195,10 @@ impl ShockAlignedDissipation {
         let most = |k: usize| a[k].max(b[k]);
         let axis = (1..3).fold(0, |m, k| if n[k].abs() > n[m].abs() { k } else { m });
         let across = most((axis + 1) % 3).max(most((axis + 2) % 3));
-        let start = RATIO[0].ln();
-        if across <= start || a[0] < 0.0 || b[0] < 0.0 {
+        if across <= 0.0 || a[0] < 0.0 || b[0] < 0.0 {
             return 0.0;
         }
-        let strength = ((across - start) / (RATIO[1].ln() - start)).min(1.0);
-        let slant = ((SLANT[1] - most(axis) / across) / (SLANT[1] - SLANT[0])).clamp(0.0, 1.0);
-        strength * slant
+        (across / RATIO[1].ln()).min(1.0) * (1.0 - rise(most(axis) / across, SLANT))
     }
 
     /// The flux `chosen` through the face between the cells `a` and `b`, blended toward [`Rusanov`] if the
@@ -211,15 +229,20 @@ impl ShockAlignedDissipation {
     }
 }
 
-/// `PreFlux`: fill [`ShockAlignedDissipation`] for the flux of this stage.
+/// `PreFlux`: fill [`ShockAlignedDissipation`] in the first stage of each time step. The other stages use the
+/// same values: a shock moves by less than the one cell by which the sensor is wider.
 pub fn shock_sensor_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
     comm: Res<CommResource>,
+    step: Option<Res<SolverState>>,
     mut shock: ResMut<ShockAlignedDissipation>,
 ) {
     let state = reg.expect::<CfdState>("CfdState not registered");
+    if step.is_some_and(|s| s.rk_stage != RkStage::First) && shock.jump.len() == state.u.len() {
+        return;
+    }
     let mask = reg.get::<SolidMask>();
     shock.refresh(&*mesh, &state.u, mask.as_deref(), &*eos.0, mesh.halo_plan(), &*comm.0);
 }
