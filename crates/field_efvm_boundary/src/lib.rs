@@ -739,11 +739,11 @@ impl TotalStateInflow {
     /// Speed along the direction, and whether it had to be limited.
     ///
     /// With `b = (γ - 1) / 2`, the outward velocity `u_n` and the part `m` of the direction along the
-    /// inward normal, the invariant `a_i + b u_n` of the gas inside gives `a_c = a_i + b u_n + b m V` for the
-    /// sound speed `a_c` of that gas at the face. It gets there without heat, so `a_c` goes with `p^(b / γ)`, as the
-    /// sound speed `a` of the inflow does. The ratio `s = a_c / a` is therefore that at the pressure `p0`, and
-    /// `a = j + b m V / s` with `j = (a_i + b u_n) / s`. That and the total temperature, `a² + b V² = a0²`,
-    /// give `V`. Gas inside with the entropy of the inflow has `s = 1`.
+    /// inward normal, the invariant `k = a_i + b u_n` of the gas inside gives `a_c = k + b m V` for the sound
+    /// speed `a_c` of that gas at the face. It gets there without heat, so `a_c` goes with `p^(b / γ)`, as the
+    /// sound speed `a` of the inflow does. So `a_c = s a`, with the ratio `s` of the two at the pressure `p0`.
+    /// With the total temperature, `a² + b V² = a0²`, that gives `(s² + b m²) V² + 2 k m V = c` with
+    /// `b c = (s a0)² - k²`. Gas inside with the entropy of the inflow has `s = 1`.
     ///
     /// A strong shock into the gas inside is not free of heat. The speed is then too low: with a tenth of `p0`
     /// inside by up to 4 % for gas at rest down to a quarter of `t0`, by 10 % for very cold gas, and by more
@@ -773,20 +773,23 @@ impl TotalStateInflow {
         let b = 0.5 * (gamma - 1.0);
         let a0_sq = gamma * eos.r_gas() * self.t0;
         let a_inside = eos.sound_speed(interior);
-        let s = a_inside / a0_sq.sqrt() * (self.p0 / eos.pressure(interior)).powf(b / gamma);
-        let j = (a_inside + b * outward * interior.velocity()[axis]) / s;
-        // `j` falls from a0 at rest to (1 - b / s) m V where the normal speed m V is that of sound.
+        let p = eos.pressure(interior);
+        let back = b * outward * interior.velocity()[axis];
+        // At low speed `s a0` and `k` are almost equal. Their difference comes from that of the pressures.
+        let rise = a_inside * (b / gamma * ((self.p0 - p) / p).ln_1p()).exp_m1();
+        let k = a_inside + back;
+        let s = (a_inside + rise) / a0_sq.sqrt();
+        // `k` falls from s a0 at rest to (s - b) m V where the normal speed m V is that of sound.
         let sonic = (a0_sq / (b + m * m)).sqrt();
-        if j >= a0_sq.sqrt() {
+        if rise <= back {
             (0.0, Some(InflowMisfit::Stopped))
-        } else if j <= (1.0 - b / s) * m * sonic {
+        } else if k <= (s - b) * m * sonic {
             (sonic, Some(InflowMisfit::Choked))
         } else {
-            // The positive root, in a form without cancellation at low speed.
-            let c = (a0_sq - j * j) / b;
-            let k = m / s;
-            let h = k * j;
-            (c / (h + (h * h + (1.0 + b * k * k) * c).sqrt()), None)
+            // The positive root, also in a form without cancellation.
+            let c = (rise - back) * (a_inside + rise + k) / b;
+            let h = k * m;
+            (c / (h + (h * h + (s * s + b * m * m) * c).sqrt()), None)
         }
     }
 }

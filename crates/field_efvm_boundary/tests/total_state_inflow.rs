@@ -158,6 +158,19 @@ fn speed_into_cold_and_hot_gas() {
     }
 }
 
+/// A very small difference in pressure drives the speed of a weak sound wave, free of round-off.
+#[test]
+fn small_pressure_differences() {
+    let air = IdealGas::air();
+    let inflow = TotalStateInflow::new(1e5, 300.0, [1.0, 0.0, 0.0]);
+    for t in [75.0, 300.0, 1200.0] {
+        let interior = gas(1e5 * (1.0 - 1e-10), t, [0.0; 3]);
+        let driven = (1e5 - air.pressure(&interior)) / (interior.rho * air.sound_speed(&interior));
+        let speed = inflow.ghost(&interior, XLo, &air).velocity()[0];
+        assert!((speed / driven - 1.0).abs() < 1e-8, "{t} K: {speed:e}, not {driven:e}");
+    }
+}
+
 /// A sound wave that arrives at Mach number `M` comes back with `-(1 - M) / (1 + M)` of its pressure, if the
 /// gas inside has the temperature of the inflow.
 #[test]
