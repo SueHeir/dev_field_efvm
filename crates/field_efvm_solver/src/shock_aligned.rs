@@ -22,6 +22,8 @@
 //!
 //! - Faces at a domain boundary and between gas and an immersed body keep the chosen flux.
 //! - Where a strong shock meets a boundary layer, the faces along the wall inside the shock are damped.
+//! - Smooth flow that is too coarsely resolved can trigger it a little: the core of a strong vortex did at
+//!   4 cells per core radius, and not at 8.
 //! - The instability can also show on shocks at other angles, which stay as they are.
 //! - All flux plugins of this crate and the axisymmetric one use it. A program with its own loop over the
 //!   faces must call [`ShockAlignedDissipation::apply`]. The SST turbulence model carries its quantities with
