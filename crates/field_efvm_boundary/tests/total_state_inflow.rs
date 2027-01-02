@@ -158,7 +158,8 @@ fn speed_into_cold_and_hot_gas() {
     }
 }
 
-/// A sound wave that arrives at Mach number `M` comes back with `-(1 - M) / (1 + M)` of its pressure.
+/// A sound wave that arrives at Mach number `M` comes back with `-(1 - M) / (1 + M)` of its pressure, if the
+/// gas inside has the temperature of the inflow.
 #[test]
 fn reflection_of_sound() {
     let air = IdealGas::air();

@@ -679,15 +679,18 @@ impl BoundaryCondition for MassFlowInflow {
 ///
 /// The outgoing invariant `u_n + 2 a / (γ - 1)` of the gas inside sets the speed. Behind the face that gas
 /// has the pressure and normal velocity of the inflow, but it keeps its own temperature, so the two gases
-/// meet in a contact: gas at rest with the pressure `p0` stays at rest, cold or hot. A pulse of sound that
-/// arrives at Mach number `M` comes back with `-(1 - M) / (1 + M)` of its pressure. The gas must be
+/// meet in a contact: gas at rest with the pressure `p0` stays at rest, cold or hot. The gas must be
 /// calorically perfect.
+///
+/// A pulse of sound that arrives at Mach number `M` through gas of the inflow's temperature comes back with
+/// `-(1 - M) / (1 + M)` of its pressure. In gas of another temperature, `M` in this is the speed of the inflow
+/// times its density, over the density times the speed of sound of the gas inside. Above 1 the sign changes.
 ///
 /// For some gas inside no such inflow exists. The outgoing invariant is then given up, the total state
 /// is kept, and the face is counted in [`InflowMisfits`]:
-/// - If the gas inside asks for flow out of the inflow, as in the start-up or if its pressure is too high, the face
-///   has gas at rest with the total pressure and temperature. It is no wall: gas that runs back leaves,
-///   and the flux follows from the two states at the face.
+/// - If the gas inside asks for flow out of the inflow, as in the start-up or if its pressure is too high,
+///   the face has gas at rest with the total pressure and temperature. It is no wall: gas that runs back
+///   leaves, and the flux follows from the two states at the face.
 /// - If it asks for more than the normal speed of sound, the face has that speed. Supersonic inflow
 ///   needs [`SupersonicInflow`].
 ///
@@ -742,7 +745,9 @@ impl TotalStateInflow {
     /// `a = j + b m V / s` with `j = (a_i + b u_n) / s`. That and the total temperature, `a² + b V² = a0²`,
     /// give `V`. Gas inside with the entropy of the inflow has `s = 1`.
     ///
-    /// A strong shock into the gas inside is not free of heat. The speed is then somewhat too low.
+    /// A strong shock into the gas inside is not free of heat. The speed is then too low: with a tenth of `p0`
+    /// inside by up to 4 % for gas at rest down to a quarter of `t0`, by 10 % for very cold gas, and by more
+    /// against strong backflow.
     fn speed(
         &self,
         interior: &ConsVar,

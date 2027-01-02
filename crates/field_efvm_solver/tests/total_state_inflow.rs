@@ -234,6 +234,8 @@ fn gas_flows_in_beside_a_heated_wall() {
     let change = column(&app).iter().zip(&before).map(|(a, b)| (a / b - 1.0).abs()).fold(0.0, f64::max);
     println!("first column {before:.2?}, largest change {change:.1e}");
     assert!(before.iter().all(|&flow| flow > 0.0) && change < 1e-3, "{change}");
+    // A chosen limit: 73 % of the flow in the middle enters beside the wall. Were the gas inside taken to have
+    // the entropy of the inflow, it would be about 43 %.
     assert!(before[0] > 0.6 * before[NY / 2], "the wall stops the inflow: {before:?}");
     assert_eq!(inflow_misfit_summary(&app), None);
 }
