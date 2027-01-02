@@ -199,7 +199,7 @@ impl BoundaryCondition for Periodic {
 }
 
 /// Supersonic inflow: prescribed `(ρ, u, v, w, p)`. Temperature derived via
-/// `T = p / (ρ R)` (air); use [`SubsonicInflow`] when an exact T matters.
+/// `T = p / (ρ R)` (air).
 pub struct SupersonicInflow {
     pub rho: f64,
     pub u: f64,
@@ -508,13 +508,18 @@ impl BoundaryCondition for Symmetry {
     }
 }
 
-/// Subsonic velocity inlet: prescribed `(ρ, u, v, w, T)`; pressure extrapolated
-/// from the interior cell.
+/// Subsonic inflow with prescribed density and velocity; the pressure comes from the cell inside.
+///
+/// **It does not hold a temperature.** Density and pressure fix it, for a perfect gas `T = p / (ρ R)`
+/// with the pressure `p` inside. The gas is at the intended temperature only while the pressure inside
+/// is the one for which `rho` was chosen; if that doubles, the gas comes in twice as hot. The mass flow
+/// `ρ u` does hold. Use [`MassFlowInflow`] where the temperature matters and the pressure can change.
 pub struct SubsonicInflow {
     pub rho: f64,
     pub u: f64,
     pub v: f64,
     pub w: f64,
+    /// **Without effect**: the stock gas laws take the energy from density and pressure.
     pub t: f64,
 }
 impl BoundaryCondition for SubsonicInflow {
@@ -524,6 +529,89 @@ impl BoundaryCondition for SubsonicInflow {
     }
     fn name(&self) -> &'static str {
         "SubsonicInflow"
+    }
+}
+
+/// Subsonic inflow with prescribed mass flow per area of the side, temperature and direction.
+///
+/// The pressure comes from the cell inside, the density from the gas law at that pressure and the
+/// prescribed temperature, the speed from the mass flow. So neither mass flow nor temperature depends on
+/// how the pressure inside develops. Any [`Eos`] works that solves
+/// [`isothermal_wall_ghost_density`](Eos::isothermal_wall_ghost_density), as the stock ones do. Species
+/// that a program carries beside [`CfdState`] need their own inflow value.
+///
+/// - **Near Mach 1.** If the pressure inside is too low for the mass flow, the normal speed stays at that
+///   of sound and the inflow has the higher pressure of sonic flow, like a choked nozzle. Mass flow and
+///   temperature still hold. Supersonic inflow needs [`SupersonicInflow`].
+/// - **Backflow.** The state at the side always flows inwards. The flux follows from it and from the gas
+///   inside, as at every face, so gas that runs against the inflow, for example behind a strong wave,
+///   lowers the mass that enters or leaves through the side until the pressure inside has risen. In a
+///   steady flow the prescribed mass enters.
+/// - **Sound** is reflected, a pulse of pressure with the same sign.
+///
+/// The side must be normal to a coordinate axis, or the mass flow counts per area normal to that axis.
+#[derive(Clone, Copy, Debug)]
+pub struct MassFlowInflow {
+    flow: f64,
+    t: f64,
+    direction: [f64; 3],
+}
+
+impl MassFlowInflow {
+    /// Inflow of `flow` (kg/(m² s)) through the side, at the static temperature `t` (K), along
+    /// `direction`, of any length. `flow` counts per area of the side, also for an oblique direction.
+    ///
+    /// # Panics
+    /// If `flow` or `t` is not positive and finite, or `direction` has no length.
+    pub fn new(flow: f64, t: f64, direction: [f64; 3]) -> Self {
+        let [x, y, z] = direction;
+        let length = x.hypot(y).hypot(z);
+        assert!(
+            [flow, t, length].iter().all(|x| x.is_finite() && *x > 0.0),
+            "MassFlowInflow needs a positive mass flow and temperature and a direction, \
+             not {flow} kg/(m² s), {t} K and {direction:?}"
+        );
+        Self { flow, t, direction: direction.map(|d| d / length) }
+    }
+}
+
+impl BoundaryCondition for MassFlowInflow {
+    /// # Panics
+    /// If the direction does not point into the domain, or the gas law finds no density for the
+    /// temperature.
+    fn ghost(&self, interior: &ConsVar, side: BoundarySide, eos: &dyn Eos) -> ConsVar {
+        let inward = self.direction[side.axis()] * if (side as usize).is_multiple_of(2) { 1.0 } else { -1.0 };
+        assert!(
+            inward > 0.0,
+            "the direction {:?} of MassFlowInflow at {side:?} must point into the domain",
+            self.direction
+        );
+        let inside = eos.cons_to_prim(interior);
+        let state = |p: f64| {
+            let rho = eos.isothermal_wall_ghost_density(inside.rho * (p / inside.p), p, inside.t, self.t);
+            let [u, v, w] = self.direction.map(|d| d * self.flow / (rho * inward));
+            let ghost = eos.prim_to_cons(&PrimVar::new(rho, u, v, w, p, self.t));
+            (ghost, self.flow / (rho * eos.sound_speed(&ghost)))
+        };
+        let mut p = inside.p;
+        let (mut ghost, mut mach) = state(p);
+        if mach > 1.0 {
+            // The normal Mach number goes with 1 / p, exactly so if the speed of sound depends on
+            // temperature alone. For others a few steps are enough.
+            for _ in 0..30 {
+                p *= mach;
+                (ghost, mach) = state(p);
+                if (mach - 1.0).abs() < 1e-9 {
+                    break;
+                }
+            }
+            assert!((mach - 1.0).abs() < 1e-2, "{self:?} finds no sonic state for {inside:?}");
+        }
+        // A state that is not finite is handed on, for the checks of the solver.
+        ghost
+    }
+    fn name(&self) -> &'static str {
+        "MassFlowInflow"
     }
 }
 
