@@ -16,7 +16,7 @@ use crate::split::SplitSides;
 use crate::{axis_centre_coords, MusclSlopes, ReconScratch, Slope, ViscousCellState};
 
 /// Per-cell values a seam exchange copies from owner to ghost.
-trait SeamValues: Default + Send + Sync + 'static {
+pub(crate) trait SeamValues: Default + Send + Sync + 'static {
     const WIDTH: usize;
     fn cells(&self) -> usize;
     fn pack(&self, c: usize, buf: &mut Vec<f64>);
@@ -55,7 +55,7 @@ impl<S: SeamValues> FieldData for Seam<S> {
     }
 }
 
-fn exchange<S: SeamValues>(store: &mut S, plan: &HaloPlan, comm: &dyn CommBackend) {
+pub(crate) fn exchange<S: SeamValues>(store: &mut S, plan: &HaloPlan, comm: &dyn CommBackend) {
     if plan.is_serial() {
         return;
     }

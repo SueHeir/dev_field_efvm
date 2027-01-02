@@ -807,6 +807,7 @@ pub fn compute_recon_slopes_system<M: CartesianMesh>(
 /// faces and body walls stay first order so the mirrored wall keeps the zero mass flux —
 /// with the face states taken from [`ReconScratch`], whose slopes and clip scale
 /// are exchanged first so both ranks at a seam compute the same flux.
+#[allow(clippy::too_many_arguments)]
 pub fn recon_flux_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
@@ -815,8 +816,10 @@ pub fn recon_flux_system<M: CartesianMesh>(
     cfg: Res<ReconstructionConfig>,
     comm: Res<CommResource>,
     mut sc: ResMut<ReconScratch>,
+    shock: Option<Res<crate::ShockAlignedDissipation>>,
 ) {
     sc.exchange(mesh.halo_plan(), &*comm.0);
+    let shock = shock.as_deref();
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
     let flux: &dyn RiemannFlux = &*flux.0;
@@ -857,7 +860,10 @@ pub fn recon_flux_system<M: CartesianMesh>(
             (state.u[f.owner], state.u[f.other])
         };
 
-        let fn_ = flux.flux_normal(&u_l, &u_r, eos, nhat);
+        let mut fn_ = flux.flux_normal(&u_l, &u_r, eos, nhat);
+        if let Some(shock) = shock {
+            fn_ = shock.apply(fn_, &state.u, eos, nhat, [f.owner, f.other], mask);
+        }
         state.rhs[f.owner] -= fn_ * (area / mesh.cell_volume(f.owner));
         if f.patch.is_none() && mesh.is_local_cell(f.other) {
             state.rhs[f.other] += fn_ * (area / mesh.cell_volume(f.other));
