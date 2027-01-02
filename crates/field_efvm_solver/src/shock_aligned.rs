@@ -26,7 +26,11 @@
 //!   shock of Mach 3, with a layer of a few cells, friction and heat changed by up to 7 % within 10 cells, by
 //!   2 % up to 60 cells and by 0.4 % at 100.
 //! - At the shoulder of an immersed blunt body, beyond 65° from the nose, the pressure jumps from step to step of
-//!   the staircase, and a few faces at the wall are damped.
+//!   the staircase, and a few faces at the wall are damped; with cells four times as long as wide from 45° to 65° on.
+//!   **At second order this can change the wall heat there by tens of percent** (up to 58 % at Mach 10), and that of the
+//!   whole body by a few percent. Finer cells do not help. Up to 50° it changes nothing. Do not use the heat of the
+//!   shoulder with this plugin.
+//! - Weak shocks are not damped: none below about Mach 1.3, all fully from about Mach 2.
 //! - On a sheared mesh the slope counts from the axes, not from the faces.
 //! - Gas that is stopped by a porous body can trigger it a little if it arrives faster than about a sixth of its
 //!   speed of sound.
@@ -240,7 +244,7 @@ impl ShockAlignedDissipation {
 }
 
 /// `PreFlux`: fill [`ShockAlignedDissipation`] in the first stage of each time step. The other stages use the
-/// same values: a shock moves by less than the one cell by which the sensor is wider.
+/// same values: a shock moves by less than the two cells by which the sensor is wider.
 pub fn shock_sensor_system<M: CartesianMesh>(
     mesh: Res<M>,
     reg: Res<FieldRegistry>,
