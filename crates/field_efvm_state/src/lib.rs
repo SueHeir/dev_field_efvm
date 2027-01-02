@@ -255,7 +255,8 @@ impl CfdState {
 /// Why a prescribed inflow does not fit the gas inside.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InflowMisfit {
-    /// The gas inside asks for flow out of the inflow. The face has gas at rest instead.
+    /// The gas inside asks for flow out of the inflow. With a prescribed total state the face has gas at
+    /// rest instead; against a prescribed mass flow the gas runs out.
     Stopped,
     /// The gas inside asks for more than the normal speed of sound. The face has just that.
     Choked,
@@ -266,16 +267,16 @@ pub enum InflowMisfit {
 /// The boundary step marks the faces of this rank in every stage. The time integrator sums them over
 /// all ranks at the end of a step and prints the first step with any. Some at the start of a run are
 /// normal, and so are faces at rest beside a wall hotter than the reservoir. Others in the final steps
-/// mean that the prescribed total state does not fit the flow.
+/// mean that the prescribed inflow does not fit the flow.
 ///
 /// Apps that register the boundary system or the integrator by hand get no count.
 #[derive(Clone, Debug, Default)]
 pub struct InflowMisfits {
-    /// Faces of the last step that had gas at rest in any stage, on all ranks.
+    /// Faces of the last step that had gas at rest or running out in any stage, on all ranks.
     pub stopped: usize,
     /// Faces of the last step that were choked in any stage, on all ranks.
     pub choked: usize,
-    /// All faces of total-state inflows, on all ranks.
+    /// All faces of watched inflows, on all ranks.
     pub faces: usize,
     /// Last step with a stopped or choked face.
     pub last_step: Option<u64>,

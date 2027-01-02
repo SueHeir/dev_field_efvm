@@ -2032,7 +2032,7 @@ fn inflow_misfit_step_system(
     let first = misfits.finish_step(sstate.step, sum);
     if first && comm.as_deref().is_none_or(|comm| comm.rank() == 0) {
         eprintln!(
-            "warning: in step {} the total-state inflow does not fit the gas inside: {}. This is normal at \
+            "warning: in step {} the prescribed inflow does not fit the gas inside: {}. This is normal at \
              the start of a run and printed once. Call inflow_misfit_summary after the last step to see \
              whether it ended",
             sstate.step,
@@ -2043,12 +2043,12 @@ fn inflow_misfit_step_system(
 
 fn misfit_faces(misfits: &InflowMisfits) -> String {
     format!(
-        "{} of {} inflow faces have gas at rest and {} are choked",
+        "{} of {} inflow faces have gas at rest or running out and {} are choked",
         misfits.stopped, misfits.faces, misfits.choked
     )
 }
 
-/// Last step in which the total-state inflow did not fit the gas inside, or `None` if it always did.
+/// Last step in which the prescribed inflow did not fit the gas inside, or `None` if it always did.
 ///
 /// `App::start` prints it at the end of the run. A program that loops over `App::run` must call it after
 /// the last step.
@@ -2059,14 +2059,14 @@ pub fn inflow_misfit_summary(app: &App) -> Option<String> {
     let end = if last == step {
         format!(
             ": in the last step {}. Faces at rest are normal beside a wall hotter than the reservoir; \
-             elsewhere the prescribed total state does not fit the flow at these faces",
+             elsewhere the prescribed inflow does not fit the flow at these faces",
             misfit_faces(&misfits)
         )
     } else {
         String::new()
     };
     Some(format!(
-        "the total-state inflow did not fit the gas inside in {} of {step} steps, last in step {last}{end}",
+        "the prescribed inflow did not fit the gas inside in {} of {step} steps, last in step {last}{end}",
         misfits.steps
     ))
 }

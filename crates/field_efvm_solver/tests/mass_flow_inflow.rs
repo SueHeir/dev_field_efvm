@@ -10,10 +10,10 @@ use field_efvm_boundary::{
 };
 use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_solver::{
-    CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, RkStage, SolverConfig,
-    SolverPlugin, SolverState,
+    inflow_misfit_summary, CfdStatePlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, RkStage,
+    SolverConfig, SolverPlugin, SolverState,
 };
-use field_efvm_state::{CfdState, PrimVar};
+use field_efvm_state::{CfdState, InflowMisfits, PrimVar};
 use grass_app::prelude::*;
 
 const P: f64 = 1e5;
@@ -28,8 +28,21 @@ fn duct<I: BoundaryCondition + 'static, O: BoundaryCondition + 'static>(
     end: O,
     (p, t): (f64, f64),
 ) -> App {
+    duct_from(n, inflow, end, move |_| (p, t, 0.0))
+}
+
+/// The same duct, filled with gas of pressure, temperature and speed `start(x)`.
+fn duct_from<I: BoundaryCondition + 'static, O: BoundaryCondition + 'static>(
+    n: usize,
+    inflow: I,
+    end: O,
+    start: impl Fn(f64) -> (f64, f64, f64) + Send + Sync + 'static,
+) -> App {
     let air = IdealGas::air();
-    let start = air.prim_to_cons(&PrimVar::new(p / (air.r_gas * t), 0.0, 0.0, 0.0, p, t));
+    let start = move |x: f64| {
+        let (p, t, u) = start(x);
+        air.prim_to_cons(&PrimVar::new(p / (air.r_gas * t), u, 0.0, 0.0, p, t))
+    };
     let mut app = App::new();
     app.add_plugins(FieldDefaultPlugins {
         mesh: UniformMeshConfig {
@@ -44,7 +57,7 @@ fn duct<I: BoundaryCondition + 'static, O: BoundaryCondition + 'static>(
             z_edges: None,
         },
     })
-    .add_plugins(CfdStatePlugin::new(move |_| start))
+    .add_plugins(CfdStatePlugin::new(move |x| start(x[0])))
     .add_plugins(IdealGasPlugin)
     .add_plugins(MusclPlugin::<UniformMesh>::hllc())
     .add_plugins(IntegratorPlugin::rk3())
@@ -86,6 +99,10 @@ fn contents(app: &App) -> [f64; 2] {
     let (air, cells) = (IdealGas::air(), cells(app));
     let sum = |f: &dyn Fn(&PrimVar) -> f64| cells.iter().map(f).sum::<f64>() / cells.len() as f64;
     [sum(&|q| q.rho), sum(&|q| air.prim_to_cons(q).rho_e)]
+}
+
+fn misfits(app: &App) -> InflowMisfits {
+    app.get_resource_ref::<InflowMisfits>().unwrap().clone()
 }
 
 fn mass_flow() -> MassFlowInflow {
@@ -160,6 +177,9 @@ fn a_choked_inflow_keeps_flow_and_temperature() {
     let mut app = duct(50, inflow, SupersonicOutflow, (0.3 * sonic, T));
     let first = air.cons_to_prim(&inflow.ghost(&air.prim_to_cons(&cells(&app)[0]), BoundarySide::XLo, &air));
     assert!((first.p / sonic - 1.0).abs() < 1e-9, "the start must choke the inflow: {first:?}");
+    run_until(&mut app, 1e-12);
+    let now = misfits(&app);
+    assert_eq!((now.stopped, now.choked, now.last_step), (0, 1, Some(1)), "{now:?}");
     run_until(&mut app, 0.05);
     for q in cells(&app) {
         assert!((q.rho * q.u / flow - 1.0).abs() < 1e-3, "{q:?}");
@@ -168,5 +188,41 @@ fn a_choked_inflow_keeps_flow_and_temperature() {
         let mach = q.u / (air.gamma * air.r_gas * q.t).sqrt();
         // The open end copies the gas in front of it, so it fixes no pressure and no exact Mach number.
         assert!((mach - 1.0).abs() < 0.1, "Mach {mach}");
+    }
+}
+
+/// A wave that runs against the inflow pushes gas out through it if it is strong enough. Steps with an
+/// outflow above a tenth of the prescribed mass flow are counted, steps with a clear inflow are not.
+#[test]
+fn a_strong_wave_against_the_inflow_is_counted() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let rho = P / (IdealGas::air().r_gas * T);
+    for strength in [1.5, 3.0, 10.0] {
+        let wave = move |x: f64| if x > 0.5 { (strength * P, T, 0.0) } else { (P, T, FLOW / rho) };
+        let mut app = duct_from(200, mass_flow(), SlipWall, wave);
+        let (mut outward, mut counted) = (0, 0_u64);
+        let mut mass = contents(&app)[0];
+        while time(&app) < 0.02 {
+            let start = time(&app);
+            run_until(&mut app, start + 1e-12);
+            let now = contents(&app)[0];
+            let flow = (now - mass) / (time(&app) - start) / FLOW;
+            let misfits = misfits(&app);
+            assert_eq!((misfits.choked, misfits.faces), (0, 1));
+            let marked = misfits.stopped == 1;
+            assert!(if marked { flow < 0.15 } else { flow > -0.1 }, "{flow} of the mass flow, {misfits:?}");
+            outward += (flow < 0.0) as usize;
+            counted += marked as u64;
+            mass = now;
+        }
+        println!("{strength} times the pressure: {outward} steps with outflow, {counted} counted");
+        if strength < 2.0 {
+            assert_eq!((outward, counted), (0, 0));
+        } else {
+            assert!(outward > 5 && counted > 5, "{outward} {counted}");
+            assert_eq!(misfits(&app).steps, counted);
+            let summary = inflow_misfit_summary(&app).unwrap();
+            assert!(summary.starts_with("the prescribed inflow did not fit the gas inside"), "{summary}");
+        }
     }
 }

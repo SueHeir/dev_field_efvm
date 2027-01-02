@@ -1,4 +1,5 @@
-//! Every rank count gives the same flow through a total-state inflow and counts the same faces.
+//! Every rank count gives the same flow through an inflow with a prescribed total state or mass flow, and
+//! counts the same faces.
 //!
 //! The test starts itself on 1, 2 and 4 ranks.
 #![cfg(feature = "mpi_backend")]
@@ -10,7 +11,7 @@ use field_core::{
     UniformMesh, UniformMeshConfig, UniformMeshPlugin,
 };
 use field_efvm_boundary::{
-    BoundaryPlugin, BoundaryRegistry, PressureOutlet, SlipWall, TotalStateInflow,
+    BoundaryPlugin, BoundaryRegistry, MassFlowInflow, PressureOutlet, SlipWall, TotalStateInflow,
 };
 use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_solver::{
@@ -37,7 +38,7 @@ impl Plugin for Alone {
 }
 
 /// A box of `N` x `N` cells. The inflow is oblique, and the gas in front of its lower part runs back.
-fn app(grid: Option<[i32; 2]>) -> App {
+fn app(grid: Option<[i32; 2]>, mass_flow: bool) -> App {
     let config = UniformMeshConfig {
         nx: N,
         ny: N,
@@ -74,11 +75,16 @@ fn app(grid: Option<[i32; 2]>) -> App {
         );
     }
     let air = IdealGas::air();
-    let sides = BoundaryRegistry::default()
+    let direction = [1.0, 0.2, 0.0];
+    let mut sides = BoundaryRegistry::default()
         .with_axis(1, SlipWall)
         .with_axis(2, SlipWall)
-        .with(BoundarySide::XLo, TotalStateInflow::new(1.05e5, 305.0, [1.0, 0.2, 0.0]))
         .with(BoundarySide::XHi, PressureOutlet { p: 1e5 });
+    if mass_flow {
+        sides.set(BoundarySide::XLo, MassFlowInflow::new(30.0, 305.0, direction));
+    } else {
+        sides.set(BoundarySide::XLo, TotalStateInflow::new(1.05e5, 305.0, direction));
+    }
     app.add_plugins(CfdStatePlugin::new(move |x| {
         let (u, t) = (200.0 * (x[1] - 0.4), 300.0 + 20.0 * x[0]);
         air.prim_to_cons(&PrimVar::new(1e5 / (air.r_gas * t), u, 0.0, 0.0, 1e5, t))
@@ -96,8 +102,8 @@ fn app(grid: Option<[i32; 2]>) -> App {
 }
 
 /// Runs the decomposed box beside the whole one and compares both after every step.
-fn check(grid: [i32; 2]) {
-    let mut runs = [app(Some(grid)), app(None)];
+fn check(grid: [i32; 2], mass_flow: bool) {
+    let mut runs = [app(Some(grid), mass_flow), app(None, mass_flow)];
     runs.iter_mut().for_each(|app| {
         app.prepare();
     });
@@ -116,7 +122,7 @@ fn check(grid: [i32; 2]) {
         assert_eq!(shared.2, N);
         counts.push(shared.0);
     }
-    // Some faces but not all are stopped at first, and none at the end.
+    // Some faces but not all are stopped or let gas out at first, and none at the end.
     assert!(counts[0] > 1 && counts[0] < N && counts[STEPS - 1] == 0, "{counts:?}");
     let [shared, whole] = &runs;
     assert_eq!(inflow_misfit_summary(shared), inflow_misfit_summary(whole));
@@ -134,7 +140,7 @@ fn check(grid: [i32; 2]) {
         }
     }
     if comm.rank() == 0 {
-        println!("{grid:?}: {} stopped faces at first", counts[0]);
+        println!("{grid:?}, mass flow {mass_flow}: {} stopped faces at first", counts[0]);
     }
 }
 
@@ -151,7 +157,9 @@ fn total_state_inflow_ranks() {
             2 => &[[2, 1], [1, 2]],
             _ => &[[4, 1], [1, 4], [2, 2]],
         };
-        grids.iter().for_each(|&grid| check(grid));
+        for mass_flow in [false, true] {
+            grids.iter().for_each(|&grid| check(grid, mass_flow));
+        }
         std::fs::write(format!("{dir}/{}", comm.rank()), size.to_string()).unwrap();
         drop(comm);
         finalize_mpi();
@@ -176,10 +184,11 @@ fn total_state_inflow_ranks() {
         let finished =
             (0..n).all(|rank| std::fs::read_to_string(format!("{dir}/{rank}")).ok() == Some(n.to_string()));
         assert!(output.status.success() && finished, "np={n}: {err}");
-        // One warning for each run with a communicator of its own: n whole boxes and the shared ones.
+        // For each kind of inflow one warning from every run with a communicator of its own: n whole boxes
+        // and the shared ones.
         let shared = [1, 2, 3][n / 2];
         let warnings = err.matches("does not fit the gas inside").count();
-        assert_eq!(warnings, shared * (n + 1), "np={n}: {err}");
+        assert_eq!(warnings, 2 * shared * (n + 1), "np={n}: {err}");
         assert!(err.contains("5 of 16 inflow faces have gas at rest"), "np={n}: {err}");
         assert!(err.contains("Call inflow_misfit_summary"), "np={n}: {err}");
     }

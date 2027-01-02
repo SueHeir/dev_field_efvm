@@ -3,7 +3,7 @@
 use field_core::BoundarySide::{self, *};
 use field_efvm_boundary::{BoundaryCondition, MassFlowInflow, SubsonicInflow};
 use field_efvm_eos::{EquilibriumAir, Eos, IdealGas, ThermallyPerfectGas};
-use field_efvm_state::PrimVar;
+use field_efvm_state::{InflowMisfit, PrimVar};
 
 const SIDES: [BoundarySide; 6] = [XLo, XHi, YLo, YHi, ZLo, ZHi];
 
@@ -77,6 +77,31 @@ fn a_choked_inflow_has_sonic_flow() {
         assert!(mach < 1.0 && (above.p / choked.p - 1.001).abs() < 1e-6, "{name}: {above:?}");
         let (below, _) = state(0.999 * choked.p);
         assert!((below.p / choked.p - 1.0).abs() < 1e-6, "{name}: {below:?}");
+    }
+}
+
+/// On every side and for every gas law: gas that runs out faster than the inflow comes in is a misfit, and
+/// so is too low a pressure; gas at rest, or running in, is none.
+#[test]
+fn backflow_and_choking_are_misfits() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    for (eos, name, _) in gases() {
+        for side in SIDES {
+            let (direction, sign) = inward(side, 0.8);
+            // 34 m/s at 1e5 Pa and 300 K.
+            let bc = MassFlowInflow::new(40.0, 300.0, direction);
+            let misfit = |p: f64, speed: f64| {
+                let rho = eos.isothermal_wall_ghost_density(p / (eos.r_gas() * 300.0), p, 300.0, 300.0);
+                let mut velocity = [50.0; 3];
+                velocity[side.axis()] = sign * speed;
+                let [u, v, w] = velocity;
+                bc.inflow_misfit(&eos.prim_to_cons(&PrimVar::new(rho, u, v, w, p, 300.0)), side, &*eos)
+            };
+            let found = [(1e5, 100.0), (1e5, 0.0), (1e5, -30.0), (1e5, -40.0), (5e3, 0.0)]
+                .map(|(p, speed)| misfit(p, speed));
+            let expected = [None, None, None, Some(InflowMisfit::Stopped), Some(InflowMisfit::Choked)];
+            assert_eq!(found, expected, "{name}, {side:?}");
+        }
     }
 }
 
