@@ -23,9 +23,14 @@ fn outward(side: BoundarySide) -> f64 {
     if (side as usize).is_multiple_of(2) { -1.0 } else { 1.0 }
 }
 
-fn outgoing_invariant(state: &ConsVar, side: BoundarySide) -> f64 {
+/// Invariant that the gas `inside` sends out, and its value with the velocity and pressure of `face` if the
+/// gas inside gets there without heat.
+fn outgoing_invariants(inside: &ConsVar, face: &ConsVar, side: BoundarySide) -> [f64; 2] {
     let air = IdealGas::air();
-    outward(side) * state.velocity()[side.axis()] + 2.0 * air.sound_speed(state) / (air.gamma - 1.0)
+    let pressure = air.pressure(face) / air.pressure(inside);
+    let sound = air.sound_speed(inside) * pressure.powf(0.5 * (air.gamma - 1.0) / air.gamma);
+    [(inside, air.sound_speed(inside)), (face, sound)]
+        .map(|(gas, a)| outward(side) * gas.velocity()[side.axis()] + 2.0 * a / (air.gamma - 1.0))
 }
 
 /// Total pressure and total temperature.
@@ -57,7 +62,7 @@ fn total_state_and_outgoing_invariant() {
             let direction = inward(side, normal);
             let inflow = TotalStateInflow::new(p0, t0, direction.map(|d| 7.0 * d));
             for n in -20..=60 {
-                for t in [150.0, 290.0, 300.0, 400.0] {
+                for t in [20.0, 150.0, 290.0, 300.0, 400.0, 2000.0] {
                     let mach = 0.05 * f64::from(n);
                     let a = (air.gamma * air.r_gas * t).sqrt();
                     let interior = gas(9.0e4, t, direction.map(|d| mach * a * d));
@@ -71,8 +76,7 @@ fn total_state_and_outgoing_invariant() {
                         near(velocity[d], speed * direction[d], a0, "direction");
                     }
                     let sound = air.sound_speed(&ghost);
-                    let asked = outgoing_invariant(&interior, side);
-                    let kept = outgoing_invariant(&ghost, side);
+                    let [asked, kept] = outgoing_invariants(&interior, &ghost, side);
                     let name = format!("{side:?}, normal part {normal}, Mach {mach}, {t} K");
                     match inflow.misfit(&interior, side, &air) {
                         None => {
@@ -120,6 +124,40 @@ fn its_own_gas_fits() {
     }
 }
 
+/// Gas at rest with the total pressure stays at rest, whatever its temperature.
+#[test]
+fn equal_pressure_drives_no_flow() {
+    let air = IdealGas::air();
+    let inflow = TotalStateInflow::new(1e5, 300.0, [1.0, 0.0, 0.0]);
+    for t in [10.0, 75.0, 150.0, 270.0, 300.0, 330.0, 600.0, 3000.0] {
+        let interior = gas(1e5, t, [0.0; 3]);
+        let speed = inflow.ghost(&interior, XLo, &air).velocity()[0];
+        assert!(speed.abs() < 1e-9, "gas at {t} K inside: the inflow blows with {speed} m/s");
+    }
+}
+
+/// The face has the speed between the reservoir and gas of another temperature, as the exact solution of
+/// the wave into the gas inside gives it. At higher pressure than the reservoir the gas inside stops it.
+#[test]
+fn speed_into_cold_and_hot_gas() {
+    let air = IdealGas::air();
+    let (p0, t0) = (1e5, 300.0);
+    let inflow = TotalStateInflow::new(p0, t0, [1.0, 0.0, 0.0]);
+    for t in [75.0, 150.0, 300.0, 600.0, 1200.0] {
+        for ratio in [0.9, 0.97, 0.999] {
+            let interior = gas(ratio * p0, t, [0.0; 3]);
+            let face = air.cons_to_prim(&inflow.ghost(&interior, XLo, &air));
+            // Speed behind the shock that lifts the gas inside to the pressure of the face.
+            let (rho, p) = (interior.rho, ratio * p0);
+            let shock = (face.p - p) * (2.0 / (rho * ((air.gamma + 1.0) * face.p + (air.gamma - 1.0) * p))).sqrt();
+            assert!(face.u > 0.0 && (face.u / shock - 1.0).abs() < 2e-3, "{t} K, {ratio}: {} {shock}", face.u);
+            assert_eq!(inflow.misfit(&interior, XLo, &air), None, "{t} K, {ratio}");
+        }
+        let pressed = gas(1.01 * p0, t, [0.0; 3]);
+        assert_eq!(inflow.misfit(&pressed, XLo, &air), Some(InflowMisfit::Stopped), "{t} K");
+    }
+}
+
 /// A sound wave that arrives at Mach number `M` comes back with `-(1 - M) / (1 + M)` of its pressure.
 #[test]
 fn reflection_of_sound() {
@@ -162,12 +200,11 @@ fn fluxes_where_no_inflow_fits() {
     assert!(out.rho < 0.0 && out.rho > back.rho_u, "{out:?}");
     let enthalpy = (back.rho_e + 1e5) / back.rho;
     assert!((out.rho_e / out.rho / enthalpy - 1.0).abs() < 0.02, "{out:?}");
-    // Hotter gas that moves in: the reservoir follows, slower than the gas inside.
-    let speed = 0.05 * (air.gamma * air.r_gas * 310.0).sqrt();
-    let hot = gas(1e5, 310.0, [speed, 0.0, 0.0]);
-    let slow = flux(&hot);
-    println!("hot gas moves in with {:.2}, the face lets in {:.2} kg/(m²·s)", hot.rho_u, slow.rho);
-    assert!(slow.rho > 0.0 && slow.rho < hot.rho_u, "{slow:?}");
+    // So does hot gas that runs back, and hot gas under too much pressure.
+    for hot in [gas(1e5, 600.0, [-17.0, 0.0, 0.0]), gas(1.05e5, 600.0, [0.0; 3])] {
+        let out = flux(&hot);
+        assert!(out.rho < 0.0, "{out:?}");
+    }
 }
 
 #[test]

@@ -1,5 +1,5 @@
-//! Ducts with a total-state inflow: reflection of sound, start-up, a reservoir that never fits, and a
-//! heated wall.
+//! Ducts with a total-state inflow: reflection of sound, start-up, gas of another temperature, a reservoir
+//! that never fits, and a heated wall.
 
 use field_core::{
     BoundarySide, FieldDefaultPlugins, FieldRegistry, StructuredMesh, UniformMesh,
@@ -133,7 +133,7 @@ fn a_pulse_is_reflected() {
 #[test]
 fn start_up_with_backflow_ends_in_the_prescribed_flow() {
     let _mpi = cfd_test_harness::serialize_mpi();
-    let mut app = duct(50, reservoir(0.4), Some(P), |_| state(P, 400.0, -20.0));
+    let mut app = duct(50, reservoir(0.4), Some(P), |_| state(P, 400.0, -60.0));
     step(&mut app);
     assert_eq!((misfits(&app).stopped, misfits(&app).choked), (1, 0));
     for _ in 0..8000 {
@@ -148,6 +148,18 @@ fn start_up_with_backflow_ends_in_the_prescribed_flow() {
     for q in cells(&app) {
         assert!((q.u / (0.4 * sound()) - 1.0).abs() < 2e-3, "{q:?}");
         assert!((q.p / P - 1.0).abs() < 2e-3 && (q.t / T - 1.0).abs() < 2e-3, "{q:?}");
+    }
+}
+
+/// Cold or hot gas at rest with the pressure of the reservoir stays where it is.
+#[test]
+fn a_contact_at_equal_pressure_stays_at_rest() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    for t in [75.0, 150.0, 600.0] {
+        let mut app = duct(50, reservoir(0.0), Some(P), move |_| state(P, t, 0.0));
+        (0..200).for_each(|_| step(&mut app));
+        let fastest = cells(&app).iter().fold(0.0f64, |m, q| m.max(q.u.abs()));
+        assert!(fastest < 1e-6, "{t} K inside: {fastest} m/s");
     }
 }
 
@@ -167,9 +179,9 @@ fn a_reservoir_that_never_fits_is_named() {
     assert!(cells(&app).iter().all(|q| q.u < 0.0 && q.p.is_finite()));
 }
 
-/// Beside a wall hotter than the reservoir the faces at rest belong to the steady flow.
+/// Gas that a wall heats at the inflow does not stop the faces beside it.
 #[test]
-fn faces_beside_a_heated_wall_stay_at_rest() {
+fn gas_flows_in_beside_a_heated_wall() {
     let _mpi = cfd_test_harness::serialize_mpi();
     const NX: usize = 20;
     const NY: usize = 16;
@@ -217,12 +229,11 @@ fn faces_beside_a_heated_wall_stay_at_rest() {
     for _ in 0..1000 {
         step(&mut app);
         let now = misfits(&app);
-        assert_eq!((now.stopped, now.choked, now.faces), (2, 0, NY));
+        assert_eq!((now.stopped, now.choked, now.faces), (0, 0, NY));
     }
     let change = column(&app).iter().zip(&before).map(|(a, b)| (a / b - 1.0).abs()).fold(0.0, f64::max);
     println!("first column {before:.2?}, largest change {change:.1e}");
     assert!(before.iter().all(|&flow| flow > 0.0) && change < 1e-3, "{change}");
-    let summary = inflow_misfit_summary(&app).unwrap();
-    assert!(summary.contains("2 of 16 inflow faces have gas at rest"), "{summary}");
-    assert!(summary.contains("normal beside a wall hotter than the reservoir"), "{summary}");
+    assert!(before[0] > 0.6 * before[NY / 2], "the wall stops the inflow: {before:?}");
+    assert_eq!(inflow_misfit_summary(&app), None);
 }

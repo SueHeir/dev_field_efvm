@@ -265,8 +265,7 @@ pub enum InflowMisfit {
 ///
 /// The boundary step marks the faces of this rank in every stage. The time integrator sums them over
 /// all ranks at the end of a step and prints the first step with any. Some at the start of a run are
-/// normal, and so are faces at rest beside a wall hotter than the reservoir. Others in the final steps
-/// mean that the prescribed total state does not fit the flow.
+/// normal. In the final steps they mean that the prescribed total state does not fit the flow.
 ///
 /// Apps that register the boundary system or the integrator by hand get no count.
 #[derive(Clone, Debug, Default)]

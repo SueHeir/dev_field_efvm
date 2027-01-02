@@ -2058,8 +2058,7 @@ pub fn inflow_misfit_summary(app: &App) -> Option<String> {
     let step = app.get_resource_ref::<SolverState>()?.step;
     let end = if last == step {
         format!(
-            ": in the last step {}. Faces at rest are normal beside a wall hotter than the reservoir; \
-             elsewhere the prescribed total state does not fit the flow at these faces",
+            ": in the last step {}. The prescribed total state does not fit the flow at these faces",
             misfit_faces(&misfits)
         )
     } else {

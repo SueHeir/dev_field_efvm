@@ -529,21 +529,21 @@ impl BoundaryCondition for SubsonicInflow {
 
 /// Subsonic inflow with prescribed total pressure, total temperature and direction; it reflects sound.
 ///
-/// The outgoing invariant `u_n + 2 a / (γ - 1)` of the gas inside sets the speed. A pulse of sound that
+/// The outgoing invariant `u_n + 2 a / (γ - 1)` of the gas inside sets the speed. Behind the face that gas
+/// has the pressure and normal velocity of the inflow, but it keeps its own temperature, so the two gases
+/// meet in a contact: gas at rest with the pressure `p0` stays at rest, cold or hot. A pulse of sound that
 /// arrives at Mach number `M` comes back with `-(1 - M) / (1 + M)` of its pressure. The gas must be
 /// calorically perfect.
 ///
 /// For some gas inside no such inflow exists. The outgoing invariant is then given up, the total state
 /// is kept, and the face is counted in [`InflowMisfits`]:
-/// - If the gas inside asks for flow out of the inflow, as in the start-up or if it is too hot, the face
+/// - If the gas inside asks for flow out of the inflow, as in the start-up or if its pressure is too high, the face
 ///   has gas at rest with the total pressure and temperature. It is no wall: gas that runs back leaves,
 ///   and the flux follows from the two states at the face.
 /// - If it asks for more than the normal speed of sound, the face has that speed. Supersonic inflow
 ///   needs [`SupersonicInflow`].
 ///
-/// Beside a wall hotter than `t0`, faces at rest can be part of a steady flow: the wall heats the gas in
-/// front of them. Elsewhere such faces in the final steps mean that the prescribed state does not fit
-/// the flow.
+/// Such faces in the final steps mean that the prescribed state does not fit the flow.
 ///
 /// The count and its warning need [`BoundaryPlugin`] or [`StructuredBoundaryPlugin`] and the
 /// `IntegratorPlugin` of the solver. An app that registers [`boundary_system`] or the integrator by hand
@@ -588,8 +588,13 @@ impl TotalStateInflow {
     /// Speed along the direction, and whether it had to be limited.
     ///
     /// With `b = (γ - 1) / 2`, the outward velocity `u_n` and the part `m` of the direction along the
-    /// inward normal, the invariant `j = a + b u_n` of the gas inside gives `a = j + b m V`. That and the
-    /// total temperature, `a² + b V² = a0²`, give `V`.
+    /// inward normal, the invariant `a_i + b u_n` of the gas inside gives `a_c = a_i + b u_n + b m V` for the
+    /// sound speed `a_c` of that gas at the face. It gets there without heat, so `a_c` goes with `p^(b / γ)`, as the
+    /// sound speed `a` of the inflow does. The ratio `s = a_c / a` is therefore that at the pressure `p0`, and
+    /// `a = j + b m V / s` with `j = (a_i + b u_n) / s`. That and the total temperature, `a² + b V² = a0²`,
+    /// give `V`. Gas inside with the entropy of the inflow has `s = 1`.
+    ///
+    /// A strong shock into the gas inside is not free of heat. The speed is then somewhat too low.
     fn speed(
         &self,
         interior: &ConsVar,
@@ -614,18 +619,21 @@ impl TotalStateInflow {
         let gamma = eos.gamma(self.t0);
         let b = 0.5 * (gamma - 1.0);
         let a0_sq = gamma * eos.r_gas() * self.t0;
-        let j = eos.sound_speed(interior) + b * outward * interior.velocity()[axis];
-        // `j` falls from a0 at rest to (1 - b) m V where the normal speed m V is that of sound.
+        let a_inside = eos.sound_speed(interior);
+        let s = a_inside / a0_sq.sqrt() * (self.p0 / eos.pressure(interior)).powf(b / gamma);
+        let j = (a_inside + b * outward * interior.velocity()[axis]) / s;
+        // `j` falls from a0 at rest to (1 - b / s) m V where the normal speed m V is that of sound.
         let sonic = (a0_sq / (b + m * m)).sqrt();
         if j >= a0_sq.sqrt() {
             (0.0, Some(InflowMisfit::Stopped))
-        } else if j <= (1.0 - b) * m * sonic {
+        } else if j <= (1.0 - b / s) * m * sonic {
             (sonic, Some(InflowMisfit::Choked))
         } else {
             // The positive root, in a form without cancellation at low speed.
             let c = (a0_sq - j * j) / b;
-            let h = m * j;
-            (c / (h + (h * h + (1.0 + b * m * m) * c).sqrt()), None)
+            let k = m / s;
+            let h = k * j;
+            (c / (h + (h * h + (1.0 + b * k * k) * c).sqrt()), None)
         }
     }
 }
