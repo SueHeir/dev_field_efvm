@@ -191,8 +191,8 @@ fn a_choked_inflow_keeps_flow_and_temperature() {
     }
 }
 
-/// A wave that runs against the inflow pushes gas out through it if it is strong enough. Steps with an
-/// outflow above a tenth of the prescribed mass flow are counted, steps with a clear inflow are not.
+/// A wave that runs against the inflow pushes gas out through it if it is strong enough. Steps with outflow
+/// are counted. So is a step with outflow in one of its stages only, in which a little mass can enter.
 #[test]
 fn a_strong_wave_against_the_inflow_is_counted() {
     let _mpi = cfd_test_harness::serialize_mpi();
@@ -201,6 +201,7 @@ fn a_strong_wave_against_the_inflow_is_counted() {
         let wave = move |x: f64| if x > 0.5 { (strength * P, T, 0.0) } else { (P, T, FLOW / rho) };
         let mut app = duct_from(200, mass_flow(), SlipWall, wave);
         let (mut outward, mut counted) = (0, 0_u64);
+        let (mut missed, mut inward) = (0.0_f64, 0.0_f64);
         let mut mass = contents(&app)[0];
         while time(&app) < 0.02 {
             let start = time(&app);
@@ -210,12 +211,18 @@ fn a_strong_wave_against_the_inflow_is_counted() {
             let misfits = misfits(&app);
             assert_eq!((misfits.choked, misfits.faces), (0, 1));
             let marked = misfits.stopped == 1;
-            assert!(if marked { flow < 0.15 } else { flow > -0.1 }, "{flow} of the mass flow, {misfits:?}");
+            if marked {
+                inward = inward.max(flow);
+            } else {
+                missed = missed.max(-flow);
+            }
             outward += (flow < 0.0) as usize;
             counted += marked as u64;
             mass = now;
         }
-        println!("{strength} times the pressure: {outward} steps with outflow, {counted} counted");
+        println!("{strength} times the pressure: {outward} steps with outflow, {counted} counted; missed up to {missed:.3}, \
+             counted in spite of inflow up to {inward:.3} of the mass flow");
+        assert!(missed < 0.01 && inward < 0.15, "{missed} {inward}");
         if strength < 2.0 {
             assert_eq!((outward, counted), (0, 0));
         } else {
@@ -224,5 +231,34 @@ fn a_strong_wave_against_the_inflow_is_counted() {
             let summary = inflow_misfit_summary(&app).unwrap();
             assert!(summary.starts_with("the prescribed inflow did not fit the gas inside"), "{summary}");
         }
+    }
+}
+
+/// Gas of another temperature in front of the inflow: colder, as where hot gas is blown into cold, and
+/// hotter. Mass leaves in a step where the face is counted, and enters where it is not.
+#[test]
+fn backflow_is_counted_at_any_temperature_inside() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    let air = IdealGas::air();
+    for ratio in [1.0 / 3.0, 2.0 / 3.0, 1.0, 3.0] {
+        let t = ratio * T;
+        let rho = P / (air.r_gas * t);
+        let (mut counted, mut wrong) = (0, 0.0_f64);
+        for k in 0..60 {
+            // From inflow to outflow at up to six times the speed of the inflow.
+            let speed = (1.0 - 7.0 * k as f64 / 59.0) * FLOW * air.r_gas * T / P;
+            let mut app = duct_from(20, mass_flow(), SupersonicOutflow, move |_| (P, t, speed));
+            let mass = contents(&app)[0];
+            run_until(&mut app, 1e-12);
+            // The gas at the far end still has the speed of the start.
+            let flow = ((contents(&app)[0] - mass) / time(&app) + rho * speed) / FLOW;
+            let marked = misfits(&app).stopped == 1;
+            counted += marked as usize;
+            if marked == (flow > 0.0) {
+                wrong = wrong.max(flow.abs());
+            }
+        }
+        println!("{ratio:.2} of the temperature: {counted} of 60 counted, wrong up to {wrong:.3} of the mass flow");
+        assert!(counted > 10 && wrong < 0.01, "{ratio}: {counted}, {wrong}");
     }
 }

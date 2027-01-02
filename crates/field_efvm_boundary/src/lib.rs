@@ -35,6 +35,7 @@ pub use field_efvm_eos::{
     solve_radiative_equilibrium_detailed, solve_radiative_equilibrium_from_guess,
     solve_radiative_equilibrium_temperature, RadiativeEqSolveResult, STEFAN_BOLTZMANN,
 };
+use field_efvm_riemann::{Hllc, RiemannFlux};
 use field_efvm_state::{
     CfdState, ConsVar, InflowMisfit, InflowMisfits, PrimVar, WallFaceTemperatures,
 };
@@ -568,8 +569,10 @@ impl BoundaryCondition for SubsonicInflow {
 ///   `M = 1 / γ`, about 0.7.
 ///
 /// Faces that are choked or let gas out are counted in [`InflowMisfits`], with a warning the first time.
-/// Whether gas leaves is estimated from the cell inside; an outflow below about a tenth of `flow` can be
-/// missed. The count needs [`BoundaryPlugin`] or [`StructuredBoundaryPlugin`] and the `IntegratorPlugin` of
+/// Whether gas leaves is taken from the first-order [`Hllc`] flux at the side. With HLLC in the solver the
+/// tests miss no outflow above a hundredth of `flow`, with gas inside at a third to three times `t`.
+/// Another flux can change its sign elsewhere, mainly if the temperatures differ much and the inflow is
+/// fast. The count needs [`BoundaryPlugin`] or [`StructuredBoundaryPlugin`] and the `IntegratorPlugin` of
 /// the solver.
 ///
 /// The side must be normal to a coordinate axis, or the mass flow counts per area normal to that axis.
@@ -644,8 +647,7 @@ impl BoundaryCondition for MassFlowInflow {
         true
     }
 
-    /// Gas leaves where the contact between the gas at the side and the gas inside moves outwards, here
-    /// with the speed from acoustic waves.
+    /// Gas leaves where the HLLC flux between the state at the side and the gas inside points outwards.
     fn inflow_misfit(
         &self,
         interior: &ConsVar,
@@ -654,14 +656,12 @@ impl BoundaryCondition for MassFlowInflow {
     ) -> Option<InflowMisfit> {
         let (ghost, choked) = self.state(interior, side, eos);
         let axis = side.axis();
-        let inward = self.direction[axis].signum();
-        let impedance = |u: &ConsVar| u.rho * eos.sound_speed(u);
-        let speed = |u: &ConsVar| inward * u.velocity()[axis];
-        let contact = impedance(&ghost) * speed(&ghost)
-            + impedance(interior) * speed(interior)
-            + eos.pressure(&ghost)
-            - eos.pressure(interior);
-        if contact < 0.0 {
+        let leaves = if self.direction[axis] > 0.0 {
+            Hllc.flux(&ghost, interior, eos, axis).rho < 0.0
+        } else {
+            Hllc.flux(interior, &ghost, eos, axis).rho > 0.0
+        };
+        if leaves {
             Some(InflowMisfit::Stopped)
         } else if choked {
             Some(InflowMisfit::Choked)
