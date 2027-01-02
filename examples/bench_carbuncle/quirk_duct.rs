@@ -444,7 +444,7 @@ impl CartesianMesh for PerturbedDuctMesh {
         if !self.is_local_cell(c) {
             return &[];
         }
-        let dir = axis * 2 + hi as usize;
+        let dir = axis * 2 + usize::from(!hi); // the table has the high side first
         &self.axis_nbr[c * 6 + dir..c * 6 + dir + 1]
     }
 }
