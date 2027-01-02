@@ -27,8 +27,6 @@
 //!   1.5 % up to 60 cells and by 0.3 % at 100.
 //! - Gas that is stopped by a porous body can trigger it a little if it arrives faster than about a sixth of its
 //!   speed of sound.
-//! - Smooth flow that is too coarsely resolved can trigger it a little: the core of a strong vortex did at
-//!   4 cells per core radius, and not at 8.
 //! - The instability can also show on shocks at other angles, which stay as they are.
 //! - All flux plugins of this crate and the axisymmetric one use it. A program with its own loop over the
 //!   faces must call [`ShockAlignedDissipation::apply`]. The SST turbulence model carries its quantities with
