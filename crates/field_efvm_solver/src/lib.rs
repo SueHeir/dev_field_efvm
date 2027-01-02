@@ -62,6 +62,11 @@ pub use cfl_scan::{
 mod split;
 pub use split::SplitSides;
 
+pub mod shock_aligned;
+pub use shock_aligned::{
+    shock_sensor_system, ShockAlignedDissipation, ShockAlignedDissipationPlugin,
+};
+
 mod seam;
 pub use seam::{seam_gradient_system, SeamGradients};
 
@@ -200,10 +205,14 @@ pub fn flux_system<M: FvMesh>(
     reg: Res<FieldRegistry>,
     eos: Res<EosResource>,
     flux: Res<RiemannFluxResource>,
+    shock: Option<Res<ShockAlignedDissipation>>,
 ) {
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
     let flux: &dyn RiemannFlux = &*flux.0;
+    let shock = shock.as_deref();
+    let mask = reg.get::<SolidMask>();
+    let mask = mask.as_deref();
 
     mesh.for_each_face(&mut |f| {
         let u_owner = state.u[f.owner];
@@ -214,7 +223,10 @@ pub fn flux_system<M: FvMesh>(
             return;
         }
         let nhat = [an[0] / area, an[1] / area, an[2] / area];
-        let fn_ = flux.flux_normal(&u_owner, &u_other, eos, nhat);
+        let mut fn_ = flux.flux_normal(&u_owner, &u_other, eos, nhat);
+        if let Some(shock) = shock {
+            fn_ = shock.apply(fn_, &state.u, eos, nhat, [f.owner, f.other], mask);
+        }
 
         // `owner` is always a local interior cell. Scatter into `other` only when
         // it is an owned cell (an interior face's `other` may be a halo ghost
@@ -504,8 +516,10 @@ pub fn muscl_flux_system<M: CartesianMesh>(
     flux: Res<RiemannFluxResource>,
     comm: Res<CommResource>,
     mut slopes: ResMut<MusclSlopes>,
+    shock: Option<Res<ShockAlignedDissipation>>,
 ) {
     slopes.exchange(mesh.halo_plan(), &*comm.0);
+    let shock = shock.as_deref();
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let eos: &dyn Eos = &*eos.0;
     let flux: &dyn RiemannFlux = &*flux.0;
@@ -521,7 +535,10 @@ pub fn muscl_flux_system<M: CartesianMesh>(
         }
         let nhat = [an[0] / area, an[1] / area, an[2] / area];
         let (u_l, u_r) = slopes.face_states(&*mesh, &state.u, mask, f);
-        let fn_ = flux.flux_normal(&u_l, &u_r, eos, nhat);
+        let mut fn_ = flux.flux_normal(&u_l, &u_r, eos, nhat);
+        if let Some(shock) = shock {
+            fn_ = shock.apply(fn_, &state.u, eos, nhat, [f.owner, f.other], mask);
+        }
         state.rhs[f.owner] -= fn_ * (area / mesh.cell_volume(f.owner));
         if f.patch.is_none() && mesh.is_local_cell(f.other) {
             state.rhs[f.other] += fn_ * (area / mesh.cell_volume(f.other));
@@ -582,12 +599,27 @@ pub fn flux_fast_system<M: StructuredMesh, F: FluxScheme + Send + Sync + 'static
     eos: Res<EosResource>,
     scheme: Res<F>,
     mut scratch: ResMut<SolverScratch>,
+    shock: Option<Res<ShockAlignedDissipation>>,
 ) {
+    let shock = shock.as_deref();
+    let mask = reg.get::<SolidMask>();
+    let mask = mask.as_deref();
     let eos: &dyn Eos = &*eos.0;
     let scheme = &*scheme;
     let mut state = reg.expect_mut::<CfdState>("CfdState not registered");
     let n = mesh.n_cells_total();
     scratch.refresh(&state.u, eos, n);
+    let face_flux = |u: &[ConsVar], scratch: &SolverScratch, l: usize, r: usize, dir: usize| {
+        let f = cached_flux(scheme, u, scratch, l, r, eos, dir);
+        match shock {
+            Some(shock) => {
+                let mut nhat = [0.0; 3];
+                nhat[dir] = 1.0;
+                shock.apply(f, u, eos, nhat, [l, r], mask)
+            }
+            None => f,
+        }
+    };
 
     let [ni, nj, nk] = mesh.dims();
     let ng = mesh.n_ghost();
@@ -613,7 +645,7 @@ pub fn flux_fast_system<M: StructuredMesh, F: FluxScheme + Send + Sync + 'static
                     let inv = area / vol;
                     // +axis face: F·n̂ = flux(owner, other). Out of owner; into other
                     // only if the neighbour is a local interior cell.
-                    let f = cached_flux(scheme, &state.u, &scratch, owner, hi, eos, dir);
+                    let f = face_flux(&state.u, &scratch, owner, hi, dir);
                     state.rhs[owner] -= f * inv;
                     if hi_interior {
                         state.rhs[hi] += f * (area / mesh.cell_volume(hi));
@@ -621,7 +653,7 @@ pub fn flux_fast_system<M: StructuredMesh, F: FluxScheme + Send + Sync + 'static
                     // −axis face at the low edge: outward normal flips, owner sits on
                     // the + side ⇒ contribution is +flux(ghost, owner).
                     if at_lo {
-                        let fb = cached_flux(scheme, &state.u, &scratch, lo, owner, eos, dir);
+                        let fb = face_flux(&state.u, &scratch, lo, owner, dir);
                         state.rhs[owner] += fb * inv;
                     }
                 }

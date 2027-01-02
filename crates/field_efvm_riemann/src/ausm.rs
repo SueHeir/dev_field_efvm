@@ -349,6 +349,10 @@ pub enum InterfaceSoundSpeed {
     /// and turns the entropy-violating jump "into a smooth expanding flow, as
     /// seen in Fig. 6". This is the form Liou's Figs. 5/6 identify as the one
     /// satisfying the entropy condition.
+    ///
+    /// It is no cure for shock instability: in Quirk's duct the shock gets rougher with it (0.35 of the
+    /// pressure jump) than with the default (0.25), where 0.01 is allowed. Against that there is
+    /// `field_efvm_solver::ShockAlignedDissipationPlugin`.
     EntropyFix,
 }
 

@@ -18,8 +18,8 @@ use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_riemann::RiemannFlux;
 use field_efvm_solver::{
     add_muscl_systems, CfdCorePlugin, FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin,
-    PositivityClip, ReconstructVars, ReconstructionConfig, RiemannFluxResource, SlopeLimiter,
-    SolverConfig,
+    PositivityClip, ReconstructVars, ReconstructionConfig, RiemannFluxResource, ShockAlignedDissipation,
+    ShockAlignedDissipationPlugin, SlopeLimiter, SolverConfig,
 };
 use field_efvm_state::{CfdState, ConsVar, PrimVar};
 use field_p4est::{ForestGrid, ForestLayout, ForestMesh};
@@ -88,6 +88,13 @@ fn initial_state(x: Vec3) -> ConsVar {
     ))
 }
 
+/// Hot gas at high pressure in a brick, which sends shocks along the grid.
+fn blast(x: Vec3) -> ConsVar {
+    let inside = (0.2..0.55).contains(&x[0]) && (0.3..0.7).contains(&x[1]) && x[2] < 0.13;
+    let (rho, p) = if inside { (3.0, 2.0e6) } else { (0.5, 2.0e4) };
+    IdealGas::air().prim_to_cons(&PrimVar::new(rho, 0.0, 0.0, 0.0, p, 0.0))
+}
+
 fn components(u: &ConsVar) -> [f64; 5] {
     [u.rho, u.rho_u, u.rho_v, u.rho_w, u.rho_e]
 }
@@ -120,7 +127,11 @@ fn mass_and_energy(app: &App) -> [f64; 2] {
     sum.map(|s| comm.all_reduce_sum_f64(s))
 }
 
-fn run(recon: Option<(SlopeLimiter, ReconstructionConfig)>) -> ([f64; 2], Fields, f64, i32, i32) {
+/// With `damped`, a blast with the extra dissipation along strong shocks; else a smooth bump without it.
+fn run(
+    recon: Option<(SlopeLimiter, ReconstructionConfig)>,
+    damped: bool,
+) -> ([f64; 2], Fields, f64, i32, i32) {
     let mut app = App::new();
     app.add_plugins(CommPlugin)
         .add_plugins(FieldRegistryPlugin)
@@ -150,8 +161,11 @@ fn run(recon: Option<(SlopeLimiter, ReconstructionConfig)>) -> ([f64; 2], Fields
                 fixed_dt: Some(1.0e-5),
                 viscous: false,
             },
-            initial_state,
+            if damped { blast } else { initial_state },
         ));
+    if damped {
+        app.add_plugins(ShockAlignedDissipationPlugin::<ForestMesh>::default());
+    }
     app.prepare();
     let before = mass_and_energy(&app);
     for _ in 0..3 * STEPS {
@@ -162,6 +176,12 @@ fn run(recon: Option<(SlopeLimiter, ReconstructionConfig)>) -> ([f64; 2], Fields
     let mesh = app.get_resource_ref::<ForestMesh>().unwrap();
     let crossing = comm.all_reduce_sum_f64(mesh.cross_rank_refinement_faces() as f64);
     let drift = [0, 1].map(|m| (after[m] - before[m]) / before[m]);
+    if damped {
+        let shock = app.get_resource_ref::<ShockAlignedDissipation>().unwrap();
+        let mut most: f64 = 0.0;
+        mesh.for_each_face(&mut |f| most = most.max(shock.weight(f.owner, f.other, f.area_normal)));
+        assert!(-comm.all_reduce_min_f64(-most) > 0.5, "nothing was damped");
+    }
     (
         drift,
         owned_fields(&app),
@@ -374,19 +394,22 @@ fn muscl_conserves_and_matches_one_rank_across_forest_seams() {
         clip: PositivityClip::with_floors(0.97, 0.97),
     };
     let cases = [
-        ("first_order", None),
+        ("first_order", None, false),
+        ("first_order_shock", None, true),
         (
             "muscl_minmod",
             Some((SlopeLimiter::Minmod, ReconstructionConfig::unlimited())),
+            false,
         ),
-        ("muscl_mc", Some((mc, ReconstructionConfig::unlimited()))),
-        ("muscl_mc_primitive_clipped", Some((mc, clipped))),
+        ("muscl_mc", Some((mc, ReconstructionConfig::unlimited())), false),
+        ("muscl_mc_primitive_clipped", Some((mc, clipped)), false),
+        ("muscl_minmod_shock", Some((SlopeLimiter::Minmod, ReconstructionConfig::default())), true),
     ];
     let reference = std::env::var("SEAM_FOREST_REF").ok();
     let mut failed = check_linear();
     failed.extend(check_steps());
-    for (name, recon) in cases {
-        let (drift, fields, crossing, rank, size) = run(recon);
+    for (name, recon, damped) in cases {
+        let (drift, fields, crossing, rank, size) = run(recon, damped);
         let mut worst = 0.0f64;
         if let Some(path) = reference.as_ref().map(|p| format!("{p}.{name}")) {
             if size == 1 {

@@ -70,7 +70,7 @@
 //!
 //! ```text
 //! D(i)  = [ max_j p(i,j) − min_j p(i,j) ] / (p2 − p1)
-//! Dmax  = max over diagnostic steps, max over columns i in the shock window
+//! Dmax  = max over all steps, max over columns i in the shock window
 //! ```
 //!
 //! A planar shock on a planar grid has `D ≡ 0`. The seeded perturbation is
@@ -102,7 +102,7 @@ use field_efvm_riemann::{AusmPlusUp, Hllc, HllcTextbook, RiemannFlux, RotatedFlu
 use field_efvm_solver::{
     compute_slopes_system, flux_system, muscl_flux_system, record_unusable_states, CfdCorePlugin,
     IdealGasPlugin, IntegratorPlugin, MusclSlopes, RiemannFluxResource, SlopeLimiter, SolverConfig,
-    SolverState,
+    ShockAlignedDissipationPlugin, SolverState,
 };
 use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
@@ -444,7 +444,7 @@ impl CartesianMesh for PerturbedDuctMesh {
         if !self.is_local_cell(c) {
             return &[];
         }
-        let dir = axis * 2 + hi as usize;
+        let dir = axis * 2 + usize::from(!hi); // the table has the high side first
         &self.axis_nbr[c * 6 + dir..c * 6 + dir + 1]
     }
 }
@@ -624,6 +624,8 @@ fn main() {
     let exit_margin: f64 = arg("--exit-margin", "20.0").parse().expect("--exit-margin");
     let band: f64 = arg("--band", "1e-2").parse().expect("--band");
     let cfl: f64 = arg("--cfl", "0.5").parse().expect("--cfl");
+    // "on" adds dissipation on the faces along the shock (`field_efvm_solver::shock_aligned`).
+    let damped = arg("--shock-aligned", "off") == "on";
     let csv = arg("--csv", "");
     let json_path = arg("--json", "");
     // Hard per-case wall clock. A case that hits it stops where it is and
@@ -733,6 +735,9 @@ fn main() {
     } else {
         app.add_update_system(flux_system::<PerturbedDuctMesh>, MeshScheduleSet::Flux);
     }
+    if damped {
+        app.add_plugins(ShockAlignedDissipationPlugin::<PerturbedDuctMesh>::default());
+    }
     app.add_plugins(CfdCorePlugin::<PerturbedDuctMesh>::new(cfg, init));
     // `CfdCorePlugin` claims `riemann_flux` is a requirement, satisfied above by
     // the hand-wired resource + system; declare it so the contract check passes.
@@ -767,9 +772,6 @@ fn main() {
             continue; // mid-RK substep
         }
         steps_done = now;
-        if !now.is_multiple_of(diag_every) && now != steps {
-            continue;
-        }
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
         let state = reg.expect::<CfdState>("CfdState");
         let mesh = app.get_resource_ref::<PerturbedDuctMesh>().unwrap();
@@ -792,7 +794,10 @@ fn main() {
             dmax = s.dev_p;
             dmax_at = (now, s.x_shock);
         }
-        samples.push(s);
+        // The gate looks at every step; the series keeps some of them.
+        if now.is_multiple_of(diag_every) || now == steps {
+            samples.push(s);
+        }
     }
 
     // ── Report ──────────────────────────────────────────────────────────────
