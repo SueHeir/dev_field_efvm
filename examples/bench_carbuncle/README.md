@@ -666,22 +666,26 @@ order.
 
 `ShockAlignedDissipationPlugin` of `field_efvm_solver` blends the flux toward Rusanov on the faces that lie along
 a strong shock, and nowhere else. All programs here take `--shock-aligned on`. Measured on 2027-01-02
-(`x86_64` Linux), not gated and not in `out/`. The duct runs with the cure have 1400 steps instead of 2000:
+(`x86_64` Linux), not gated and not in `out/`. The duct with AUSM+-up ran 1400 steps instead of 2000:
 
 | case | flux | recorded, without | with |
 |---|---|---|---|
-| duct, `Dmax` (limit `1e-2`) | `hllc` | `4.86e-1` FAIL | `1.76e-7` PASS |
-| duct | `ausm` (AUSM+-up) | `2.45e-1` FAIL | `1.77e-7` PASS |
-| duct | `muscl_hllc` | `4.02e-1` FAIL | `8.72e-3` PASS, narrowly |
-| cylinder, `P` in cells (limit 1), `M = 10`, 20 cells/D | `hllc` | 0.81, FAIL on `N` | -0.31 PASS |
-| cylinder, `M = 10`, 40 cells/D | `hllc` | 3.36 FAIL | 0.06 PASS |
+| duct, `Dmax` (limit `1e-2`) | `hllc` | `4.86e-1` FAIL | `4.85e-7` PASS |
+| duct | `ausm` (AUSM+-up) | `2.45e-1` FAIL | `4.93e-7` PASS |
+| duct | `muscl_hllc` | `4.02e-1` FAIL | `7.47e-3` PASS |
+| cylinder, `P` in cells (limit 1), `M = 10`, 20 cells/D | `hllc` | 0.81, FAIL on `N` | -0.39 PASS |
+| cylinder, `M = 10`, 40 cells/D | `hllc` | 3.36 FAIL | 0.03 PASS |
 | cylinder, `M = 20`, 20 cells/D | `hllc` | 0.81, FAIL on `N` | -0.19 PASS |
-| cylinder, `M = 20`, 40 cells/D | `hllc` | 3.98 FAIL | 0.45 PASS |
+| cylinder, `M = 20`, 40 cells/D | `hllc` | 3.98 FAIL | 0.54 PASS |
 
-- In the second-order duct the deviation jumps to about `1e-2` at the start and then stays level. It does not grow.
-- At `M = 20`, 40 cells/D the residual falls by only 2.8 orders, before 12.5. In the other three cylinder cases it
-  falls by 12 to 15.
-- It costs about 13 % more time per step at first order and 7 % at second order (cylinder, 40 cells/D).
+- In the second-order duct the deviation jumps to `7.5e-3` at the start, stays below that and does not grow.
+- In all four cylinder cases the residual falls by at least 14 orders.
+- It costs about 17 % more time per step at first order and 8 % at second order (cylinder, 40 cells/D).
+
+**The duct is now looked at after every step** (2027-01-02), before after every 25th. The limit is the same. The
+recorded runs were not repeated for that; their highest values become `4.97e-7` instead of `1.54e-7` (`rusanov`),
+`4.868e-1` instead of `4.861e-1` (`hllc`) and `4.122e-1` instead of `4.020e-1` (`muscl_hllc`), and stay the same for
+the run without perturbation. No verdict changes. `hllc_textbook` was not looked at again.
 
 ### A blunt body on the axis
 
@@ -694,21 +698,21 @@ cells. Ranges are over the last two passages:
 | Mach 10, perfect gas | cure | nose pressure | highest pressure on the axis | gas speed | dent |
 |---|---|---|---|---|---|
 | AUSM+-up, first order | no | 0.857 to 0.874 | 0.924 | 0.23 to 0.28, wanders | 0.19 |
-| | yes | 0.861 | 0.866 | 0.131, steady | 0.10 |
+| | yes | 0.860 | 0.862 | 0.125, steady | 0.09 |
 | AUSM+-up, second order | no | 0.940 to 0.965 | 0.998 | 0.084 to 0.087 | 0.18 |
-| | yes | 0.961 to 0.963 | 0.986 | 0.056 to 0.057 | 0.09 |
-| HLLC, first order | yes | 0.970 to 0.973 | 0.973 | **-0.08** | 0.04 |
+| | yes | 0.963 | 0.980 | 0.039 to 0.040 | 0.09 |
+| HLLC, first order | yes | 0.975 to 0.976 | 0.976 | **-0.06** | 0.05 |
 
 | Mach 15, air in equilibrium, 20 cells | cure | gas speed | dent |
 |---|---|---|---|
 | AUSM+-up, first order | no | 0.119 | 0.11 |
-| | yes | 0.067 | 0.09 |
-| AUSM+-up, second order | yes | 0.052 | 0.06 |
+| | yes | 0.064 | 0.08 |
+| AUSM+-up, second order | yes | 0.065 | 0.05 |
 
 - **Without the cure a jet hits the nose**: the gas halfway to it is about twice as fast.
 - **Second order runs with the cure**, and the nose pressure is 4 % too low instead of 14 %.
-- At second order the pressure on the axis is up to 1 % above the exact value between 2 and 4 passages, with and
-  without the cure (0.6 %). At the end it is below.
+- At second order the pressure on the axis is at most 0.2 % above the exact value after the first two passages, and
+  0.6 % without the cure. At the end it is below.
 - **HLLC keeps slow reversed flow on the axis.** It is the same with every choice of the damped faces, and the front
   is smooth, so it does not come from the shock.
 
