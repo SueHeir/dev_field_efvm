@@ -70,7 +70,7 @@
 //!
 //! ```text
 //! D(i)  = [ max_j p(i,j) − min_j p(i,j) ] / (p2 − p1)
-//! Dmax  = max over diagnostic steps, max over columns i in the shock window
+//! Dmax  = max over all steps, max over columns i in the shock window
 //! ```
 //!
 //! A planar shock on a planar grid has `D ≡ 0`. The seeded perturbation is
@@ -772,9 +772,6 @@ fn main() {
             continue; // mid-RK substep
         }
         steps_done = now;
-        if !now.is_multiple_of(diag_every) && now != steps {
-            continue;
-        }
         let reg = app.get_resource_ref::<FieldRegistry>().unwrap();
         let state = reg.expect::<CfdState>("CfdState");
         let mesh = app.get_resource_ref::<PerturbedDuctMesh>().unwrap();
@@ -797,7 +794,10 @@ fn main() {
             dmax = s.dev_p;
             dmax_at = (now, s.x_shock);
         }
-        samples.push(s);
+        // The gate looks at every step; the series keeps some of them.
+        if now.is_multiple_of(diag_every) || now == steps {
+            samples.push(s);
+        }
     }
 
     // ── Report ──────────────────────────────────────────────────────────────
