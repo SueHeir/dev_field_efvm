@@ -267,6 +267,10 @@ name = "bench_carbuncle_cylinder"
 path = "examples/bench_carbuncle/cylinder_carbuncle.rs"
 
 [[example]]
+name = "bench_carbuncle_axis"
+path = "examples/bench_carbuncle/axis_blunt_body.rs"
+
+[[example]]
 name = "bench_cfl_consistency"
 path = "examples/bench_cfl_consistency/main.rs"
 # Gate 2 runs the Shu vortex on a real `field_p4est::ForestMesh`, so the whole
