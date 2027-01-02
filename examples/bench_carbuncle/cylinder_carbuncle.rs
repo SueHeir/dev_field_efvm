@@ -93,7 +93,7 @@ use field_efvm_eos::{Eos, IdealGas};
 use field_efvm_ibm::{Cylinder, CylinderIbmPlugin, GhostCellIbmPluginFor};
 use field_efvm_solver::{
     FluxPlugin, IdealGasPlugin, IntegratorPlugin, MusclPlugin, SolverConfig, SolverPlugin,
-    SolverState,
+    ShockAlignedDissipationPlugin, SolverState,
 };
 use field_efvm_output::{
     capture_movie_frame, finish_movie, fluid_density, DensityResidualMonitor, MovieConfig,
@@ -172,6 +172,8 @@ fn main() {
         .parse()
         .expect("--steps");
     let resid_every: u64 = arg("--resid-every", "50").parse().expect("--resid-every");
+    // "on" adds dissipation on the faces along the shock (`field_efvm_solver::shock_aligned`).
+    let damped = arg("--shock-aligned", "off") == "on";
     let json_path = arg("--json", "");
     // Hard per-case wall clock (see the verdict logic at the bottom of main): a
     // case that hits it stops where it is and records stop_reason = "wall_clock".
@@ -297,6 +299,9 @@ fn main() {
             // is therefore exactly Liou's prescription here, not a shortcut.
             app.add_plugins(FluxPlugin::<UniformMesh>::ausm_plus_up(1.0));
         }
+    }
+    if damped {
+        app.add_plugins(ShockAlignedDissipationPlugin::<UniformMesh>::default());
     }
     app.add_plugins(IntegratorPlugin::rk3())
         .add_plugins(SolverPlugin::<UniformMesh>::new(cfg));

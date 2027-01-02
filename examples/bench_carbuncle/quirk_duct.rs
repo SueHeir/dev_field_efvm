@@ -102,7 +102,7 @@ use field_efvm_riemann::{AusmPlusUp, Hllc, HllcTextbook, RiemannFlux, RotatedFlu
 use field_efvm_solver::{
     compute_slopes_system, flux_system, muscl_flux_system, record_unusable_states, CfdCorePlugin,
     IdealGasPlugin, IntegratorPlugin, MusclSlopes, RiemannFluxResource, SlopeLimiter, SolverConfig,
-    SolverState,
+    ShockAlignedDissipationPlugin, SolverState,
 };
 use field_efvm_state::{CfdState, PrimVar};
 use field_core::{
@@ -624,6 +624,8 @@ fn main() {
     let exit_margin: f64 = arg("--exit-margin", "20.0").parse().expect("--exit-margin");
     let band: f64 = arg("--band", "1e-2").parse().expect("--band");
     let cfl: f64 = arg("--cfl", "0.5").parse().expect("--cfl");
+    // "on" adds dissipation on the faces along the shock (`field_efvm_solver::shock_aligned`).
+    let damped = arg("--shock-aligned", "off") == "on";
     let csv = arg("--csv", "");
     let json_path = arg("--json", "");
     // Hard per-case wall clock. A case that hits it stops where it is and
@@ -732,6 +734,9 @@ fn main() {
         );
     } else {
         app.add_update_system(flux_system::<PerturbedDuctMesh>, MeshScheduleSet::Flux);
+    }
+    if damped {
+        app.add_plugins(ShockAlignedDissipationPlugin::<PerturbedDuctMesh>::default());
     }
     app.add_plugins(CfdCorePlugin::<PerturbedDuctMesh>::new(cfg, init));
     // `CfdCorePlugin` claims `riemann_flux` is a requirement, satisfied above by

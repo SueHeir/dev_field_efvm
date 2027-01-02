@@ -105,7 +105,7 @@ of the **centre-line node row only** are all Quirk's.
 | **(4)** | Roe's scheme reduced on sawtooth data to a two-component map | shows the acoustic terms cancel on sawtooth data, so nothing damps the mode |
 | **(5)** | `ρ̃ⁿ = ρ̃⁰ − (2ν_y/ā)·p̃⁰·n` — the density perturbation fed **linearly in step count** by the pressure perturbation | **this is the prediction the gate tests.** Quirk: "the density perturbation is fed directly from the pressure perturbation […] if the pressure field is continuously perturbed in a systematic manner, no matter how small the pressure perturbations, ρ̃ will grow without bound". A moving strong shock is that systematic perturbation. |
 | **§3.2** (unnumbered display) | Einfeldt's HLLE flux and its reduction `ρ̃ⁿ⁺¹ = (1−2ν_y)ρ̃ⁿ`, `p̃ⁿ⁺¹ = (1−2ν_y)p̃ⁿ` | the *contrast*: "both the density and pressure perturbations are damped […] the pressure perturbation does not feed into the density perturbation, so we would not expect the HLLE solver to exhibit the odd-even decoupling". A dissipative central-type flux is therefore predicted to **pass**, which is what the Rusanov row in this gate checks. |
-| **(6)** | `|p_r − p_l| / min(p_l, p_r) ≥ α` — the strong-shock interface test for switching to HLLE | the cure. It is **not implemented here**; it is the content of the FOLLOWUP this gate exists to justify. |
+| **(6)** | `|p_r − p_l| / min(p_l, p_r) ≥ α` — the strong-shock interface test for switching to HLLE | the cure. `field_efvm_solver::shock_aligned` uses this test; see [The cure](#the-cure-off-by-default). The recorded cases run without it. |
 
 Quirk's §3.1 also states, in prose and without an equation, the prediction that
 settles whether a limiter can rescue a carbuncle-prone flux:
@@ -661,6 +661,31 @@ The cause was the reconstruction, whose face states could have a negative pressu
 order.
 
 ---
+
+### The cure, off by default
+
+`ShockAlignedDissipationPlugin` of `field_efvm_solver` blends the flux toward Rusanov on the faces that lie along
+a strong shock, and nowhere else. Both programs here take `--shock-aligned on`. Measured on 2027-01-02
+(`x86_64` Linux). These runs are not gated and not in `out/`:
+
+| case | flux | recorded, without | with |
+|---|---|---|---|
+| duct, `Dmax` (limit `1e-2`) | `hllc` | `4.86e-1` FAIL | `1.76e-7` PASS |
+| duct | `ausm` (AUSM+-up) | `2.45e-1` FAIL | `1.77e-7` PASS |
+| duct | `muscl_hllc` | `4.02e-1` FAIL (see below) | `8.75e-3` PASS, narrowly |
+| cylinder, `P` in cells (limit 1), `M = 10`, 20 cells/D | `hllc` | 0.81, FAIL on `N` | 0.62 PASS |
+| cylinder, `M = 10`, 40 cells/D | `hllc` | 3.36 FAIL | 0.39 PASS |
+| cylinder, `M = 20`, 20 cells/D | `hllc` | 0.81, FAIL on `N` | -0.19 PASS |
+| cylinder, `M = 20`, 40 cells/D | `hllc` | 3.98 FAIL | 0.25 PASS |
+| cylinder, `M = 20`, 40 cells/D | `muscl_hllc` | 0.55 PASS | 0.25 PASS |
+
+- In the second-order duct the deviation jumps to about `1e-2` at the start and then stays level. It does not grow.
+- At `M = 10`, 20 cells/D the residual falls by only 2.5 orders, before 9.6.
+
+**A fault in the recorded second-order duct.** The mesh of the duct mixed up the low and the high neighbour of a
+cell, so the slopes of `muscl_hllc` had the wrong sign. That is corrected. The record still has the old run,
+`3.757e-1`; the corrected program gives `4.020e-1`. Both FAIL. First-order runs use no neighbours and are not
+affected. What point 3 says about the first steps comes from the old run; the corrected one starts at `9.0e-2`.
 
 ## 5. Weaknesses
 
