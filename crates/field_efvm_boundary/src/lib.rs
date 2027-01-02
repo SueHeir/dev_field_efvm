@@ -35,6 +35,7 @@ pub use field_efvm_eos::{
     solve_radiative_equilibrium_detailed, solve_radiative_equilibrium_from_guess,
     solve_radiative_equilibrium_temperature, RadiativeEqSolveResult, STEFAN_BOLTZMANN,
 };
+use field_efvm_riemann::{Hllc, RiemannFlux};
 use field_efvm_state::{
     CfdState, ConsVar, InflowMisfit, InflowMisfits, PrimVar, WallFaceTemperatures,
 };
@@ -161,6 +162,19 @@ pub trait BoundaryCondition: Send + Sync {
     fn total_state_inflow(&self) -> Option<&TotalStateInflow> {
         None
     }
+    /// Whether the faces of this condition are inflow faces to be counted in [`InflowMisfits`].
+    fn is_watched_inflow(&self) -> bool {
+        self.total_state_inflow().is_some()
+    }
+    /// Why this inflow does not fit the gas `interior`, or `None` if it does.
+    fn inflow_misfit(
+        &self,
+        interior: &ConsVar,
+        side: BoundarySide,
+        eos: &dyn Eos,
+    ) -> Option<InflowMisfit> {
+        self.total_state_inflow()?.misfit(interior, side, eos)
+    }
     fn name(&self) -> &'static str {
         "<unnamed>"
     }
@@ -199,7 +213,7 @@ impl BoundaryCondition for Periodic {
 }
 
 /// Supersonic inflow: prescribed `(ρ, u, v, w, p)`. Temperature derived via
-/// `T = p / (ρ R)` (air); use [`SubsonicInflow`] when an exact T matters.
+/// `T = p / (ρ R)` (air).
 pub struct SupersonicInflow {
     pub rho: f64,
     pub u: f64,
@@ -508,13 +522,18 @@ impl BoundaryCondition for Symmetry {
     }
 }
 
-/// Subsonic velocity inlet: prescribed `(ρ, u, v, w, T)`; pressure extrapolated
-/// from the interior cell.
+/// Subsonic inflow with prescribed density and velocity; the pressure comes from the cell inside.
+///
+/// **It does not hold a temperature.** Density and pressure fix it, for a perfect gas `T = p / (ρ R)`
+/// with the pressure `p` inside. The gas is at the intended temperature only while the pressure inside
+/// is the one for which `rho` was chosen; if that doubles, the gas comes in twice as hot. The mass flow
+/// `ρ u` does hold. Use [`MassFlowInflow`] where the temperature matters and the pressure can change.
 pub struct SubsonicInflow {
     pub rho: f64,
     pub u: f64,
     pub v: f64,
     pub w: f64,
+    /// **Without effect**: the stock gas laws take the energy from density and pressure.
     pub t: f64,
 }
 impl BoundaryCondition for SubsonicInflow {
@@ -524,6 +543,135 @@ impl BoundaryCondition for SubsonicInflow {
     }
     fn name(&self) -> &'static str {
         "SubsonicInflow"
+    }
+}
+
+/// Subsonic inflow with prescribed mass flow per area of the side, temperature and direction.
+///
+/// The pressure comes from the cell inside, the density from the gas law at that pressure and the
+/// prescribed temperature, the speed from the mass flow. So neither mass flow nor temperature depends on
+/// how the pressure inside develops. Any [`Eos`] works that solves
+/// [`isothermal_wall_ghost_density`](Eos::isothermal_wall_ghost_density), as the stock ones do. Species
+/// that a program carries beside [`CfdState`] need their own inflow value.
+///
+/// - **Near Mach 1.** If the pressure inside is too low for the mass flow, the normal speed stays at that
+///   of sound and the inflow has the higher pressure of sonic flow, like a choked nozzle. Mass flow and
+///   temperature still hold. Supersonic inflow needs [`SupersonicInflow`].
+/// - **Backflow.** The state at the side always flows inwards. The flux follows from it and from the gas
+///   inside, as at every face, so gas that runs against the inflow, for example behind a strong wave,
+///   lowers the mass that enters or leaves through the side until the pressure inside has risen. In a
+///   steady flow the prescribed mass enters.
+/// - **Fast filling at very low speed.** Small differences in pressure then change the flux much. With a
+///   second-order flux, a duct filled at about Mach 0.02 to several times its pressure took up to 4 % too
+///   much mass.
+/// - **Sound** is reflected. A pulse that arrives at Mach number `M` comes back with
+///   `(1 - γ M) / (1 + γ M)` of its pressure: always weaker, and with the same sign only below
+///   `M = 1 / γ`, about 0.7.
+///
+/// Faces that are choked or let gas out are counted in [`InflowMisfits`], with a warning the first time.
+/// Whether gas leaves is taken from the first-order [`Hllc`] flux at the side. With HLLC in the solver the
+/// tests miss no outflow above a hundredth of `flow`, with gas inside at a third to three times `t`.
+/// Another flux can change its sign elsewhere, mainly if the temperatures differ much and the inflow is
+/// fast. The count needs [`BoundaryPlugin`] or [`StructuredBoundaryPlugin`] and the `IntegratorPlugin` of
+/// the solver.
+///
+/// The side must be normal to a coordinate axis, or the mass flow counts per area normal to that axis.
+#[derive(Clone, Copy, Debug)]
+pub struct MassFlowInflow {
+    flow: f64,
+    t: f64,
+    direction: [f64; 3],
+}
+
+impl MassFlowInflow {
+    /// Inflow of `flow` (kg/(m² s)) through the side, at the static temperature `t` (K), along
+    /// `direction`, of any length. `flow` counts per area of the side, also for an oblique direction.
+    ///
+    /// # Panics
+    /// If `flow` or `t` is not positive and finite, or `direction` has no length.
+    pub fn new(flow: f64, t: f64, direction: [f64; 3]) -> Self {
+        let [x, y, z] = direction;
+        let length = x.hypot(y).hypot(z);
+        assert!(
+            [flow, t, length].iter().all(|x| x.is_finite() && *x > 0.0),
+            "MassFlowInflow needs a positive mass flow and temperature and a direction, \
+             not {flow} kg/(m² s), {t} K and {direction:?}"
+        );
+        Self { flow, t, direction: direction.map(|d| d / length) }
+    }
+
+    /// The state at the side, and whether the inflow is choked.
+    fn state(&self, interior: &ConsVar, side: BoundarySide, eos: &dyn Eos) -> (ConsVar, bool) {
+        let inward = self.direction[side.axis()] * if (side as usize).is_multiple_of(2) { 1.0 } else { -1.0 };
+        assert!(
+            inward > 0.0,
+            "the direction {:?} of MassFlowInflow at {side:?} must point into the domain",
+            self.direction
+        );
+        let inside = eos.cons_to_prim(interior);
+        let state = |p: f64| {
+            let rho = eos.isothermal_wall_ghost_density(inside.rho * (p / inside.p), p, inside.t, self.t);
+            let [u, v, w] = self.direction.map(|d| d * self.flow / (rho * inward));
+            let ghost = eos.prim_to_cons(&PrimVar::new(rho, u, v, w, p, self.t));
+            (ghost, self.flow / (rho * eos.sound_speed(&ghost)))
+        };
+        let mut p = inside.p;
+        let (mut ghost, mut mach) = state(p);
+        let choked = mach > 1.0;
+        if choked {
+            // The normal Mach number goes with 1 / p, exactly so if the speed of sound depends on
+            // temperature alone. For others a few steps are enough.
+            for _ in 0..30 {
+                p *= mach;
+                (ghost, mach) = state(p);
+                if (mach - 1.0).abs() < 1e-9 {
+                    break;
+                }
+            }
+            assert!((mach - 1.0).abs() < 1e-2, "{self:?} finds no sonic state for {inside:?}");
+        }
+        // A state that is not finite is handed on, for the checks of the solver.
+        (ghost, choked)
+    }
+}
+
+impl BoundaryCondition for MassFlowInflow {
+    /// # Panics
+    /// If the direction does not point into the domain, or the gas law finds no density for the
+    /// temperature.
+    fn ghost(&self, interior: &ConsVar, side: BoundarySide, eos: &dyn Eos) -> ConsVar {
+        self.state(interior, side, eos).0
+    }
+
+    fn is_watched_inflow(&self) -> bool {
+        true
+    }
+
+    /// Gas leaves where the HLLC flux between the state at the side and the gas inside points outwards.
+    fn inflow_misfit(
+        &self,
+        interior: &ConsVar,
+        side: BoundarySide,
+        eos: &dyn Eos,
+    ) -> Option<InflowMisfit> {
+        let (ghost, choked) = self.state(interior, side, eos);
+        let axis = side.axis();
+        let leaves = if self.direction[axis] > 0.0 {
+            Hllc.flux(&ghost, interior, eos, axis).rho < 0.0
+        } else {
+            Hllc.flux(interior, &ghost, eos, axis).rho > 0.0
+        };
+        if leaves {
+            Some(InflowMisfit::Stopped)
+        } else if choked {
+            Some(InflowMisfit::Choked)
+        } else {
+            None
+        }
+    }
+
+    fn name(&self) -> &'static str {
+        "MassFlowInflow"
     }
 }
 
@@ -1040,8 +1188,8 @@ pub fn boundary_system<M: FvMesh>(
     });
 }
 
-/// Mark the faces where a [`TotalStateInflow`] does not fit the gas inside, and refuse faces that are not
-/// normal to an axis; nothing without such an inflow.
+/// Mark the faces where a watched inflow does not fit the gas inside; nothing without one. Refuse faces of
+/// a [`TotalStateInflow`] that are not normal to an axis.
 ///
 /// It reads only the cells inside, which [`boundary_system`] does not change.
 fn inflow_misfit_system<M: FvMesh>(
@@ -1051,7 +1199,7 @@ fn inflow_misfit_system<M: FvMesh>(
     eos: Res<EosResource>,
     mut misfits: ResMut<InflowMisfits>,
 ) {
-    if bcs.sides.iter().all(|bc| bc.total_state_inflow().is_none()) {
+    if !bcs.sides.iter().any(|bc| bc.is_watched_inflow()) {
         return;
     }
     let mut faces = 0;
@@ -1060,16 +1208,18 @@ fn inflow_misfit_system<M: FvMesh>(
         let Some(side) = f.patch.and_then(BoundarySide::from_index) else {
             return;
         };
-        let Some(inflow) = bcs.get(side).total_state_inflow() else {
+        let inflow = bcs.get(side);
+        if !inflow.is_watched_inflow() {
             return;
-        };
+        }
         let (normal, axis) = (f.area_normal, side.axis());
         assert!(
-            (0..3).all(|k| k == axis || normal[k].abs() <= 1e-12 * normal[axis].abs()),
+            inflow.total_state_inflow().is_none()
+                || (0..3).all(|k| k == axis || normal[k].abs() <= 1e-12 * normal[axis].abs()),
             "TotalStateInflow needs a side along an axis, but {side:?} has the face normal {normal:?}"
         );
         faces += 1;
-        if let Some(misfit) = inflow.misfit(&state.u[f.owner], side, &*eos.0) {
+        if let Some(misfit) = inflow.inflow_misfit(&state.u[f.owner], side, &*eos.0) {
             misfits.mark(f.owner, f.other, misfit);
         }
     });

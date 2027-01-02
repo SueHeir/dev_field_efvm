@@ -994,16 +994,17 @@ fn select_patch(table: &[Patch], z: f64) -> &Patch {
     table.last().unwrap()
 }
 
-/// Evaluate `γ̃(Y, Z)` in a specific density region (without boundary blending).
+/// Evaluate `γ̃(Y, Z)` in a specific density region (without boundary blending), with the piece of the fit
+/// that holds at `z_piece`.
 #[inline]
-fn gamma_tilde_region(region: usize, y: f64, z: f64) -> f64 {
+fn gamma_tilde_region(region: usize, y: f64, z: f64, z_piece: f64) -> f64 {
     let table: &[Patch] = match region {
         0 => &TABLE_A1,
         1 => &TABLE_A2,
         _ => &TABLE_A3,
     };
     let z_eff = z.min(Z_CEIL_P[region]);
-    select_patch(table, z_eff).eval(y, z_eff)
+    select_patch(table, z_piece).eval(y, z_eff)
 }
 
 /// Evaluate `a² / e` from Eq. (27) and Eqs. (A3)–(A6) in a specific density region.
@@ -1028,15 +1029,15 @@ fn sound_speed_sq_over_e_region(region: usize, y: f64, z: f64, y_clamped: bool) 
 }
 
 /// Evaluate `log₁₀(T / T₀)` in a specific density region from Tables A4–A6.
-/// Caller handles `z_t <= 0.25` via `T = p / (ρ R)`.
+/// Caller handles `z_t <= 0.25` via `T = p / (ρ R)`. The piece of the fit is that at `z_piece`.
 #[inline]
-fn log10_t_ratio_region(region: usize, y: f64, z_t: f64) -> f64 {
+fn log10_t_ratio_region(region: usize, y: f64, z_t: f64, z_piece: f64) -> f64 {
     let table: &[Patch] = match region {
         0 => &TABLE_A4,
         1 => &TABLE_A5,
         _ => &TABLE_A6,
     };
-    select_patch(table, z_t).eval(y, z_t)
+    select_patch(table, z_piece).eval(y, z_t)
 }
 
 /// Apply NASA RP-1181 Eqs. (A1)–(A2) linear interpolation across the density
@@ -1082,13 +1083,19 @@ impl EquilibriumAir {
     /// Low-energy (`Z ≤ 0.65`) effective `γ̃ = h/e` for density `ρ`.
     #[inline]
     fn gamma_tilde_low(y: f64) -> f64 {
-        eval_with_y_blend(y, |reg, yy| gamma_tilde_region(reg, yy, 0.0))
+        eval_with_y_blend(y, |reg, yy| gamma_tilde_region(reg, yy, 0.0, 0.0))
     }
 
     /// Effective ratio `γ̃ = h/e = 1 + p/(ρ e)` from NASA RP-1181 Eq. (26) and
     /// Tables A1–A3, with Eqs. (A1)–(A2) blending across `Y = -4.5, -0.5`.
     #[inline]
     pub fn gamma_tilde(&self, rho: f64, e: f64) -> f64 {
+        self.gamma_tilde_in_piece(rho, e, None)
+    }
+
+    /// [`Self::gamma_tilde`] with the piece of the fit that holds at `z_piece`, or at `e` itself.
+    #[inline]
+    fn gamma_tilde_in_piece(&self, rho: f64, e: f64, z_piece: Option<f64>) -> f64 {
         if !(rho > 0.0) || !rho.is_finite() || !e.is_finite() {
             return f64::NAN;
         }
@@ -1097,7 +1104,7 @@ impl EquilibriumAir {
             return Self::gamma_tilde_low(y);
         }
         let z = (e / E0_RP1181).log10();
-        eval_with_y_blend(y, |reg, yy| gamma_tilde_region(reg, yy, z))
+        eval_with_y_blend(y, |reg, yy| gamma_tilde_region(reg, yy, z, z_piece.unwrap_or(z)))
     }
 
     /// Static pressure `p(ρ, e) = ρ e (γ̃ - 1)` \[Pa\] (NASA RP-1181 Eq. 25).
@@ -1156,25 +1163,32 @@ impl EquilibriumAir {
         if !(p > 0.0 && rho > 0.0 && p.is_finite() && rho.is_finite()) {
             return f64::NAN;
         }
+        self.temperature_in_piece(p, rho, None)
+    }
+
+    /// The temperature with the piece of the fit that holds at `z_piece`, or at `p` and `rho` themselves.
+    #[inline]
+    fn temperature_in_piece(&self, p: f64, rho: f64, z_piece: Option<f64>) -> f64 {
         let t_ideal = p / (rho * R_AIR_RP1181);
         if !t_ideal.is_finite() {
             return f64::NAN;
         }
         let z_t = (t_ideal / T0_RP1181).log10();
-        if z_t <= 0.25 {
+        let z_piece = z_piece.unwrap_or(z_t);
+        if z_piece <= 0.25 {
             return t_ideal;
         }
         let y = (rho / RHO0_RP1181).log10();
         eval_with_y_blend(y, |reg, yy| {
             let z_t_ceil = Z_T_CEIL[reg];
             if z_t <= z_t_ceil {
-                let log_t = log10_t_ratio_region(reg, yy, z_t);
+                let log_t = log10_t_ratio_region(reg, yy, z_t, z_piece);
                 T0_RP1181 * 10.0_f64.powf(log_t)
             } else {
                 // Constant-compressibility continuation above the 25 000 K fit
                 // ceiling: Z_comp = p / (rho R T) is held at Z_comp(Y, z_t_ceil),
                 // so T scales linearly with t_ideal without cubic overflow.
-                let log_t_ceil = log10_t_ratio_region(reg, yy, z_t_ceil);
+                let log_t_ceil = log10_t_ratio_region(reg, yy, z_t_ceil, z_piece);
                 let z_comp_ceil = 10.0_f64.powf(z_t_ceil - log_t_ceil);
                 t_ideal / z_comp_ceil
             }
@@ -1339,6 +1353,10 @@ impl EquilibriumAir {
     /// (∂T/∂e)_p = (∂T/∂e)_ρ + (∂T/∂ρ)_e (∂ρ/∂e)_p
     /// c_p       = (∂h/∂e)_p / (∂T/∂e)_p
     /// ```
+    ///
+    /// The published fits consist of pieces in `Z`, with steps of up to about 1 % in `p` and `T` where they
+    /// join (NASA RP-1181, Tables 10–12). All differences use the pieces that hold at `(ρ, e)`, so no step
+    /// enters them. `c_p` itself still changes there, by up to about 30 %, as the slopes of the fits do.
     pub fn cp_from_rho_e(&self, rho: f64, e: f64) -> f64 {
         if !(rho > 0.0 && e > 0.0 && rho.is_finite() && e.is_finite()) {
             return 1.4 * R_AIR_RP1181 / 0.4;
@@ -1355,18 +1373,13 @@ impl EquilibriumAir {
         let drho = eps * rho;
 
         let p = self.pressure_from_rho_e(rho, e);
-        let dp_de = (self.pressure_from_rho_e(rho, e + de)
-            - self.pressure_from_rho_e(rho, e - de))
-            / (2.0 * de);
-        let dp_drho = (self.pressure_from_rho_e(rho + drho, e)
-            - self.pressure_from_rho_e(rho - drho, e))
-            / (2.0 * drho);
-        let dt_de = (self.temperature_from_rho_e(rho, e + de)
-            - self.temperature_from_rho_e(rho, e - de))
-            / (2.0 * de);
-        let dt_drho = (self.temperature_from_rho_e(rho + drho, e)
-            - self.temperature_from_rho_e(rho - drho, e))
-            / (2.0 * drho);
+        let z_t = (p / (rho * R_AIR_RP1181) / T0_RP1181).log10();
+        let pressure = |rho: f64, e: f64| rho * e * (self.gamma_tilde_in_piece(rho, e, Some(z)) - 1.0);
+        let temperature = |rho: f64, e: f64| self.temperature_in_piece(pressure(rho, e), rho, Some(z_t));
+        let dp_de = (pressure(rho, e + de) - pressure(rho, e - de)) / (2.0 * de);
+        let dp_drho = (pressure(rho + drho, e) - pressure(rho - drho, e)) / (2.0 * drho);
+        let dt_de = (temperature(rho, e + de) - temperature(rho, e - de)) / (2.0 * de);
+        let dt_drho = (temperature(rho + drho, e) - temperature(rho - drho, e)) / (2.0 * drho);
 
         if dp_drho.abs() <= 1e-30 || !dp_drho.is_finite() {
             return 1.4 * R_AIR_RP1181 / 0.4;
@@ -1760,6 +1773,45 @@ mod tests {
                 err_hi < 0.015,
                 "Table 12 upper mismatch at Y={y}, Z_T={z_t}: got {t_hi:.2}, ref {t_hi_ref:.2} (rel {err_hi:.4})"
             );
+        }
+    }
+
+    /// The fits have small steps between their `Z` pieces. Differences across such a step would give a
+    /// specific heat up to ten times too small or far too large; at the step it must be that beside it.
+    /// Beside it, it must be the change of enthalpy with temperature at constant pressure.
+    #[test]
+    fn specific_heat_has_no_spikes_where_the_fits_join() {
+        let eq = EquilibriumAir::air();
+        let at_pressure = |p: f64, rho: f64| (rho, eq.internal_energy_from_p_rho(p, rho));
+        let near = |a: f64, b: f64, tolerance: f64, case: &str| {
+            assert!((a / b - 1.0).abs() < tolerance, "{case}: {a:.1} against {b:.1} J/(kg K)");
+        };
+        let regions = [
+            (-4.8, [1.50, 2.20, 3.05], [0.95, 1.40, 1.95]),
+            (-2.4, [1.50, 2.22, 2.95], [0.95, 1.40, 2.00]),
+            (0.5, [1.70, 2.35, 1.70], [0.95, 1.45, 0.95]),
+        ];
+        for (y, of_energy, of_temperature) in regions {
+            let rho = RHO0_RP1181 * 10.0_f64.powf(y);
+            let energies = of_energy.iter().map(|z| E0_RP1181 * 10.0_f64.powf(*z));
+            let pressures = of_temperature.iter().map(|z| P0_RP1181 * 10.0_f64.powf(y + z));
+            let joints: Vec<f64> = energies.chain(pressures.map(|p| at_pressure(p, rho).1)).collect();
+            for e in joints {
+                for side in [-1.0, 1.0] {
+                    let case = format!("Y {y}, e {e:.4e} J/kg, side {side}");
+                    let cp = eq.cp_from_rho_e(rho, e * (1.0 + side * 1e-6));
+                    near(cp, eq.cp_from_rho_e(rho, e * (1.0 + side * 3e-4)), 0.02, &case);
+                    // Two states at the same pressure, a few kelvin apart. Nearer to a step of the pressure
+                    // two energies can belong to one pressure.
+                    let e = e * (1.0 + side * 0.03);
+                    let p = eq.pressure_from_rho_e(rho, e);
+                    let [(h1, t1), (h2, t2)] = [-1e-3, 1e-3].map(|d| {
+                        let (rho, e) = at_pressure(p, rho * (1.0 + d));
+                        (eq.enthalpy_from_rho_e(rho, e), eq.temperature_from_rho_e(rho, e))
+                    });
+                    near(eq.cp_from_rho_e(rho, e), (h2 - h1) / (t2 - t1), 1e-3, &case);
+                }
+            }
         }
     }
 
