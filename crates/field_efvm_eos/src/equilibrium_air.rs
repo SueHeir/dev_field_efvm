@@ -1356,7 +1356,13 @@ impl EquilibriumAir {
     ///
     /// The published fits consist of pieces in `Z`, with steps of up to about 1 % in `p` and `T` where they
     /// join (NASA RP-1181, Tables 10–12). All differences use the pieces that hold at `(ρ, e)`, so no step
-    /// enters them. `c_p` itself still changes there, by up to about 30 %, as the slopes of the fits do.
+    /// enters them. `c_p` itself still changes there, as the slopes of the fits do: by up to about 30 % from
+    /// 8 Pa to 1 MPa, but by a factor of almost 7 at 0.08 Pa near 1900 K and of 2.5 at 7 to 8 MPa near 19 000 K.
+    ///
+    /// In the two narrow bands where the density ranges are blended (Eqs. A1–A2, around 4.1e-5 and 0.409 kg/m³)
+    /// `c_p` is the true slope of the blended fits, and not physical: the blend takes the whole difference
+    /// between two fits within 12 % or 2.3 % of density. At 2200 to 2300 K in the upper band it is about 600
+    /// instead of 1500 J/(kg K). The source gives no `c_p`, so none is prescribed there.
     pub fn cp_from_rho_e(&self, rho: f64, e: f64) -> f64 {
         if !(rho > 0.0 && e > 0.0 && rho.is_finite() && e.is_finite()) {
             return 1.4 * R_AIR_RP1181 / 0.4;
@@ -1389,7 +1395,8 @@ impl EquilibriumAir {
         let dt_de_p = dt_de + dt_drho * drho_de_p;
 
         if dt_de_p > 0.0 && dh_de_p > 0.0 && (dh_de_p / dt_de_p).is_finite() {
-            // Clamp against artificial derivative spikes right on a Z patch seam.
+            // The upper limit also cuts off real values: the ionization of nitrogen near 8500 K gives about
+            // 57 000 J/(kg K). It acts at about 0.7 to 56 Pa above 7300 K.
             (dh_de_p / dt_de_p).clamp(500.0, 5.0e4)
         } else {
             let gt = self.gamma_tilde(rho, e);
