@@ -264,6 +264,63 @@ fn a_blast_in_a_box_conserves_mass_and_energy() {
     assert!(difference < 1e-12, "fast path: {difference:e}");
 }
 
+/// Mean share of the diffusive flux on the faces along a captured front of Mach 6, which is turned by `degrees`
+/// from the y axis, for cells `height` times as tall as wide.
+fn share_on_a_front(degrees: f64, height: f64, second_order: bool) -> f64 {
+    const N: usize = 60;
+    let air = IdealGas::air();
+    let s = MovingShock::into_still_gas(6.0, 1.4, 1.4, 1.0);
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let middle = [0.38 * N as f64, 0.5 * N as f64 * height];
+    let open = BoundaryRegistry::default().with_axis(0, SupersonicOutflow).with_axis(1, SupersonicOutflow).with_axis(2, SlipWall);
+    let mut app = App::new();
+    app.add_plugins(FieldDefaultPlugins {
+        mesh: UniformMeshConfig { bounds_hi: [N as f64, N as f64 * height, 1.0], ..unit_cells([N, N, 1]) },
+    })
+    .add_plugins(CfdStatePlugin::new(move |x| {
+        let behind = (x[0] - middle[0]) * cos + (x[1] - middle[1]) * sin < 0.0;
+        let (p, rho, u) = if behind { (s.p2, s.rho2, s.u2) } else { (s.p1, s.rho1, 0.0) };
+        air.prim_to_cons(&PrimVar::new(rho, u * cos, u * sin, 0.0, p, p / (rho * air.r_gas)))
+    }))
+    .add_plugins(IdealGasPlugin)
+    .add_plugins(BoundaryPlugin::<UniformMesh>::new(open));
+    if second_order {
+        app.add_plugins(MusclPlugin::<UniformMesh>::hllc());
+    } else {
+        app.add_plugins(FluxPlugin::<UniformMesh>::hllc());
+    }
+    finish(&mut app, true, false);
+    run(&mut app, 25);
+    let u = field(&app);
+    let mesh = app.get_resource_ref::<UniformMesh>().unwrap();
+    let shock = app.get_resource_ref::<ShockAlignedDissipation>().unwrap();
+    let (mut sum, mut faces) = (0.0, 0.0);
+    for j in N / 2 - 5..N / 2 + 5 {
+        for i in 2..N - 2 {
+            let p = 0.5 * (air.pressure(&u[j * N + i]) + air.pressure(&u[(j + 1) * N + i]));
+            if p > s.p1 + 0.1 * (s.p2 - s.p1) && p < s.p1 + 0.9 * (s.p2 - s.p1) {
+                sum += shock.weight(mesh.idx(i, j, 0), mesh.idx(i, j + 1, 0), [0.0, 1.0, 0.0]);
+                faces += 1.0;
+            }
+        }
+    }
+    assert!(faces > 5.0, "no front");
+    sum / faces
+}
+
+/// The damping depends on the slope of the shock, not on the shape of the cells.
+#[test]
+fn stretched_cells_make_no_difference() {
+    let _mpi = cfd_test_harness::serialize_mpi();
+    for second_order in [false, true] {
+        for height in [0.25, 1.0, 4.0] {
+            let shares = [0.0, 10.0, 45.0].map(|degrees| share_on_a_front(degrees, height, second_order));
+            println!("cells 1 wide and {height} tall, second order {second_order}: {shares:.2?} at 0, 10 and 45 degrees");
+            assert!(shares[0] > 0.7 && shares[1] > 0.8 && shares[2] < 0.05, "{height}: {shares:?}");
+        }
+    }
+}
+
 /// Air in chemical equilibrium at 4 km/s runs into a wall. The shock that stands off from it stays flat with
 /// the dissipation only.
 #[test]
